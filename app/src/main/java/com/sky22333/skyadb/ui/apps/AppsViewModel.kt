@@ -7,11 +7,14 @@ import androidx.lifecycle.viewModelScope
 import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.R
 import android.graphics.Bitmap
+import com.sky22333.skyadb.apps.AppEnabledFilter
+import com.sky22333.skyadb.apps.AppInspectHelpers
 import com.sky22333.skyadb.apps.DeviceAppsProbe
 import com.sky22333.skyadb.files.LocalFileManager
 import com.sky22333.skyadb.i18n.appString
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.AppInfo
+import com.sky22333.skyadb.model.DeviceUser
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.repository.AdbRepository
 import java.io.File
@@ -30,7 +33,11 @@ import kotlinx.coroutines.withContext
 data class AppsUiState(
     val query: String = "",
     val filter: AppFilter = AppFilter.All,
+    val enabledFilter: AppEnabledFilter = AppEnabledFilter.All,
+    val users: List<DeviceUser> = emptyList(),
+    val selectedUserId: Int? = null,
     val apps: List<AppInfo> = emptyList(),
+    val inspectApp: AppInfo? = null,
     val iconRevision: Long = 0,
     val pendingAction: AppPendingAction? = null,
     val pendingExportPackage: String? = null,
@@ -38,22 +45,16 @@ data class AppsUiState(
     val loading: Boolean = false,
 ) {
     val filteredApps: List<AppInfo>
-        get() {
-            val typedApps =
-                when (filter) {
-                    AppFilter.All -> apps
-                    AppFilter.User -> apps.filterNot { it.isSystem }
-                    AppFilter.System -> apps.filter { it.isSystem }
-                }
-            return if (query.isBlank()) {
-                typedApps
-            } else {
-                typedApps.filter {
-                    it.packageName.contains(query, ignoreCase = true) ||
-                        it.label.contains(query, ignoreCase = true)
-                }
-            }
-        }
+        get() = AppInspectHelpers.filterApps(
+            apps = apps,
+            query = query,
+            isSystemFilter = when (filter) {
+                AppFilter.All -> null
+                AppFilter.User -> false
+                AppFilter.System -> true
+            },
+            enabledFilter = enabledFilter,
+        )
 }
 
 enum class AppFilter(@param:StringRes val labelRes: Int) {
@@ -92,10 +93,25 @@ class AppsViewModel(
         state.update { snapshot -> snapshot.copy(filter = filter) }
     }
 
+    fun onEnabledFilterChanged(filter: AppEnabledFilter) {
+        state.update { snapshot -> snapshot.copy(enabledFilter = filter) }
+    }
+
+    fun onUserSelected(userId: Int?) {
+        if (state.value.selectedUserId == userId) return
+        state.update { snapshot -> snapshot.copy(selectedUserId = userId) }
+        loadApps(force = true)
+    }
+
+    fun onInspectApp(app: AppInfo?) {
+        state.update { snapshot -> snapshot.copy(inspectApp = app) }
+    }
+
     fun loadApps(force: Boolean = false) {
         if (!force && state.value.apps.isNotEmpty()) return
         val previous = loadJob
         previous?.cancel()
+        val targetUserId = state.value.selectedUserId
         loadJob = viewModelScope.launch {
             previous?.join()
             state.update { snapshot ->
@@ -104,6 +120,33 @@ class AppsViewModel(
                     operationStatus =
                         OperationStatus.Running(appString(R.string.apps_loading_list)),
                 )
+            }
+            val users = (adbRepository.listUsers() as? AdbOperationResult.Success)?.data.orEmpty()
+            if (targetUserId != null) {
+                val perUser = adbRepository.listPackagesForUser(targetUserId)
+                state.update { snapshot ->
+                    val probeMeta = snapshot.apps.associateBy { it.packageName }
+                    val merged = (perUser as? AdbOperationResult.Success)?.data.orEmpty().map { item ->
+                        val meta = probeMeta[item.packageName]
+                        if (meta == null) item else item.copy(
+                            label = meta.label,
+                            apkSizeBytes = meta.apkSizeBytes,
+                            minSdkVersion = meta.minSdkVersion,
+                            versionName = meta.versionName,
+                        )
+                    }
+                    snapshot.copy(
+                        users = users,
+                        apps = merged,
+                        iconRevision = snapshot.iconRevision + 1,
+                        loading = false,
+                        operationStatus = when (perUser) {
+                            is AdbOperationResult.Success -> OperationStatus.Success(appString(R.string.apps_loaded_count, merged.size))
+                            is AdbOperationResult.Failure -> OperationStatus.Failed(perUser.message, perUser.suggestion)
+                        },
+                    )
+                }
+                return@launch
             }
             try {
                 val apps = withContext(Dispatchers.IO + NonCancellable) {
@@ -115,6 +158,7 @@ class AppsViewModel(
                 }
                 state.update { snapshot ->
                     snapshot.copy(
+                        users = users,
                         apps = apps,
                         iconRevision = snapshot.iconRevision + 1,
                         loading = false,
@@ -130,6 +174,7 @@ class AppsViewModel(
                 val fallback = adbRepository.listPackages()
                 state.update { snapshot ->
                     snapshot.copy(
+                        users = users,
                         apps = (fallback as? AdbOperationResult.Success)?.data.orEmpty(),
                         iconRevision = snapshot.iconRevision + 1,
                         loading = false,

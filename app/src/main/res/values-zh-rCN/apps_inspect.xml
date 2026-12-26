@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="apps_filter_enabled_all">全部状态</string>
+  <string name="apps_filter_enabled_on">已启用</string>
+  <string name="apps_filter_enabled_off">已停用</string>
+  <string name="apps_filter_user_all">默认用户</string>
+  <string name="apps_filter_user_item">用户 %1$d</string>
+  <string name="apps_action_copy_pkg">复制包名</string>
+  <string name="apps_action_inspect">只读详情</string>
+  <string name="apps_pkg_copied">已复制包名</string>
+  <string name="apps_detail_title">应用只读详情</string>
+  <string name="apps_detail_pkg">包名</string>
+  <string name="apps_detail_type">类型</string>
+  <string name="apps_detail_state">启用状态</string>
+  <string name="apps_detail_size">APK 体积</string>
+  <string name="apps_detail_min_sdk">最低 SDK</string>
+  <string name="apps_detail_version">版本</string>
+  <string name="apps_detail_system_notice">系统组件提醒：冻结前请核实依赖关系。原车语音、倒车影像、空调、蓝牙与车辆控制列为保护对象。</string>
+</resources>

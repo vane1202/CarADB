@@ -1,14 +1,17 @@
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Looper;
 import android.util.Base64;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 
@@ -16,6 +19,40 @@ import java.io.PrintWriter;
 public final class SkyAppsProbe {
     private static String encode(byte[] data) {
         return Base64.encodeToString(data, Base64.NO_WRAP);
+    }
+
+    private static long apkSize(ApplicationInfo app) {
+        long total = 0L;
+        if (app.sourceDir != null) {
+            File base = new File(app.sourceDir);
+            if (base.isFile()) total += base.length();
+        }
+        if (app.splitSourceDirs != null) {
+            for (String path : app.splitSourceDirs) {
+                if (path != null) {
+                    File split = new File(path);
+                    if (split.isFile()) total += split.length();
+                }
+            }
+        }
+        return total > 0L ? total : -1L;
+    }
+
+    private static int minSdk(ApplicationInfo app) {
+        if (Build.VERSION.SDK_INT >= 24) {
+            return app.minSdkVersion > 0 ? app.minSdkVersion : -1;
+        }
+        return -1;
+    }
+
+    private static String safeVersionName(PackageManager pm, String packageName) {
+        try {
+            PackageInfo info = pm.getPackageInfo(packageName, 0);
+            if (info != null && info.versionName != null) {
+                return encode(info.versionName.getBytes("UTF-8"));
+            }
+        } catch (Exception ignored) { }
+        return "";
     }
 
     private static Intent launcher(PackageManager pm, String packageName, boolean television) {
@@ -47,9 +84,15 @@ public final class SkyAppsProbe {
                             label = pm.getActivityInfo(launch.getComponent(), 0).loadLabel(pm).toString();
                         } catch (PackageManager.NameNotFoundException ignored) { }
                     }
+                    long size = apkSize(app);
+                    int sdk = minSdk(app);
+                    String ver = safeVersionName(pm, app.packageName);
                     output.println("APP\t" + app.packageName + "\t" + encode(label.getBytes("UTF-8"))
                             + "\t" + ((app.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? "1" : "0")
-                            + "\t" + (app.enabled ? "1" : "0"));
+                            + "\t" + (app.enabled ? "1" : "0")
+                            + "\t" + size
+                            + "\t" + sdk
+                            + "\t" + ver);
                 }
                 output.println("END");
             } else if (command.startsWith("ICON\t")) {

@@ -71,6 +71,11 @@ interface AdbRepository : VehicleRepository {
 
     suspend fun listPackages(): AdbOperationResult<List<AppInfo>>
 
+    suspend fun listUsers(): AdbOperationResult<List<com.sky22333.skyadb.model.DeviceUser>> =
+        AdbOperationResult.Success(emptyList())
+
+    suspend fun listPackagesForUser(userId: Int): AdbOperationResult<List<AppInfo>> = listPackages()
+
     suspend fun launchApp(packageName: String): AdbOperationResult<Unit>
 
     suspend fun forceStopApp(packageName: String): AdbOperationResult<Unit>
@@ -456,6 +461,10 @@ class DefaultAdbRepository(
     }
 
     override suspend fun listPackages(): AdbOperationResult<List<AppInfo>> = kadbManager.listPackages()
+
+    override suspend fun listUsers(): AdbOperationResult<List<com.sky22333.skyadb.model.DeviceUser>> = kadbManager.listUsers()
+
+    override suspend fun listPackagesForUser(userId: Int): AdbOperationResult<List<AppInfo>> = kadbManager.listPackages(userId)
 
     override suspend fun launchApp(packageName: String): AdbOperationResult<Unit> {
         return kadbManager

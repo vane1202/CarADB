@@ -516,19 +516,32 @@ class KadbManager {
         }
 
     /** Preserve package management when a target cannot start the metadata probe. */
-    suspend fun listPackages(): AdbOperationResult<List<AppInfo>> = withContext(Dispatchers.IO) {
+    suspend fun listUsers(): AdbOperationResult<List<com.sky22333.skyadb.model.DeviceUser>> = withContext(Dispatchers.IO) {
         val client = activeKadb ?: return@withContext AdbOperationResult.Failure(
             appString(R.string.kadb_not_connected), appString(R.string.kadb_connect_before_list_apps_suggestion))
         operationCatching {
+            val result = client.shell("pm list users")
+            check(result.exitCode == 0) { "User listing failed" }
+            AdbOperationResult.Success(com.sky22333.skyadb.apps.AppInspectHelpers.parseUsers(result.output))
+        }.getOrElse { error ->
+            AdbOperationResult.Failure(appString(R.string.kadb_list_apps_failed), appString(R.string.kadb_list_apps_suggestion), error)
+        }
+    }
+
+    suspend fun listPackages(userId: Int? = null): AdbOperationResult<List<AppInfo>> = withContext(Dispatchers.IO) {
+        val client = activeKadb ?: return@withContext AdbOperationResult.Failure(
+            appString(R.string.kadb_not_connected), appString(R.string.kadb_connect_before_list_apps_suggestion))
+        operationCatching {
+            val userArg = userId?.takeIf { it >= 0 }?.let { " --user $it" }.orEmpty()
             fun names(command: String): List<String> {
                 val result = client.shell(command)
                 check(result.exitCode == 0) { "Package listing failed" }
                 return result.output.lineSequence().filter { it.startsWith("package:") }
                     .map { it.removePrefix("package:").trim() }.filter { it.isNotEmpty() }.toList()
             }
-            val disabled = names("pm list packages -d").toSet()
-            val users = names("pm list packages -3").map { AppInfo(it, it, false, it !in disabled) }
-            val system = names("pm list packages -s").map { AppInfo(it, it, true, it !in disabled) }
+            val disabled = names("pm list packages$userArg -d").toSet()
+            val users = names("pm list packages$userArg -3").map { AppInfo(it, it, false, it !in disabled) }
+            val system = names("pm list packages$userArg -s").map { AppInfo(it, it, true, it !in disabled) }
             AdbOperationResult.Success((users + system).sortedBy { it.packageName })
         }.getOrElse { error ->
             AdbOperationResult.Failure(appString(R.string.kadb_list_apps_failed), appString(R.string.kadb_list_apps_suggestion), error)

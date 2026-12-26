@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="apps_filter_enabled_all">全部狀態</string>
+  <string name="apps_filter_enabled_on">已啟用</string>
+  <string name="apps_filter_enabled_off">已停用</string>
+  <string name="apps_filter_user_all">預設使用者</string>
+  <string name="apps_filter_user_item">使用者 %1$d</string>
+  <string name="apps_action_copy_pkg">複製套件名稱</string>
+  <string name="apps_action_inspect">唯讀詳細資料</string>
+  <string name="apps_pkg_copied">已複製套件名稱</string>
+  <string name="apps_detail_title">應用程式唯讀詳細資料</string>
+  <string name="apps_detail_pkg">套件名稱</string>
+  <string name="apps_detail_type">類型</string>
+  <string name="apps_detail_state">啟用狀態</string>
+  <string name="apps_detail_size">APK 大小</string>
+  <string name="apps_detail_min_sdk">最低 SDK</string>
+  <string name="apps_detail_version">版本</string>
+  <string name="apps_detail_system_notice">系統元件提醒：停用前請核實相依性。原車語音、倒車顯影、空調、藍牙與車輛控制列為保護對象。</string>
+</resources>

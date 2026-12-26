@@ -11,8 +11,14 @@ import top.yukonga.miuix.kmp.icon.extended.Play
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.content.ClipData
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +27,20 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.sky22333.skyadb.apps.AppEnabledFilter
+import com.sky22333.skyadb.apps.AppInspectHelpers
+import com.sky22333.skyadb.model.DeviceUser
+import com.sky22333.skyadb.ui.theme.Warning
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -92,6 +112,9 @@ fun AppsScreen(
         onBackClick = onBackClick,
         onQueryChanged = viewModel::onQueryChanged,
         onFilterChanged = viewModel::onFilterChanged,
+        onEnabledFilterChanged = viewModel::onEnabledFilterChanged,
+        onUserSelected = viewModel::onUserSelected,
+        onInspectApp = viewModel::onInspectApp,
         onRefreshClick = { viewModel.loadApps(force = true) },
         loadIcon = viewModel::loadIcon,
         onLaunchClick = viewModel::launchApp,
@@ -111,6 +134,9 @@ internal fun AppsContent(
     onBackClick: () -> Unit,
     onQueryChanged: (String) -> Unit,
     onFilterChanged: (AppFilter) -> Unit,
+    onEnabledFilterChanged: (AppEnabledFilter) -> Unit = {},
+    onUserSelected: (Int?) -> Unit = {},
+    onInspectApp: (AppInfo?) -> Unit = {},
     onRefreshClick: () -> Unit,
     loadIcon: suspend (String) -> Bitmap?,
     onLaunchClick: (String) -> Unit,
@@ -121,7 +147,17 @@ internal fun AppsContent(
     onCancelPendingAction: () -> Unit,
     onConfirmPendingAction: () -> Unit,
 ) {
-    val filteredApps = remember(uiState.apps, uiState.filter, uiState.query) { uiState.filteredApps }
+    val filteredApps = remember(uiState.apps, uiState.filter, uiState.enabledFilter, uiState.query) { uiState.filteredApps }
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pkgCopiedMsg = stringResource(R.string.apps_pkg_copied)
+    fun copyPackageName(packageName: String) {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(packageName, packageName)))
+            Toast.makeText(context, pkgCopiedMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = stringResource(R.string.apps_title),
@@ -160,6 +196,13 @@ internal fun AppsContent(
                         apps = uiState.apps,
                         onFilterChanged = onFilterChanged,
                     )
+                    AppEnabledAndUserFilterRow(
+                        enabledFilter = uiState.enabledFilter,
+                        onEnabledFilterChanged = onEnabledFilterChanged,
+                        users = uiState.users,
+                        selectedUserId = uiState.selectedUserId,
+                        onUserSelected = onUserSelected,
+                    )
                     if (uiState.operationStatus !is OperationStatus.Idle) {
                         AppsStatusMessage(status = uiState.operationStatus)
                     }
@@ -185,6 +228,8 @@ internal fun AppsContent(
                         app = app,
                         iconRevision = uiState.iconRevision,
                         loadIcon = loadIcon,
+                        onInspectClick = { onInspectApp(app) },
+                        onCopyPackageClick = { copyPackageName(app.packageName) },
                         onLaunchClick = onLaunchClick,
                         onStopClick = onStopClick,
                         onSetEnabledClick = onSetEnabledClick,
@@ -201,6 +246,158 @@ internal fun AppsContent(
         onDismiss = onCancelPendingAction,
         onConfirm = onConfirmPendingAction,
     )
+    uiState.inspectApp?.let { app ->
+        AppInspectDialog(
+            app = app,
+            onCopyPackage = { copyPackageName(app.packageName) },
+            onDismiss = { onInspectApp(null) },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppEnabledAndUserFilterRow(
+    enabledFilter: AppEnabledFilter,
+    onEnabledFilterChanged: (AppEnabledFilter) -> Unit,
+    users: List<DeviceUser>,
+    selectedUserId: Int?,
+    onUserSelected: (Int?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AppChip(
+                label = stringResource(R.string.apps_filter_enabled_all),
+                selected = enabledFilter == AppEnabledFilter.All,
+                onClick = { onEnabledFilterChanged(AppEnabledFilter.All) },
+            )
+            AppChip(
+                label = stringResource(R.string.apps_filter_enabled_on),
+                selected = enabledFilter == AppEnabledFilter.Enabled,
+                onClick = { onEnabledFilterChanged(AppEnabledFilter.Enabled) },
+            )
+            AppChip(
+                label = stringResource(R.string.apps_filter_enabled_off),
+                selected = enabledFilter == AppEnabledFilter.Disabled,
+                onClick = { onEnabledFilterChanged(AppEnabledFilter.Disabled) },
+            )
+        }
+        if (users.size > 1) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                AppChip(
+                    label = stringResource(R.string.apps_filter_user_all),
+                    selected = selectedUserId == null,
+                    onClick = { onUserSelected(null) },
+                )
+                users.forEach { user ->
+                    AppChip(
+                        label = stringResource(R.string.apps_filter_user_item, user.id),
+                        selected = selectedUserId == user.id,
+                        onClick = { onUserSelected(user.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.secondaryContainer
+    val fg = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .heightIn(min = 30.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
+private fun AppInspectDialog(
+    app: AppInfo,
+    onCopyPackage: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val unknown = stringResource(R.string.unknown)
+    val sizeText = AppInspectHelpers.formatApkSize(app.apkSizeBytes).ifEmpty { unknown }
+    val minSdkText = app.minSdkVersion?.let { "API $it" } ?: unknown
+    val versionText = app.versionName?.takeIf(String::isNotBlank) ?: unknown
+    val typeText = stringResource(if (app.isSystem) R.string.app_status_system else R.string.app_status_user)
+    val stateText = stringResource(app.statusLabelRes)
+
+    WindowDialog(
+        show = true,
+        onDismissRequest = onDismiss,
+        title = app.label,
+        summary = stringResource(R.string.apps_detail_title),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            InspectRow(stringResource(R.string.apps_detail_pkg), app.packageName)
+            InspectRow(stringResource(R.string.apps_detail_type), typeText)
+            InspectRow(stringResource(R.string.apps_detail_state), stateText)
+            InspectRow(stringResource(R.string.apps_detail_size), sizeText)
+            InspectRow(stringResource(R.string.apps_detail_min_sdk), minSdkText)
+            InspectRow(stringResource(R.string.apps_detail_version), versionText)
+            if (app.isSystem) {
+                Text(
+                    text = stringResource(R.string.apps_detail_system_notice),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = Warning,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onCopyPackage, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.apps_action_copy_pkg))
+                }
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) {
+                    Text(stringResource(R.string.action_confirm))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InspectRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(0.9f),
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        )
+        Text(
+            text = value,
+            modifier = Modifier.weight(1.3f),
+            textAlign = TextAlign.End,
+            style = MiuixTheme.textStyles.body2,
+        )
+    }
 }
 
 @Composable
@@ -271,16 +468,25 @@ private fun AppItemRow(
     app: AppInfo,
     iconRevision: Long,
     loadIcon: suspend (String) -> Bitmap?,
+    onInspectClick: () -> Unit,
+    onCopyPackageClick: () -> Unit,
     onLaunchClick: (String) -> Unit,
     onStopClick: (String) -> Unit,
     onSetEnabledClick: (AppInfo, Boolean) -> Unit,
     onExportClick: (String) -> Unit,
     onUninstallClick: (String) -> Unit,
 ) {
+    val metadataLine = listOfNotNull(
+        AppInspectHelpers.formatApkSize(app.apkSizeBytes).takeIf(String::isNotEmpty),
+        app.minSdkVersion?.let { "API $it" },
+        app.versionName?.takeIf(String::isNotBlank)?.let { "v$it" },
+    ).joinToString(" · ")
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 62.dp)
+            .clickable(role = Role.Button, onClick = onInspectClick)
             .padding(vertical = AppDimens.CompactGap),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -305,6 +511,14 @@ private fun AppItemRow(
                 style = MiuixTheme.textStyles.footnote1,
                 maxLines = 1,
             )
+            if (metadataLine.isNotEmpty()) {
+                Text(
+                    text = metadataLine,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    style = MiuixTheme.textStyles.footnote1,
+                    maxLines = 1,
+                )
+            }
         }
         Text(stringResource(app.statusLabelRes), style = MiuixTheme.textStyles.footnote1)
         AppActionMenu(
@@ -314,6 +528,8 @@ private fun AppItemRow(
             onSetEnabledClick = onSetEnabledClick,
             onExportClick = onExportClick,
             onUninstallClick = onUninstallClick,
+            onInspectClick = onInspectClick,
+            onCopyPackageClick = onCopyPackageClick,
         )
     }
 }
@@ -326,9 +542,13 @@ internal fun AppActionMenu(
     onSetEnabledClick: (AppInfo, Boolean) -> Unit,
     onExportClick: (String) -> Unit,
     onUninstallClick: (String) -> Unit,
+    onInspectClick: () -> Unit = {},
+    onCopyPackageClick: () -> Unit = {},
 ) {
     val entries = DropdownEntry(
         listOf(
+            DropdownItem(text = stringResource(R.string.apps_action_inspect), onClick = onInspectClick),
+            DropdownItem(text = stringResource(R.string.apps_action_copy_pkg), onClick = onCopyPackageClick),
             DropdownItem(text = stringResource(R.string.action_launch), enabled = app.enabled, onClick = { onLaunchClick(app.packageName) }),
             DropdownItem(text = stringResource(R.string.action_stop), enabled = app.enabled, onClick = { onStopClick(app.packageName) }),
             DropdownItem(text = stringResource(if (app.enabled) R.string.action_freeze else R.string.action_enable), onClick = { onSetEnabledClick(app, !app.enabled) }),

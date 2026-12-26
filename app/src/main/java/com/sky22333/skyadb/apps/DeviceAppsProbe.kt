@@ -35,8 +35,24 @@ internal class DeviceAppsProbe private constructor(private val stream: AdbStream
                     val line = readLine()
                     if (line == "END") break
                     val fields = line.split('\t')
-                    check(fields.size == 5 && fields[0] == "APP") { "Invalid probe response" }
-                    add(AppInfo(fields[1], String(Base64.decode(fields[2], Base64.DEFAULT), Charsets.UTF_8), fields[3] == "1", fields[4] == "1"))
+                    check(fields.size >= 5 && fields[0] == "APP") { "Invalid probe response" }
+                    val sizeBytes = fields.getOrNull(5)?.toLongOrNull()?.takeIf { it > 0L }
+                    val minSdk = fields.getOrNull(6)?.toIntOrNull()?.takeIf { it > 0 }
+                    val versionName = fields.getOrNull(7)
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { runCatching { String(Base64.decode(it, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull() }
+                        ?.takeIf { it.isNotBlank() }
+                    add(
+                        AppInfo(
+                            packageName = fields[1],
+                            label = String(Base64.decode(fields[2], Base64.DEFAULT), Charsets.UTF_8),
+                            isSystem = fields[3] == "1",
+                            enabled = fields[4] == "1",
+                            apkSizeBytes = sizeBytes,
+                            minSdkVersion = minSdk,
+                            versionName = versionName,
+                        ),
+                    )
                 }
             }.sortedWith(compareBy<AppInfo> { !it.enabled }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label })
         }
