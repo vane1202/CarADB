@@ -15,6 +15,8 @@ sky adb 是一款运行在 Android 手机上的支持简体中文和英文的 AD
 - USB OTG：识别 ADB / Fastboot 接口，授权后连接；Fastboot 设备页提供镜像刷写、临时启动、固件 ZIP 浏览和槽位管理；命令页提供设备摘要、命令查询和结果复制。
 - 最近设备：保存 WiFi 设备记录，支持点击回填 IP 和端口；USB 总线地址仅用于当前插入，不持久化。
 - 设备详情：点击设备名称查看 Android 信息或 Fastboot 摘要；点击连接状态选择重启到系统、Bootloader、Recovery 或 fastbootd。
+- 只读车机信息：ADB 连接后在设备详情展开卡片，V0.1.1 Debug 版 USB ADB 每次连上后自动读取一次，其他连接首次展开读取，可手动刷新或复制脱敏摘要。Fastboot 模式不显示该卡片。
+- 车型技术库（离线 V1.0）：底部导航新增一级入口「车型库」，离线内置 `CA-0001`（2021 款哈弗 H6 国潮版，Android 8.1.0 / SDK 27）与 `CA-0002`（2026 款第二代长安 X5 PLUS 1.5T 卓越 PRO，OnStyle 5.2.0 / Android 9.0），支持搜索筛选、快速接入步骤勾选与版本复核、6 章节技术文档、独立能力基线状态、本机实测记录、收藏与最近查看、脱敏复制以及白名单只读命令复制。不依赖 ADB 或网络，不执行任何写入/授权/AI 操作。
 - 应用管理：通过目标设备探针获取真实应用名称和图标，支持用户应用、系统应用分类、搜索、启动、停止和卸载；图标按需加载。
 - APK 安装：选择本机 APK 并安装到已连接设备。
 - 在线下载：从 HTTP / HTTPS 链接下载 APK 或普通文件，支持进度、取消、下载后安装或推送。
@@ -67,7 +69,7 @@ sky adb 是一款运行在 Android 手机上的支持简体中文和英文的 AD
 ```text
 skyadb/
 ├── .github/workflows/
-│   ├── android-checks.yml       # push / PR：单元测试、Lint、Debug 构建
+│   ├── android-checks.yml       # caradb-h6 推送、目标 PR 或手动检查，上传 Debug 包与报告
 │   └── android-ci.yml           # 手动正式发布：测试、Lint、签名构建、Release
 ├── app/
 │   ├── build.gradle.kts         # SDK、版本、签名、依赖和资源收缩
@@ -81,7 +83,7 @@ skyadb/
 │       │   │   ├── ai/          # 模型、会话、工具、文件和 MCP
 │       │   │   ├── apps/        # 目标设备应用名称、图标与分类信息
 │       │   │   ├── data/        # DataStore 设置和最近 WiFi 设备
-│       │   │   ├── diagnostics/ # 有界进程内错误日志
+│       │   │   ├── diagnostics/ # 进程内错误日志和 Debug 实车测试记录
 │       │   │   ├── discovery/   # kadb-mdns 适配、网段扫描和协议探测
 │       │   │   ├── download/    # OkHttp 下载与取消
 │       │   │   ├── files/       # 本机文件、缓存和 SAF 复制
@@ -92,6 +94,7 @@ skyadb/
 │       │   │   ├── scrcpy/      # 会话、协议、异步音视频解码和触控
 │       │   │   ├── ui/          # Compose 页面、ViewModel、组件与主题
 │       │   │   ├── usb/         # OTG 发现、授权和插拔事件
+│       │   │   ├── vehicle/     # 车机固定查询、解析、型号匹配、会话与脱敏摘要
 │       │   │   └── validation/  # 网络、URL、路径和文件名校验
 │       │   └── res/             # 中英文资源、图标、主题与平台配置
 │       ├── probe/               # 目标设备应用信息探针源码，构建时生成 DEX
@@ -120,6 +123,7 @@ skyadb/
 - Discovery：自动发现和扫描逻辑独立于 UI。mDNS 由 `kadb-mdns` 管理 Android NSD 发现、解析和关闭，发现页离开时停止；配对查找连接端口使用独立短时会话。TCP 扫描支持并发限制、超时、取消和进度节流。
 - Download：下载逻辑独立于页面，取消时关闭 OkHttp Call；文件名经过校验，下载落入独立缓存子目录，进度更新节流。
 - Diagnostics：错误日志仅保存在进程内，最多 500 条；Debug 构建同时将失败原因写入 logcat，不做永久存储。
+- V0.1.1 Debug 版另将实车测试事件写入平板私有 no_backup/car-trial.db，跨进程保留最近 3000 条。清空普通诊断日志不影响这份记录。首页或诊断日志页可导出 UTF-8 TXT，Android 10 及以上写入 Download，旧版由用户选位置。仅保存固定事件、时间、阶段、查询结果类别和脱敏摘要，不收集命令输出原文。强制停止时尚未写完的记录可能丢失。
 - Scrcpy：屏幕镜像逻辑独立于页面，复用当前 WiFi / USB Kadb 连接的独立 ADB 流、官方 server、MediaCodec 硬解码和控制协议封装。
 - Validation：输入校验集中维护，避免每个页面重复实现 IP、端口、URL、路径判断。
 
@@ -143,6 +147,15 @@ skyadb/
 - Surface 重建时保留 scrcpy 会话，重建视频解码器并发送 `RESET_VIDEO`，等待关键帧恢复画面；旧 Surface 的迟到回调与新解码器隔离。
 - 镜像启停串行化，延迟清理不关闭后续启动的新会话。触摸 MOVE 按指针合并，保留按下、抬起和其他控制指令的顺序。
 - scrcpy 资产为 `app/src/main/assets/scrcpy/scrcpy-server-v5.0.1`，SHA-256 为 `764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536`；更换资产时同步更新 `ScrcpyConstants` 并核验协议。
+
+## 车机只读诊断
+
+- 通过 USB OTG 或 Wi-Fi 连接后，卡片复用当前 Kadb 客户端。仓库在连接时读取常规设备信息，卡片优先复用同会话的厂商、型号、代号、Android 版本和 SDK，缺项再查。完整 ABI、CPU、内存、存储、显示、当前用户、停用应用数和显示策略由固定查询取得。具体命令见 `VehicleQuery`。
+- 每次连接分配新的进程内会话编号。查询按序在 IO 线程执行，单项超时设为 5 秒。刷新期间合并点击，切换或断开时取消任务并清空快照。Debug 版 USB ADB 重连后重新只读采集，卡片不推送探针或回放指令。
+- 只有厂商、型号和设备代号全部匹配才显示 H6 配置。SDK 缺失或与已知版本不符时提示固件未验证。缺项或冲突使用通用只读视图。匹配结果不参与权限或写入决策。
+- 核心数按 CPU present 统计。运行内存保留原单位，缺少 MemAvailable 时不借用 MemFree。存储只展示 /data，分别列出显示参数的物理值与覆盖值。停用数包含可能的出厂停用项。剪贴板摘要只包含车型类别、限定格式的系统版本、数值和错误类别，不复制设备标识、包名、策略原文或原始日志。
+- USB 失败提示区分主控访问权限、接口准备、打开接口及目标 ADB 握手、首条命令和读取设备信息。Kadb 延迟打开传输通道，握手阶段超时无法单独证明目标拒绝授权。请检查线材、其他客户端占用及目标调试弹窗，确认后手动重连。
+- 只读约束仅覆盖此卡片。其他入口保留原功能。应用管理会推送探针，完整仪器测试包含 USB 文件往返和其他会修改设备的用例，请勿在实车运行。
 
 ## AI 功能与边界
 
@@ -224,7 +237,11 @@ git diff --check
 
 `FastbootUiTest` 默认只查询和复制结果。显式传入 instrumentation 参数 `fastbootReboot=bootloader` 或 `fastbootReboot=system` 时额外验证对应重启按钮及会话清理，测试结束后目标设备停留在所选模式。额外传入 `fastbootPrepare=true` 可从已授权的 USB ADB 目标重启到 Bootloader，再执行本轮测试；未显式指定时不会切换目标模式。
 
-Debug 使用本地调试签名；未配置发布签名时，本地 Release APK 为未签名产物。Release 使用 R8 混淆和资源收缩。
+Debug 使用本地调试签名，应用 ID 为 `com.sky22333.skyadb.caradb`，简体中文名为「SkyADB 车机测试版」。Release 的应用 ID 与 Kotlin 命名空间保持 `com.sky22333.skyadb`。未配置发布签名时，本地 Release APK 为未签名产物。Release 使用 R8 混淆和资源收缩。
+
+车机分支可用 `.\gradlew.bat --no-daemon --continue testDebugUnitTest lintDebug assembleDebug :app:assembleDebugAndroidTest` 检查两个模块并编译仪器测试包。仓库的 Gradle 守护进程配置要求 JDK 25，首次使用可能自动下载。Windows 中文路径如触发 AGP 路径检查，可仅在该次命令追加 `-Pandroid.overridePathCheck=true`。在隔离的模拟器中可单独运行 `VehicleInfoCardTest` 和 `UsbPermissionFlowTest`，模拟授权和布局检查不能替代真实 OTG 验收。
+
+开发分支工作流只读检出，上传 APK、SHA-256、签名指纹、提交号和测试及 Lint 报告，不使用正式签名。CI 调试证书可能随运行变化，覆盖测试前请核对包名和证书指纹。
 
 ## 发布规范
 

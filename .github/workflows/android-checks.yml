@@ -1,0 +1,76 @@
+name: Android 车机测试版检查
+
+on:
+  push:
+    branches: [caradb-h6]
+  pull_request:
+    branches: [caradb-h6]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/caradb-h6'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v4
+
+      - name: 核对并安装 Android SDK
+        run: |
+          set -euo pipefail
+          packages="$RUNNER_TEMP/sdk-packages"
+          sdkmanager --list | awk '{print $1}' > "$packages"
+          # New Android CLI lists paths with /, older sdkmanager uses ;.
+          platform="$(grep -Ex 'platforms[;/]android-37(\.0)?' "$packages" | sort -u | tail -1)"
+          tools="$(grep -Ex 'build-tools[;/]37\.0\.0' "$packages" | sort -u | tail -1)"
+          sdkmanager "$platform" "$tools"
+          test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: 单元测试、Lint 与 Debug 构建
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --continue testDebugUnitTest lintDebug assembleDebug :app:assembleDebugAndroidTest
+
+      - name: 检查测试包名和签名并记录校验值
+        working-directory: app/build/outputs/apk/debug
+        run: |
+          set -euo pipefail
+          test "$(apkanalyzer manifest application-id app-debug.apk)" = 'com.sky22333.skyadb.caradb'
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs app-debug.apk | tee certificate.txt
+          sha256sum app-debug.apk > app-debug.apk.sha256
+          echo "$GITHUB_SHA" > commit.txt
+
+      - name: 上传测试包、校验值和证书指纹
+        uses: actions/upload-artifact@v6
+        with:
+          name: caradb-debug-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
+            app/build/outputs/apk/debug/certificate.txt
+            app/build/outputs/apk/debug/commit.txt
+
+      - name: 上传测试与 Lint 报告
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: caradb-reports-${{ github.sha }}
+          path: |
+            */build/reports/tests/testDebugUnitTest/
+            */build/test-results/testDebugUnitTest/*.xml
+            */build/reports/lint-results-debug.*
