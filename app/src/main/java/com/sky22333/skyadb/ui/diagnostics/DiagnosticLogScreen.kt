@@ -109,6 +109,7 @@ private fun DiagnosticLogContent(
             ),
             verticalArrangement = Arrangement.spacedBy(AppDimens.SectionGap),
         ) {
+            item { TrialPanel(details = true) }
             item {
                 SectionHeader(
                     title = stringResource(R.string.diagnostics_recent_errors_title),

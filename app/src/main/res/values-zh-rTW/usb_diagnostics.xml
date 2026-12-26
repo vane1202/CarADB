@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="usb_stage_discovery">USB 裝置辨識</string>
+  <string name="usb_stage_permission">本機 USB 存取權限</string>
+  <string name="usb_stage_interface">USB 介面準備</string>
+  <string name="usb_stage_handshake">開啟 USB 介面與目標裝置 ADB 授權</string>
+  <string name="usb_stage_command">首次 ADB 指令</string>
+  <string name="usb_stage_info">讀取裝置資訊</string>
+  <string name="usb_retry_interface">請檢查 OTG 線材，中斷其他 ADB 工具的連線後手動重試。</string>
+  <string name="usb_retry_adb">請檢查傳輸線與目標裝置上的 USB 偵錯授權提示，確認裝置後手動重新連線。</string>
+  <string name="usb_result_timeout">逾時</string>
+  <string name="usb_result_denied">存取遭拒</string>
+  <string name="usb_failure_detail">%1$s · %2$s（%3$d 毫秒）</string>
+</resources>

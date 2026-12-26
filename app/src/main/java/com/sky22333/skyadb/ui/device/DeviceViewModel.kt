@@ -13,6 +13,7 @@ import com.sky22333.skyadb.model.FastbootDeviceSummary
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.model.RebootMode
 import com.sky22333.skyadb.repository.AdbRepository
+import com.sky22333.skyadb.vehicle.VehicleSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,11 @@ class DeviceViewModel(
 ) : ViewModel() {
     private val state = MutableStateFlow(DeviceUiState())
     val uiState: StateFlow<DeviceUiState> = state.asStateFlow()
+    private val vehicle = (adbRepository as? com.sky22333.skyadb.repository.DefaultAdbRepository)?.trialSession
+        ?: VehicleSession(viewModelScope, adbRepository)
+    val vehicleState = vehicle.uiState
+
+    fun refreshVehicle() = vehicle.refresh()
 
     init {
         viewModelScope.launch {

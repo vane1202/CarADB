@@ -27,6 +27,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.scrcpy.MirrorQualityPreset
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -42,13 +43,13 @@ class NavigationUiTest {
     fun settingEditorValidatesAndCancelDoesNotSave() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         ParcelFileDescriptor.AutoCloseInputStream(
-            automation.executeShellCommand("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")
+            automation.executeShellCommand("am start -f 0x10008000 -n $mainActivityComponent")
         ).use { it.readBytes() }
         compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         val original = runBlocking { AppServices.settingsStore.settings.first().defaultPort }
         val replacement = if (original == 5556) 5557 else 5556
         try {
-            compose.onNodeWithText(appString(R.string.nav_settings)).performClick()
+            compose.onNodeWithContentDescription(appString(R.string.nav_settings)).performClick()
             compose.onNodeWithText(appString(R.string.settings_default_port_title)).performClick()
             Thread.sleep(500)
             compose.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("0")
@@ -83,7 +84,7 @@ class NavigationUiTest {
     fun endpointControlsConnectionAction() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         ParcelFileDescriptor.AutoCloseInputStream(
-            automation.executeShellCommand("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")
+            automation.executeShellCommand("am start -f 0x10008000 -n $mainActivityComponent")
         ).use { it.readBytes() }
         compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         val field = compose.onAllNodes(hasSetTextAction()).onFirst()
@@ -102,17 +103,17 @@ class NavigationUiTest {
     fun tabsAnimateAndRapidSwitchingSettlesOnLastTab() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         ParcelFileDescriptor.AutoCloseInputStream(
-            automation.executeShellCommand("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")
+            automation.executeShellCommand("am start -f 0x10008000 -n $mainActivityComponent")
         ).use { it.readBytes() }
         compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.mainClock.autoAdvance = false
         try {
-            compose.onNodeWithText(appString(R.string.nav_settings)).performClick()
+            compose.onNodeWithContentDescription(appString(R.string.nav_settings)).performClick()
             compose.mainClock.advanceTimeBy(80)
             compose.onNodeWithText(appString(R.string.home_manual_connect_title)).assertExists()
             compose.onNodeWithText(appString(R.string.settings_default_port_title)).assertExists()
-            compose.onNodeWithText(appString(R.string.nav_details)).performClick()
-            compose.onNodeWithText(appString(R.string.nav_devices)).performClick()
+            compose.onNodeWithContentDescription(appString(R.string.nav_details)).performClick()
+            compose.onNodeWithContentDescription(appString(R.string.nav_devices)).performClick()
             compose.mainClock.advanceTimeBy(1_000)
             compose.onNodeWithText(appString(R.string.home_manual_connect_title)).assertIsDisplayed()
             compose.onNodeWithText(appString(R.string.settings_default_port_title)).assertDoesNotExist()
@@ -127,12 +128,12 @@ class NavigationUiTest {
         fun shell(command: String) {
             ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
         }
-        shell("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")
+        shell("am start -f 0x10008000 -n $mainActivityComponent")
         compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         val original = runBlocking { AppServices.settingsStore.settings.first().mirrorQualityPreset }
         val next = MirrorQualityPreset.entries.first { it != original }
         try {
-            compose.onNodeWithText(appString(R.string.nav_settings)).performClick()
+            compose.onNodeWithContentDescription(appString(R.string.nav_settings)).performClick()
             val title = appString(R.string.settings_mirror_quality_title)
             if (compose.onAllNodes(hasText(title)).fetchSemanticsNodes().isEmpty()) {
                 compose.onAllNodes(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
@@ -157,13 +158,13 @@ class NavigationUiTest {
         fun shell(command: String) {
             ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
         }
-        shell("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")
+        shell("am start -f 0x10008000 -n $mainActivityComponent")
         compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("192.168.1.99")
         shell("input keyevent KEYCODE_BACK")
-        compose.onNodeWithText(appString(R.string.nav_settings)).performClick()
+        compose.onNodeWithContentDescription(appString(R.string.nav_settings)).performClick()
         compose.onNodeWithText(appString(R.string.settings_default_port_title)).assertIsDisplayed()
-        compose.onNodeWithText(appString(R.string.nav_devices)).performClick()
+        compose.onNodeWithContentDescription(appString(R.string.nav_devices)).performClick()
         compose.onNodeWithText("192.168.1.99").assertIsDisplayed()
         compose.onNodeWithContentDescription(appString(R.string.action_wireless_pairing)).performClick()
         compose.onNodeWithText(appString(R.string.pairing_info_title)).assertIsDisplayed()
@@ -175,12 +176,12 @@ class NavigationUiTest {
     fun filePathTitleStillOpensJumpDialog() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         ParcelFileDescriptor.AutoCloseInputStream(
-            automation.executeShellCommand("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")
+            automation.executeShellCommand("am start -f 0x10008000 -n $mainActivityComponent")
         ).use { it.readBytes() }
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText(appString(R.string.nav_details)).performClick()
+        compose.onNodeWithContentDescription(appString(R.string.nav_details)).performClick()
         compose.onNodeWithText(appString(R.string.action_file_manage)).performScrollTo().performClick()
         val path = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
         val shortPath = if (path.length <= 32) path else "…" + path.takeLast(31)

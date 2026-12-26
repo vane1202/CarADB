@@ -18,6 +18,7 @@ import androidx.test.runner.lifecycle.Stage
 import com.flyfishxu.kadb.usb.KadbUsb
 import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.MainActivity
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.model.AdbOperationResult
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
@@ -45,7 +46,7 @@ class UsbMirrorSmokeTest {
         // Launch with shell privileges to avoid OEM background launch restrictions in tests.
         ParcelFileDescriptor.AutoCloseInputStream(
                 instrumentation.uiAutomation.executeShellCommand(
-                    "am start -n com.sky22333.skyadb/.MainActivity"
+                    "am start -n $mainActivityComponent"
                 )
             )
             .use { it.readBytes() }

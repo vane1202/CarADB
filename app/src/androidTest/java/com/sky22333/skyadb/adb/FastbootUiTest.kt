@@ -15,6 +15,7 @@ import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.MainActivity
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.ui.shell.ShellScreen
@@ -76,7 +77,7 @@ class FastbootUiTest {
         assertTrue(repository.connectUsbOtg(device!!.deviceName) is AdbOperationResult.Success)
         ParcelFileDescriptor.AutoCloseInputStream(
                 instrumentation.uiAutomation.executeShellCommand(
-                    "am start -n com.sky22333.skyadb/.MainActivity"
+                    "am start -n $mainActivityComponent"
                 )
             )
             .use { it.readBytes() }
@@ -124,7 +125,7 @@ class FastbootUiTest {
             // Re-enumeration must deliver to this Activity without replacing its navigation/UI.
             ParcelFileDescriptor.AutoCloseInputStream(
                     instrumentation.uiAutomation.executeShellCommand(
-                        "am start -n com.sky22333.skyadb/.MainActivity -a android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                        "am start -n $mainActivityComponent -a android.hardware.usb.action.USB_DEVICE_ATTACHED"
                     )
                 )
                 .use { it.readBytes() }

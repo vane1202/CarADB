@@ -1,5 +1,7 @@
 package com.sky22333.skyadb.repository
 
+import com.sky22333.skyadb.diagnostics.TrialEvent
+import com.sky22333.skyadb.diagnostics.TrialLog
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.adb.FastbootOtgManager
@@ -7,6 +9,8 @@ import com.sky22333.skyadb.adb.KadbManager
 import com.sky22333.skyadb.data.AppSettingsStore
 import com.sky22333.skyadb.data.RecentDeviceStore
 import com.sky22333.skyadb.diagnostics.DiagnosticModule
+import com.sky22333.skyadb.diagnostics.UsbDiagnostics
+import com.sky22333.skyadb.diagnostics.UsbStage
 import com.sky22333.skyadb.diagnostics.alsoLog
 import com.sky22333.skyadb.i18n.appString
 import com.sky22333.skyadb.model.AdbDevice
@@ -21,7 +25,12 @@ import com.sky22333.skyadb.model.RemoteFileEntry
 import com.sky22333.skyadb.model.ShellCommandResult
 import com.sky22333.skyadb.usb.UsbOtgHost
 import com.sky22333.skyadb.usb.UsbOtgMode
+import com.sky22333.skyadb.vehicle.VehicleReader
+import com.sky22333.skyadb.vehicle.VehicleRepository
+import com.sky22333.skyadb.vehicle.VehicleSnapshot
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -35,7 +44,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-interface AdbRepository {
+interface AdbRepository : VehicleRepository {
     val recentDevices: Flow<List<AdbDevice>>
     val selectedDeviceInfo: Flow<DeviceInfo>
 
@@ -92,6 +101,8 @@ interface AdbRepository {
 
     suspend fun disconnect()
 
+    suspend fun disconnectUsbIfActive(deviceName: String): Boolean
+
     fun sessionKind(): AdbSessionKind
 
     fun isActiveUsbDevice(deviceName: String): Boolean
@@ -109,6 +120,15 @@ class DefaultAdbRepository(
     private val connectionMutex = Mutex()
     private val recentDeviceState = MutableStateFlow(emptyList<AdbDevice>())
     private val deviceInfoState = MutableStateFlow(DeviceInfo())
+    private val vehicleSession = MutableStateFlow<Long?>(null)
+    private var generation = 0L
+    override val vehicleSessionId = vehicleSession.asStateFlow()
+    private var connectedAt = 0L
+    internal val trialSession = if (com.sky22333.skyadb.BuildConfig.DEBUG) {
+        com.sky22333.skyadb.vehicle.VehicleSession(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), this) {
+            sessionKind() == AdbSessionKind.UsbAdb
+        }
+    } else null
 
     override val recentDevices: Flow<List<AdbDevice>> = recentDeviceState.asStateFlow()
     override val selectedDeviceInfo: Flow<DeviceInfo> = deviceInfoState.asStateFlow()
@@ -147,6 +167,8 @@ class DefaultAdbRepository(
         connectionMutex.withLock {
             disconnectLocked()
             val settings = settingsStore.settings.first()
+            TrialLog.record(TrialEvent.WIFI)
+            val started = System.nanoTime()
             val result =
                 kadbManager.connect(
                     host = host,
@@ -154,6 +176,8 @@ class DefaultAdbRepository(
                     connectTimeoutMillis = settings.connectionTimeoutSeconds * 1_000,
                     socketTimeoutMillis = settings.commandTimeoutSeconds * 1_000,
                 )
+            TrialLog.record(if (result is AdbOperationResult.Success) TrialEvent.WIFI_OK else TrialEvent.WIFI_FAIL,
+                millis = (System.nanoTime() - started) / 1_000_000)
             if (result is AdbOperationResult.Success) {
                 persistConnectedDevice(
                     AdbDevice(
@@ -173,37 +197,39 @@ class DefaultAdbRepository(
 
     override suspend fun connectUsbOtg(deviceName: String): AdbOperationResult<String> =
         connectionMutex.withLock {
+            val started = System.nanoTime()
+            TrialLog.record(TrialEvent.CONNECT)
+            val diagnostics = UsbDiagnostics(UsbStage.Discovery)
             val device =
                 usbOtgHost.getDevice(deviceName)
-                    ?: return@withLock AdbOperationResult.Failure(
-                        message = appString(R.string.repo_usb_device_disconnected),
-                        suggestion = appString(R.string.repo_usb_device_disconnected_suggestion),
-                    )
+                    ?: return@withLock diagnostics.failure(reason = R.string.repo_usb_device_disconnected)
             if (!usbOtgHost.hasPermission(device)) {
-                return@withLock AdbOperationResult.Failure(
-                    message = appString(R.string.repo_usb_permission_missing),
-                    suggestion = appString(R.string.repo_usb_permission_missing_suggestion),
-                )
+                diagnostics.stage = UsbStage.HostPermission
+                return@withLock diagnostics.failure(reason = R.string.repo_usb_permission_missing)
             }
 
             disconnectLocked()
             val settings = settingsStore.settings.first()
+            diagnostics.stage = UsbStage.Mode
             val mode =
                 usbOtgHost.attachments.value.firstOrNull { it.deviceName == deviceName }?.mode
-                    ?: return@withLock AdbOperationResult.Failure(
-                        message = appString(R.string.repo_usb_mode_unknown),
-                        suggestion = appString(R.string.repo_usb_mode_unknown_suggestion),
-                    )
+                    ?: return@withLock diagnostics.failure(reason = R.string.repo_usb_mode_unknown)
 
+            diagnostics.complete()
             val result =
                 when (mode) {
                     UsbOtgMode.Adb ->
-                        kadbManager.connectUsb(
-                            usbManager = usbOtgHost.usbManager(),
-                            device = device,
-                            connectTimeoutMillis = settings.connectionTimeoutSeconds * 1_000,
-                            socketTimeoutMillis = settings.commandTimeoutSeconds * 1_000,
-                        )
+                        try {
+                            kadbManager.connectUsb(
+                                usbManager = usbOtgHost.usbManager(),
+                                device = device,
+                                connectTimeoutMillis = settings.connectionTimeoutSeconds * 1_000,
+                                socketTimeoutMillis = settings.commandTimeoutSeconds * 1_000,
+                            )
+                        } catch (cancelled: CancellationException) {
+                            TrialLog.record(TrialEvent.CANCEL, millis = (System.nanoTime() - started) / 1_000_000)
+                            throw cancelled
+                        }
                     UsbOtgMode.Fastboot ->
                         fastbootOtgManager.connect(
                             usbManager = usbOtgHost.usbManager(),
@@ -214,6 +240,7 @@ class DefaultAdbRepository(
             if (result is AdbOperationResult.Success) {
                 when (mode) {
                     UsbOtgMode.Adb -> {
+                        TrialLog.record(TrialEvent.CONNECTED, millis = (System.nanoTime() - started) / 1_000_000)
                         persistConnectedDevice(
                             AdbDevice(
                                 id = "usb-otg:$deviceName",
@@ -245,7 +272,9 @@ class DefaultAdbRepository(
                 }
             }
 
-            return@withLock result.logFailure(DiagnosticModule.UsbOtg, "USB OTG 连接", deviceName)
+            return@withLock if (mode == UsbOtgMode.Fastboot) {
+                result.logFailure(DiagnosticModule.UsbOtg, "USB OTG Fastboot")
+            } else result
         }
 
     override suspend fun runFastbootCommand(command: String): AdbOperationResult<String> =
@@ -333,6 +362,49 @@ class DefaultAdbRepository(
             .logFailure(DiagnosticModule.Pairing, "无线配对", "$host:$port")
     }
 
+    override suspend fun readVehicle(sessionId: Long): VehicleSnapshot = withContext(Dispatchers.IO) {
+        // Capture the client and its own cached properties together. Do not hold the
+        // connection lock across shell I/O, otherwise detaching could block behind a read.
+        fun checkSession() {
+            if (vehicleSession.value != sessionId) throw CancellationException("ADB session changed")
+        }
+        val (token, info) = connectionMutex.withLock {
+            checkSession()
+            checkNotNull(kadbManager.sessionToken()) to deviceInfoState.value
+        }
+        suspend fun requireLiveTransport() {
+            checkSession()
+            // Kadb can lazily reopen a dead transport. Stop the entire batch instead
+            // of combining cached identity fields with data from a new connection.
+            if (kadbManager.isConnected() && kadbManager.sessionToken() === token) return
+            connectionMutex.withLock {
+                checkSession()
+                endTrialConnection(TrialEvent.LOST)
+                deviceInfoState.value = DeviceInfo()
+                markConnectedDevices(ConnectionState.Offline)
+            }
+            throw CancellationException("ADB transport closed")
+        }
+        VehicleReader.read(info, onResult = { field, elapsed, error ->
+            TrialLog.record(TrialEvent.RESULT, millis = elapsed, field = field, error = error)
+        }) { query ->
+            requireLiveTransport()
+            TrialLog.record(TrialEvent.QUERY, field = query)
+            val result = kadbManager.shell(query.command, timeoutMillis = 5_000, expectedSession = token)
+            requireLiveTransport()
+            when (result) {
+                is AdbOperationResult.Failure -> throw result.cause ?: IOException()
+                is AdbOperationResult.Success -> with(result.data) {
+                    if (exitCode != 0 || errorOutput.isNotBlank()) {
+                        if (VehicleReader.isDenied(errorOutput) || VehicleReader.isDenied(output)) throw SecurityException()
+                        if (exitCode != 0 || output.isBlank()) throw IOException()
+                    }
+                    output
+                }
+            }
+        }.also { checkSession() }
+    }
+
     override suspend fun refreshDeviceInfo(): AdbOperationResult<DeviceInfo> =
         connectionMutex.withLock {
             refreshDeviceInfoLocked()
@@ -345,13 +417,20 @@ class DefaultAdbRepository(
                 suggestion = appString(R.string.repo_fastboot_no_device_info_suggestion),
             )
         }
+        val usb = kadbManager.sessionKind() == AdbSessionKind.UsbAdb
+        val diagnostics = if (usb) UsbDiagnostics(UsbStage.DeviceInfo) else null
         val result = kadbManager.fetchDeviceInfo()
         if (result is AdbOperationResult.Success) {
+            diagnostics?.complete()
             deviceInfoState.value = result.data
         } else {
             deviceInfoState.value = DeviceInfo()
-            markConnectedDevices(ConnectionState.Offline)
+            if (!kadbManager.isConnected()) {
+                endTrialConnection(TrialEvent.LOST)
+                markConnectedDevices(ConnectionState.Offline)
+            }
         }
+        if (diagnostics != null && result is AdbOperationResult.Failure) return diagnostics.failure(result.cause)
         return result.logFailure(DiagnosticModule.WifiAdb, "刷新设备信息")
     }
 
@@ -465,7 +544,28 @@ class DefaultAdbRepository(
 
     override suspend fun disconnect() = connectionMutex.withLock { disconnectLocked() }
 
+    override suspend fun disconnectUsbIfActive(deviceName: String): Boolean {
+        val client = kadbManager.sessionToken()
+        val fastboot = fastbootOtgManager.currentSessionId()
+        if (!isActiveUsbDevice(deviceName)) return false
+        return connectionMutex.withLock {
+            // The user can switch devices or reconnect on the same port while we wait.
+            if (client !== kadbManager.sessionToken() || fastboot != fastbootOtgManager.currentSessionId() ||
+                !isActiveUsbDevice(deviceName)
+            ) return@withLock false
+            disconnectLocked()
+            true
+        }
+    }
+
+    private fun endTrialConnection(event: TrialEvent) {
+        if (connectedAt != 0L) TrialLog.record(event, millis = (System.nanoTime() - connectedAt) / 1_000_000)
+        connectedAt = 0L
+        vehicleSession.value = null
+    }
+
     private suspend fun disconnectLocked() {
+        endTrialConnection(TrialEvent.DISCONNECT)
         kadbManager.disconnect()
         fastbootOtgManager.disconnect()
         kadbManager.clearUsbFastbootSession()
@@ -494,7 +594,12 @@ class DefaultAdbRepository(
 
         val unknown = appString(R.string.unknown)
         if (connectedDevice.linkKind == AdbLinkKind.Wifi || connectedDevice.host == "usb-otg") {
+            connectedAt = System.nanoTime()
             val infoResult = refreshDeviceInfoLocked()
+            // A vendor may reject a general info query while the ADB transport is healthy.
+            if (infoResult is AdbOperationResult.Success || kadbManager.isConnected()) {
+                vehicleSession.value = ++generation
+            }
             if (infoResult is AdbOperationResult.Success) {
                 val deviceName =
                     listOf(infoResult.data.brand, infoResult.data.model)

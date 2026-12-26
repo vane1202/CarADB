@@ -6,6 +6,8 @@ import com.flyfishxu.kadb.Kadb
 import com.flyfishxu.kadb.usb.KadbUsb
 import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.R
+import com.sky22333.skyadb.diagnostics.UsbDiagnostics
+import com.sky22333.skyadb.diagnostics.UsbStage
 import com.sky22333.skyadb.i18n.appString
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.AppInfo
@@ -127,13 +129,15 @@ class KadbManager {
         withContext(Dispatchers.IO) {
             sessionMutex.withLock {
                 disconnectLocked()
+                val diagnostics = UsbDiagnostics(UsbStage.HostPermission)
                 operationCatching {
-                    check(usbManager.hasPermission(device)) {
-                        appString(R.string.repo_usb_permission_missing)
-                    }
+                    if (!usbManager.hasPermission(device)) throw SecurityException()
+                    diagnostics.stage = UsbStage.Interface
                     val client = KadbUsb.create(AppServices.context, device)
                     try {
-                        probeConnection(client, maxOf(connectTimeoutMillis, socketTimeoutMillis))
+                        diagnostics.stage = UsbStage.Handshake
+                        probeConnection(client, maxOf(connectTimeoutMillis, socketTimeoutMillis), diagnostics)
+                        diagnostics.complete()
                         activeKadb = client
                         activeEndpoint = "usb-otg:${device.deviceName}"
                         sessionKind = AdbSessionKind.UsbAdb
@@ -143,24 +147,24 @@ class KadbManager {
                         throw error
                     }
                 }
-                    .getOrElse { error ->
-                        AdbOperationResult.Failure(
-                            message = appString(R.string.kadb_usb_otg_connect_failed),
-                            suggestion = appString(R.string.usb_connection_hint),
-                            cause = error,
-                        )
-                    }
+                    .getOrElse { error -> diagnostics.failure(error) }
             }
         }
 
     /** Closing Kadb aborts its pending USB request/socket; cancelling a Job alone cannot. */
-    private suspend fun probeConnection(client: Kadb, timeoutMillis: Int) {
+    private suspend fun probeConnection(client: Kadb, timeoutMillis: Int, usb: UsbDiagnostics? = null) {
         try {
             withTimeout(timeoutMillis.toLong()) {
                 suspendCancellableCoroutine<Unit> { continuation ->
                     continuation.invokeOnCancellation { client.close() }
                     connectionScope.launch {
                         val result = operationCatching {
+                            if (usb != null) {
+                                // Resolve Kadb's lazy connection before the first shell stream.
+                                // Legacy targets without shell_v2 are supported too.
+                                client.supportsFeature("shell_v2")
+                                usb.stage = UsbStage.FirstCommand
+                            }
                             check(client.shell("echo kadb_ready").exitCode == 0) {
                                 "ADB probe failed"
                             }
@@ -198,11 +202,20 @@ class KadbManager {
         }
 
     /** Reads shell output in bounded chunks; never buffers the complete device response. */
-    suspend fun shell(command: String, maxOutputBytes: Int = 1_000_000, timeoutMillis: Long? = 30_000): AdbOperationResult<ShellCommandResult> =
+    suspend fun shell(
+        command: String,
+        maxOutputBytes: Int = 1_000_000,
+        timeoutMillis: Long? = 30_000,
+        expectedSession: Any? = null,
+    ): AdbOperationResult<ShellCommandResult> =
         withContext(Dispatchers.IO) {
             val client = activeKadb ?: return@withContext AdbOperationResult.Failure(
                 appString(R.string.kadb_not_connected), appString(R.string.kadb_connect_before_shell_suggestion),
             )
+            // Check the very client used below. Never redirect a pending query to a replacement.
+            if (expectedSession != null && client !== expectedSession) {
+                throw kotlinx.coroutines.CancellationException("ADB session changed")
+            }
             operationCatching {
                 withTimeoutOrNull(timeoutMillis ?: Long.MAX_VALUE) {
                     val v2 = client.supportsFeature("shell_v2")

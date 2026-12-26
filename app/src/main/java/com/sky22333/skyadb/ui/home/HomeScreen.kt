@@ -123,6 +123,7 @@ fun HomeScreen(
                 )
             }
 
+            item { com.sky22333.skyadb.ui.diagnostics.TrialPanel() }
             item {
                 RecentDevicesSection(
                     devices = uiState.recentDevices,

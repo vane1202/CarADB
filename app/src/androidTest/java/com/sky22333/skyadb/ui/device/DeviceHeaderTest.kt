@@ -22,6 +22,7 @@ import com.sky22333.skyadb.MainActivity
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.RebootMode
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
@@ -62,7 +63,7 @@ class DeviceHeaderTest {
 
     @Test fun nameShowsInfoAndStatusOffersReboot() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n com.sky22333.skyadb/.MainActivity")).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n $mainActivityComponent")).use { it.readBytes() }
         var activity: MainActivity? = null
         withTimeout(10_000) {
             while (activity == null) {
@@ -99,7 +100,7 @@ class DeviceHeaderTest {
     }
     @Test fun fastbootDeviceShowsDistinctActions() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n com.sky22333.skyadb/.MainActivity")).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n $mainActivityComponent")).use { it.readBytes() }
         var activity: MainActivity? = null
         withTimeout(10_000) {
             while (activity == null) {
@@ -138,7 +139,7 @@ class DeviceHeaderTest {
     }
     @Test fun fastbootDialogsOpenAndAllowSlotSelection() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n com.sky22333.skyadb/.MainActivity")).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n $mainActivityComponent")).use { it.readBytes() }
         var activity: MainActivity? = null
         withTimeout(10_000) {
             while (activity == null) {

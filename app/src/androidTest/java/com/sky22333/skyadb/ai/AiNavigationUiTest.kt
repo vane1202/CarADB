@@ -34,6 +34,7 @@ import java.net.ServerSocket
 import kotlin.concurrent.thread
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.mainActivityComponent
 import org.junit.Rule
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,7 +44,7 @@ import org.junit.runner.RunWith
 class AiNavigationUiTest {
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun aiTabOpensAndSettingsCanBeDismissed() {
-        ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("am start -f 0x10008000 -n $mainActivityComponent")).use { it.readBytes() }
         compose.waitUntil(10000) { compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(appString(R.string.ai_nav))).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription(appString(R.string.ai_nav)).performClick()
         compose.onNodeWithText(appString(R.string.ai_title)).assertIsDisplayed()

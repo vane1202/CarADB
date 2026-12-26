@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vehicle_title">唯讀車機資訊</string>
+  <string name="vehicle_loading">正在讀取車機資訊…</string>
+  <string name="vehicle_read_failed">無法讀取車機資訊，請檢查 ADB 連線後重試。</string>
+  <string name="vehicle_h6">符合 H6 適配設定</string>
+  <string name="vehicle_unverified">符合 H6 適配設定 · 未驗證韌體</string>
+  <string name="vehicle_generic">一般裝置 · 唯讀</string>
+  <string name="vehicle_measured_at">%1$s 讀取 · 耗時 %2$d 毫秒</string>
+  <string name="vehicle_copy">複製去識別化摘要</string>
+  <string name="vehicle_denied_hint">裝置拒絕了部分查詢。請確認目標裝置已允許 ADB 偵錯後再重新整理。部分資訊可能受韌體限制。</string>
+  <string name="vehicle_retry_hint">部分欄位讀取異常，請檢查連線後重新整理。</string>
+  <string name="vehicle_disabled_hint">停用的應用程式可能含出廠停用項目。僅本卡片為唯讀，其他工具仍可修改裝置。</string>
+  <string name="vehicle_system">系統與記憶體</string>
+  <string name="vehicle_sdk">SDK</string>
+  <string name="vehicle_abi">ABI 清單</string>
+  <string name="vehicle_board">主機板平台</string>
+  <string name="vehicle_hardware">硬體</string>
+  <string name="vehicle_present">CPU 核心數（present）</string>
+  <string name="vehicle_memory_total">記憶體總量</string>
+  <string name="vehicle_memory_available">可用記憶體</string>
+  <string name="vehicle_display">顯示、儲存空間與設定</string>
+  <string name="vehicle_size">實體解析度</string>
+  <string name="vehicle_override_size">覆寫解析度</string>
+  <string name="vehicle_density">實體密度</string>
+  <string name="vehicle_override_density">覆寫密度</string>
+  <string name="vehicle_data_total">/data 總容量</string>
+  <string name="vehicle_data_used">/data 已用</string>
+  <string name="vehicle_data_available">/data 可用</string>
+  <string name="vehicle_user">目前使用者 ID</string>
+  <string name="vehicle_disabled">已停用應用程式數</string>
+  <string name="vehicle_policy">顯示策略</string>
+  <string name="vehicle_unset">未設定</string>
+  <string name="vehicle_denied">拒絕讀取</string>
+  <string name="vehicle_timeout">讀取逾時</string>
+  <string name="vehicle_error">讀取失敗</string>
+  <string name="vehicle_invalid">格式異常</string>
+  <string name="vehicle_unavailable">未提供</string>
+</resources>

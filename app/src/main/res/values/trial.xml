@@ -1,0 +1,10 @@
+<resources>
+  <string name="trial_title">Road test · V0.1.1</string>
+  <string name="trial_count">Local events: %1$d · Last 3,000 retained. USB ADB automatically reads device info.</string>
+  <string name="trial_export">Export redacted TXT</string>
+  <string name="trial_busy">Saving…</string>
+  <string name="trial_saved">Saved in Downloads/%1$s</string>
+  <string name="trial_done">Report saved</string>
+  <string name="trial_error">Save failed. Check storage and retry.</string>
+  <string name="trial_warning">Some events could not be saved.</string>
+</resources>

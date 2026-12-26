@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.sky22333.skyadb.MainActivity
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -28,7 +29,7 @@ class SystemLogUiTest {
     @Test fun filtersRemainUsableAndLogsAreVisible() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand("am start -n com.sky22333.skyadb/.MainActivity")
+            instrumentation.uiAutomation.executeShellCommand("am start -n $mainActivityComponent")
         ).use { it.readBytes() }
         var activity: MainActivity? = null
         withTimeout(10_000) {

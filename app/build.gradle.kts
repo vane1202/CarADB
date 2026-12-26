@@ -66,6 +66,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".caradb"
+            versionNameSuffix = "-caradb-0.1.1"
+        }
+
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -1,5 +1,7 @@
 package com.sky22333.skyadb.usb
 
+import com.sky22333.skyadb.diagnostics.TrialEvent
+import com.sky22333.skyadb.diagnostics.TrialLog
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,23 +31,27 @@ class UsbOtgActions(
     }
 
     fun askPermission(deviceName: String) {
+        TrialLog.record(TrialEvent.ASK)
         permissionResult.value = null
         requestPermission(deviceName)
     }
 
     fun onPermissionGranted(deviceName: String) {
+        TrialLog.record(TrialEvent.GRANTED)
         host.refresh()
         permissionResult.value = UsbPermissionEvent.Granted(deviceName)
         permissionEvents.trySend(UsbPermissionEvent.Granted(deviceName))
     }
 
     fun onPermissionDenied(deviceName: String) {
+        TrialLog.record(TrialEvent.DENIED)
         host.refresh()
         permissionResult.value = UsbPermissionEvent.Denied(deviceName)
         permissionEvents.trySend(UsbPermissionEvent.Denied(deviceName))
     }
 
     fun onDeviceDetached(deviceName: String) {
+        TrialLog.record(TrialEvent.DETACH)
         host.refresh()
         permissionResult.value = UsbPermissionEvent.Detached(deviceName)
         permissionEvents.trySend(UsbPermissionEvent.Detached(deviceName))

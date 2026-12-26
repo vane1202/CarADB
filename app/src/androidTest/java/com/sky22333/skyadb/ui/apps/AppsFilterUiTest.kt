@@ -25,6 +25,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.sky22333.skyadb.MainActivity
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.model.AppInfo
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import kotlinx.coroutines.delay
@@ -43,7 +44,7 @@ class AppsFilterUiTest {
     fun filtersWrapAndRemainSelectableAtLargeFontSize() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         ParcelFileDescriptor.AutoCloseInputStream(
-            instrumentation.uiAutomation.executeShellCommand("am start -n com.sky22333.skyadb/.MainActivity")
+            instrumentation.uiAutomation.executeShellCommand("am start -n $mainActivityComponent")
         ).use { it.readBytes() }
         var activity: MainActivity? = null
         withTimeout(10_000) {

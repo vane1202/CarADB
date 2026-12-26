@@ -13,6 +13,7 @@ class AdbManagerApplication : Application() {
         AdbIdentityManager.initialize(this)
 
         if (BuildConfig.DEBUG) {
+            com.sky22333.skyadb.diagnostics.TrialLog.initialize(this)
             Timber.plant(Timber.DebugTree())
         }
     }

@@ -12,6 +12,7 @@ import androidx.test.runner.lifecycle.Stage
 import com.sky22333.skyadb.MainActivity
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.ui.mirror.MirrorScreen
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import kotlinx.coroutines.delay
@@ -30,7 +31,7 @@ class MirrorControlsTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         ParcelFileDescriptor.AutoCloseInputStream(
                 instrumentation.uiAutomation.executeShellCommand(
-                    "am start -n com.sky22333.skyadb/.MainActivity"
+                    "am start -n $mainActivityComponent"
                 )
             )
             .use { it.readBytes() }

@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.sky22333.skyadb.MainActivity
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.model.AppInfo
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import java.util.concurrent.atomic.AtomicInteger
@@ -27,7 +28,7 @@ class AppsRefreshTest {
 
     @Test fun refreshReloadsVisibleIcon() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n com.sky22333.skyadb/.MainActivity")).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n $mainActivityComponent")).use { it.readBytes() }
         var activity: MainActivity? = null
         withTimeout(10_000) {
             while (activity == null) {

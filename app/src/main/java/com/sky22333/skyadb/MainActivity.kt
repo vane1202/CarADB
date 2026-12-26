@@ -1,5 +1,7 @@
 package com.sky22333.skyadb
 
+import com.sky22333.skyadb.diagnostics.TrialEvent
+import com.sky22333.skyadb.diagnostics.TrialLog
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -48,6 +50,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
+                    TrialLog.record(TrialEvent.ATTACH)
                     AppServices.usbOtgActions.refresh()
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
@@ -98,6 +101,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
         handleUsbIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        TrialLog.record(TrialEvent.FOREGROUND)
+    }
+
+    override fun onStop() {
+        TrialLog.record(TrialEvent.BACKGROUND)
+        super.onStop()
     }
 
     override fun onDestroy() {

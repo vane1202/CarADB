@@ -1,17 +1,22 @@
 package com.sky22333.skyadb.ui.home
 
+import com.sky22333.skyadb.diagnostics.TrialEvent
+import com.sky22333.skyadb.diagnostics.TrialLog
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.data.AppSettingsStore
+import com.sky22333.skyadb.diagnostics.UsbDiagnostics
+import com.sky22333.skyadb.diagnostics.UsbStage
 import com.sky22333.skyadb.i18n.appString
 import com.sky22333.skyadb.model.AdbDevice
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.repository.AdbRepository
+import com.sky22333.skyadb.usb.UsbOtgActions
 import com.sky22333.skyadb.usb.UsbOtgAttachment
 import com.sky22333.skyadb.usb.UsbOtgMode
 import com.sky22333.skyadb.usb.UsbPermissionEvent
@@ -37,11 +42,14 @@ data class HomeUiState(
 class HomeViewModel(
     private val adbRepository: AdbRepository = AppServices.adbRepository,
     private val settingsStore: AppSettingsStore = AppServices.settingsStore,
+    private val usbActions: UsbOtgActions = AppServices.usbOtgActions,
+    private val attachments: StateFlow<List<UsbOtgAttachment>> = AppServices.usbOtgHost.attachments,
 ) : ViewModel() {
     private val state = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = state.asStateFlow()
 
     private var connectionJob: Job? = null
+    private var permissionAttempt: UsbDiagnostics? = null
 
     init {
         viewModelScope.launch {
@@ -67,15 +75,20 @@ class HomeViewModel(
             }
         }
         viewModelScope.launch {
-            AppServices.usbOtgHost.attachments.collect { attachments ->
-                state.value = state.value.copy(usbAttachments = attachments)
+            attachments.collect { devices ->
+                state.value = state.value.copy(usbAttachments = devices)
             }
         }
         viewModelScope.launch {
-            AppServices.usbOtgActions.events.collect { event ->
+            usbActions.events.collect { event ->
                 when (event) {
-                    is UsbPermissionEvent.Granted -> if (state.value.connectingUsbDeviceName == event.deviceName) connectUsbOtg(event.deviceName)
-                    is UsbPermissionEvent.Denied -> if (state.value.connectingUsbDeviceName == event.deviceName) {
+                    is UsbPermissionEvent.Granted -> if (awaitingPermission(event.deviceName)) {
+                        permissionAttempt?.complete()
+                        connectUsbOtg(event.deviceName)
+                    }
+                    is UsbPermissionEvent.Denied -> if (awaitingPermission(event.deviceName)) {
+                        permissionAttempt?.failure(reason = R.string.home_usb_permission_denied)
+                        permissionAttempt = null
                         state.value =
                             state.value.copy(
                                 connectingUsbDeviceName = null,
@@ -95,7 +108,7 @@ class HomeViewModel(
     }
 
     fun refreshUsbDevices() {
-        AppServices.usbOtgActions.refresh()
+        usbActions.refresh()
     }
 
     fun onEndpointChanged(value: String) {
@@ -121,6 +134,8 @@ class HomeViewModel(
     }
 
     fun onDisconnectClicked() {
+        TrialLog.record(TrialEvent.MANUAL)
+        permissionAttempt = null
         connectionJob?.cancel()
         viewModelScope.launch {
             adbRepository.disconnect()
@@ -151,8 +166,10 @@ class HomeViewModel(
             return
         }
 
+        permissionAttempt = null
         state.value =
             current.copy(
+                connectingUsbDeviceName = null,
                 endpointError = validation.error,
                 connectEnabled = false,
                 operationStatus =
@@ -187,17 +204,22 @@ class HomeViewModel(
         }
     }
 
+    private fun awaitingPermission(deviceName: String) =
+        permissionAttempt != null && state.value.connectingUsbDeviceName == deviceName
+
     fun onUsbConnectClicked(deviceName: String) {
+        if (awaitingPermission(deviceName)) return
         val attachment =
             state.value.usbAttachments.firstOrNull { it.deviceName == deviceName } ?: return
         if (!attachment.hasPermission) {
+            permissionAttempt = UsbDiagnostics(UsbStage.HostPermission)
             state.value =
                 state.value.copy(
                     connectingUsbDeviceName = deviceName,
                     operationStatus =
                         OperationStatus.Running(appString(R.string.home_waiting_usb_permission)),
                 )
-            AppServices.usbOtgActions.askPermission(deviceName)
+            usbActions.askPermission(deviceName)
             return
         }
         connectUsbOtg(deviceName)
@@ -206,8 +228,8 @@ class HomeViewModel(
     /** 官方 USB Host 文档：Detached 仅应清理与该 [UsbDevice] 的通信。 根因：此前对任意拔出都 disconnect，会误杀 Wi‑Fi ADB 会话。 */
     private suspend fun onUsbDeviceDetached(deviceName: String) {
         val connecting = state.value.connectingUsbDeviceName == deviceName
-        if (adbRepository.isActiveUsbDevice(deviceName)) {
-            adbRepository.disconnect()
+        if (connecting) permissionAttempt = null
+        if (adbRepository.disconnectUsbIfActive(deviceName)) {
             state.value =
                 state.value.copy(
                     connectingUsbDeviceName = null,
@@ -233,6 +255,7 @@ class HomeViewModel(
     }
 
     private fun connectUsbOtg(deviceName: String) {
+        permissionAttempt = null
         val attachment = state.value.usbAttachments.firstOrNull { it.deviceName == deviceName }
         val modeLabel =
             when (attachment?.mode) {

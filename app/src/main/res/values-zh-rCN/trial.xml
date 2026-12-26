@@ -1,0 +1,10 @@
+<resources>
+  <string name="trial_title">实车测试记录 · V0.1.1</string>
+  <string name="trial_count">本机已保存 %1$d 条，保留最近 3000 条。USB ADB 连上后自动只读采集。</string>
+  <string name="trial_export">导出脱敏 TXT 报告</string>
+  <string name="trial_busy">正在保存…</string>
+  <string name="trial_saved">已保存到下载目录（Download）/%1$s</string>
+  <string name="trial_done">已保存到所选位置</string>
+  <string name="trial_error">导出失败，请检查可用空间后重试。</string>
+  <string name="trial_warning">部分记录写入失败，报告可能不完整。</string>
+</resources>

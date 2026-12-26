@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vehicle_title">只读车机信息</string>
+  <string name="vehicle_loading">正在读取车机信息…</string>
+  <string name="vehicle_read_failed">无法读取车机信息，请检查 ADB 连接后重试。</string>
+  <string name="vehicle_h6">命中 H6 适配配置</string>
+  <string name="vehicle_unverified">命中 H6 适配配置 · 未验证固件</string>
+  <string name="vehicle_generic">通用设备 · 只读</string>
+  <string name="vehicle_measured_at">%1$s 读取 · 耗时 %2$d 毫秒</string>
+  <string name="vehicle_copy">复制脱敏摘要</string>
+  <string name="vehicle_denied_hint">设备拒绝了部分查询。请确认目标设备已允许 ADB 调试后再刷新。部分信息可能受固件限制。</string>
+  <string name="vehicle_retry_hint">部分字段读取异常，请检查连接后刷新。</string>
+  <string name="vehicle_disabled_hint">停用应用可能包含出厂停用项。仅本卡片只读，其他工具仍可修改设备。</string>
+  <string name="vehicle_system">系统与运行内存</string>
+  <string name="vehicle_sdk">SDK</string>
+  <string name="vehicle_abi">ABI 列表</string>
+  <string name="vehicle_board">主板平台</string>
+  <string name="vehicle_hardware">硬件</string>
+  <string name="vehicle_present">CPU 核心数（present）</string>
+  <string name="vehicle_memory_total">运行内存总量</string>
+  <string name="vehicle_memory_available">可用运行内存</string>
+  <string name="vehicle_display">显示、存储与设置</string>
+  <string name="vehicle_size">物理分辨率</string>
+  <string name="vehicle_override_size">覆盖分辨率</string>
+  <string name="vehicle_density">物理密度</string>
+  <string name="vehicle_override_density">覆盖密度</string>
+  <string name="vehicle_data_total">/data 总容量</string>
+  <string name="vehicle_data_used">/data 已用</string>
+  <string name="vehicle_data_available">/data 可用</string>
+  <string name="vehicle_user">当前用户 ID</string>
+  <string name="vehicle_disabled">停用应用数</string>
+  <string name="vehicle_policy">显示策略</string>
+  <string name="vehicle_unset">未设置</string>
+  <string name="vehicle_denied">读取被拒绝</string>
+  <string name="vehicle_timeout">读取超时</string>
+  <string name="vehicle_error">读取失败</string>
+  <string name="vehicle_invalid">格式异常</string>
+  <string name="vehicle_unavailable">未提供</string>
+</resources>

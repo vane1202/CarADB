@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="vehicle_title">Vehicle info · Read only</string>
+  <string name="vehicle_loading">Reading vehicle information…</string>
+  <string name="vehicle_read_failed">Could not read vehicle information. Check the ADB connection and try again.</string>
+  <string name="vehicle_h6">H6 profile matched</string>
+  <string name="vehicle_unverified">H6 profile matched · Unverified firmware</string>
+  <string name="vehicle_generic">Generic device · Read only</string>
+  <string name="vehicle_measured_at">Read at %1$s · %2$d ms</string>
+  <string name="vehicle_copy">Copy redacted summary</string>
+  <string name="vehicle_denied_hint">The device denied some queries. Check ADB authorization on the device before retrying. Firmware may restrict access.</string>
+  <string name="vehicle_retry_hint">Some fields could not be read. Check the connection and refresh.</string>
+  <string name="vehicle_disabled_hint">Some apps may be disabled at the factory. Only this card is read-only. Other tools can change device settings.</string>
+  <string name="vehicle_system">System and memory</string>
+  <string name="vehicle_sdk">SDK</string>
+  <string name="vehicle_abi">ABI list</string>
+  <string name="vehicle_board">Board platform</string>
+  <string name="vehicle_hardware">Hardware</string>
+  <string name="vehicle_present">CPU cores present</string>
+  <string name="vehicle_memory_total">Total RAM</string>
+  <string name="vehicle_memory_available">Available RAM</string>
+  <string name="vehicle_display">Display, storage and settings</string>
+  <string name="vehicle_size">Physical size</string>
+  <string name="vehicle_override_size">Size override</string>
+  <string name="vehicle_density">Physical density</string>
+  <string name="vehicle_override_density">Density override</string>
+  <string name="vehicle_data_total">Total /data</string>
+  <string name="vehicle_data_used">Used /data</string>
+  <string name="vehicle_data_available">Available /data</string>
+  <string name="vehicle_user">Current user ID</string>
+  <string name="vehicle_disabled">Disabled apps</string>
+  <string name="vehicle_policy">Display policy</string>
+  <string name="vehicle_unset">Not set</string>
+  <string name="vehicle_denied">Access denied</string>
+  <string name="vehicle_timeout">Timed out</string>
+  <string name="vehicle_error">Read failed</string>
+  <string name="vehicle_invalid">Unrecognized format</string>
+  <string name="vehicle_unavailable">Not provided</string>
+</resources>

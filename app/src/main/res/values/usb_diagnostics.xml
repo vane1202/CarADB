@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="usb_stage_discovery">USB discovery</string>
+  <string name="usb_stage_permission">USB access on this device</string>
+  <string name="usb_stage_interface">USB interface setup</string>
+  <string name="usb_stage_handshake">USB open and ADB authorization on the target</string>
+  <string name="usb_stage_command">First ADB command</string>
+  <string name="usb_stage_info">Read device information</string>
+  <string name="usb_retry_interface">Check the OTG cable, disconnect other ADB tools and try connecting again.</string>
+  <string name="usb_retry_adb">Check the cable and the USB debugging prompt on the target. Retry manually after confirming the device.</string>
+  <string name="usb_result_timeout">Timed out</string>
+  <string name="usb_result_denied">Access denied</string>
+  <string name="usb_failure_detail">%1$s · %2$s (%3$d ms)</string>
+</resources>

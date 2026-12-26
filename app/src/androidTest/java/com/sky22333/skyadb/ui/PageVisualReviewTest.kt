@@ -25,6 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.model.AdbOperationResult
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -60,7 +61,7 @@ class PageVisualReviewTest {
             compose.onNodeWithText(label).performScrollTo().performClick()
         }
         fun back() { shell("input keyevent KEYCODE_BACK"); compose.waitForIdle() }
-        shell("am start -f 0x10008000 -n com.sky22333.skyadb/.MainActivity")
+        shell("am start -f 0x10008000 -n $mainActivityComponent")
         compose.waitUntil(10_000) { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
         try {
             if (host != null) {
@@ -72,10 +73,10 @@ class PageVisualReviewTest {
             compose.onNodeWithContentDescription(appString(R.string.action_wireless_pairing)).performClick(); capture("02-pairing")
             click(R.string.pairing_guide_title); capture("02-pairing-guide"); click(R.string.pairing_guide_title); back()
             compose.onNodeWithContentDescription(appString(R.string.action_discover_devices)).performClick(); capture("03-discovery"); back()
-            compose.onNodeWithText(appString(R.string.nav_settings)).performClick(); capture("04-settings")
+            compose.onNodeWithContentDescription(appString(R.string.nav_settings)).performClick(); capture("04-settings")
             click(R.string.settings_mirror_quality_title); capture("04-settings-options"); back()
             click(R.string.settings_diagnostics_title); capture("05-diagnostics"); back()
-            compose.onNodeWithText(appString(R.string.nav_details)).performClick(); capture("06-device")
+            compose.onNodeWithContentDescription(appString(R.string.nav_details)).performClick(); capture("06-device")
             if (host != null) {
                 compose.onNodeWithText(appString(R.string.connection_state_connected)).performClick()
                 compose.onNodeWithText(appString(R.string.section_system_info)).assertIsDisplayed()

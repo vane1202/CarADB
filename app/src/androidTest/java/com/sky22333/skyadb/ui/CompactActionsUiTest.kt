@@ -24,6 +24,7 @@ import com.sky22333.skyadb.discovery.AdbScanResult
 import com.sky22333.skyadb.discovery.ScanRangeParser
 import com.sky22333.skyadb.i18n.appString
 import com.sky22333.skyadb.localapps.LocalInstalledApp
+import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.ui.discovery.MdnsEndpointRow
 import com.sky22333.skyadb.ui.discovery.ScanResultRow
 import com.sky22333.skyadb.ui.discovery.ScanControlSection
@@ -58,7 +59,7 @@ class CompactActionsUiTest {
 
     @Test fun compactActionsKeepTheirCallbacksAndUnsupportedState() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n com.sky22333.skyadb/.MainActivity")).use { it.readBytes() }
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("am start -n $mainActivityComponent")).use { it.readBytes() }
         var activity: MainActivity? = null
         withTimeout(10_000) {
             while (activity == null) {

@@ -1,0 +1,10 @@
+<resources>
+  <string name="trial_title">實車測試記錄 · V0.1.1</string>
+  <string name="trial_count">本機已儲存 %1$d 筆，保留最近 3000 筆。USB ADB 連線後自動唯讀擷取。</string>
+  <string name="trial_export">匯出脫敏 TXT 報告</string>
+  <string name="trial_busy">正在儲存…</string>
+  <string name="trial_saved">已儲存至下載目錄（Download）/%1$s</string>
+  <string name="trial_done">已儲存至所選位置</string>
+  <string name="trial_error">匯出失敗，請檢查可用空間後重試。</string>
+  <string name="trial_warning">部分記錄寫入失敗，報告可能不完整。</string>
+</resources>

@@ -1,5 +1,7 @@
 package com.sky22333.skyadb.usb
 
+import com.sky22333.skyadb.diagnostics.TrialEvent
+import com.sky22333.skyadb.diagnostics.TrialLog
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
@@ -25,6 +27,7 @@ class UsbOtgHost(context: Context) {
         state.value = usbManager.deviceList.values
             .mapNotNull(::toAttachment)
             .sortedBy { it.deviceName }
+        TrialLog.record(TrialEvent.SCAN, count = state.value.count { it.mode == UsbOtgMode.Adb })
     }
 
     fun getDevice(deviceName: String): UsbDevice? = usbManager.deviceList[deviceName]
