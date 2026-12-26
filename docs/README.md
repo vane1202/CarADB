@@ -69,7 +69,7 @@ sky adb 是一款运行在 Android 手机上的支持简体中文和英文的 AD
 ```text
 skyadb/
 ├── .github/workflows/
-│   ├── android-checks.yml       # caradb-h6 推送、目标 PR 或手动检查，上传 Debug 包与报告
+│   ├── android-checks.yml       # caradb 推送、目标 PR 或手动检查，上传 Debug 包与报告
 │   └── android-ci.yml           # 手动正式发布：测试、Lint、签名构建、Release
 ├── app/
 │   ├── build.gradle.kts         # SDK、版本、签名、依赖和资源收缩

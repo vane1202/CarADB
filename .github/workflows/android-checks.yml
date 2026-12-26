@@ -2,9 +2,9 @@ name: Android 车机测试版检查
 
 on:
   push:
-    branches: [caradb-h6]
+    branches: [caradb]
   pull_request:
-    branches: [caradb-h6]
+    branches: [caradb]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   debug:
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/caradb-h6'
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/caradb'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
