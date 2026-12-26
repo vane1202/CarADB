@@ -12,6 +12,9 @@
   <string name="vc_matched_profile">Matched: %1$s</string>
   <string name="vc_open_profile">Open Profile</string>
   <string name="vc_display_title">Animation &amp; Display Policy (Read-Only)</string>
+  <string name="vc_launcher_title">Launcher &amp; Window Layers (Read-Only)</string>
+  <string name="vc_posture_title">Permission Posture Matrix (Read-Only)</string>
+  <string name="vc_posture_hint">Standard shell read-only inspection; su is never invoked automatically.</string>
   <string name="vc_sampled_at">Sampled: %1$s</string>
   <string name="vc_helpers_title">Permission Helper Verification</string>
   <string name="vc_helpers_hint">Manual entry is enabled only after package name, installer source, and running service are verified.</string>

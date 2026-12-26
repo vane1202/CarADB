@@ -29,6 +29,84 @@ class VehicleCenterParsersTest {
             AppInfo(packageName = "com.autonavi.amapauto", label = "高德地图车机版", isSystem = false),
         )
         assertEquals(VehicleAppProtection.KNOWN_OPTIONAL, nav.protection)
+
+        val oemCar = VehicleCenterParsers.classifyApp(
+            AppInfo(packageName = "com.android.car", label = "CarService", isSystem = true),
+        )
+        assertEquals(VehicleAppProtection.PROTECTED_CORE, oemCar.protection)
+
+        val oemNavi = VehicleCenterParsers.classifyApp(
+            AppInfo(packageName = "cn.loopon.app.navi", label = "原厂导航", isSystem = true),
+        )
+        assertEquals(VehicleAppProtection.PROTECTED_CORE, oemNavi.protection)
+
+        val oemSettings = VehicleCenterParsers.classifyApp(
+            AppInfo(packageName = "com.chinatsp.settings", label = "原厂设置", isSystem = true),
+        )
+        assertEquals(VehicleAppProtection.PROTECTED_CORE, oemSettings.protection)
+    }
+
+    @Test
+    fun parsesPermissionPostureAndE4LauncherDisplayFixture() {
+        val posture = VehicleCenterParsers.parsePermissionPosture(
+            idOutput = "uid=2000(shell) gid=2000(shell)",
+            debuggable = "1",
+            buildType = "user",
+            buildTags = "test-keys",
+            adbSecure = "0",
+            selinuxMode = "Permissive",
+            suLsOutput = "/system/xbin/su",
+            sampledAtMillis = 12_000L,
+        )
+        assertEquals("uid=2000(shell) gid=2000(shell)", posture.shellIdentity)
+        assertEquals("1", posture.debuggable)
+        assertEquals("0", posture.adbSecure)
+        assertEquals("Permissive", posture.selinuxMode)
+        assertEquals(true, posture.suBinaryPresent)
+
+        val resolveHome = """
+            priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+            cn.loopon.app.navi/.main.activity.MainActivity
+        """.trimIndent()
+        val queryHome = """
+            Activity #0:
+              cn.loopon.app.navi/.main.activity.MainActivity
+              com.sfcar.launcher/.splash.SplashActivity
+              com.android.settings/.FallbackHome
+        """.trimIndent()
+        val dumpsysWindows = """
+            Window #0 Window{1111 u0 com.sfcar.launcher/com.sfcar.launcher.themes.draggable.DraggableLauncher}:
+              mDisplayId=0 package=com.sfcar.launcher ty=BASE_APPLICATION
+              frame=[0,0][1920,720] isVisible=true vsysui=HIDE_NAVIGATION FULLSCREEN IMMERSIVE_STICKY
+            Window #1 Window{2222 u0 com.sfcar.launcher}:
+              mDisplayId=0 package=com.sfcar.launcher ty=APPLICATION_OVERLAY
+              frame=[0,111][69,180] isVisible=true
+            Window #2 Window{3333 u0 TopRightStatusBar}:
+              mDisplayId=0 package=com.android.systemui ty=APPLICATION_OVERLAY
+              frame=[940,0][1920,70] isVisible=true
+            Window #3 Window{4444 u0 mSwipeView}:
+              mDisplayId=0 package=com.android.systemui ty=APPLICATION_OVERLAY
+              frame=[8,280][14,440] isVisible=true
+        """.trimIndent()
+        val dumpsysActivities = "mResumedActivity: ActivityRecord{aaa u0 com.sfcar.launcher/.themes.draggable.DraggableLauncher t12}"
+
+        val diag = VehicleCenterParsers.parseLauncherDisplayDiagnostics(
+            resolveHomeOutput = resolveHome,
+            queryHomeOutput = queryHome,
+            dumpsysWindowsOutput = dumpsysWindows,
+            dumpsysActivitiesOutput = dumpsysActivities,
+            sampledAtMillis = 12_000L,
+        )
+        assertEquals("cn.loopon.app.navi/.main.activity.MainActivity", diag.resolvedHome)
+        assertEquals(3, diag.homeCandidates.size)
+        assertEquals("com.sfcar.launcher/.themes.draggable.DraggableLauncher", diag.foregroundActivity)
+        assertEquals("1920x720", diag.mainWindowSize)
+        assertTrue(diag.mainWindowFullscreen)
+        assertTrue(diag.visualOverlayReviewPending)
+        assertEquals(3, diag.overlayWindows.size)
+        assertTrue(diag.overlayWindows.any { it.frame == "[0,111][69,180]" })
+        assertTrue(diag.overlayWindows.any { it.windowName == "TopRightStatusBar" })
+        assertTrue(diag.overlayWindows.any { it.windowName == "mSwipeView" })
     }
 
     @Test

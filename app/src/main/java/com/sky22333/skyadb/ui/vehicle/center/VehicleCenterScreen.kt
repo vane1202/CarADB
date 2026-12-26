@@ -33,7 +33,9 @@ import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.vehicle.center.ClassifiedVehicleApp
 import com.sky22333.skyadb.vehicle.center.DisplayPolicyDiagnostics
 import com.sky22333.skyadb.vehicle.center.FirmwareCapabilityProbe
+import com.sky22333.skyadb.vehicle.center.LauncherDisplayDiagnostics
 import com.sky22333.skyadb.vehicle.center.PermissionHelperStatus
+import com.sky22333.skyadb.vehicle.center.PermissionPosture
 import com.sky22333.skyadb.vehicle.center.VehicleAppFilter
 import com.sky22333.skyadb.vehicle.center.VehicleAppProtection
 import java.text.SimpleDateFormat
@@ -192,6 +194,12 @@ internal fun VehicleCenterContent(
                     DisplayDiagnosticsCard(diagnostics = snapshot.displayDiagnostics)
                 }
                 item {
+                    LauncherDisplayDiagnosticsCard(diagnostics = snapshot.launcherDiagnostics)
+                }
+                item {
+                    PermissionPostureCard(posture = snapshot.permissionPosture)
+                }
+                item {
                     PermissionHelpersCard(
                         helpers = snapshot.permissionHelpers,
                         onLaunchHelper = onLaunchHelper,
@@ -318,6 +326,91 @@ private fun DisplayDiagnosticsCard(diagnostics: DisplayPolicyDiagnostics) {
                     color = MiuixTheme.colorScheme.error,
                 )
             }
+            Text(
+                text = stringResource(R.string.vc_sampled_at, timeText),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LauncherDisplayDiagnosticsCard(diagnostics: LauncherDisplayDiagnostics) {
+    val timeText = formatDiagTime(diagnostics.sampledAtMillis)
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionHeader(title = stringResource(R.string.vc_launcher_title))
+            Text(
+                text = "当前前台：${diagnostics.foregroundActivity ?: "未提供"}",
+                style = MiuixTheme.textStyles.footnote1,
+            )
+            Text(
+                text = "默认 HOME 解析：${diagnostics.resolvedHome ?: "未确认"}",
+                style = MiuixTheme.textStyles.body2,
+            )
+            if (diagnostics.homeCandidates.isNotEmpty()) {
+                Text(
+                    text = "HOME 候选：${diagnostics.homeCandidates.joinToString("、")}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            val fullscreenState = if (diagnostics.mainWindowFullscreen) "主窗口已全屏" else "主窗口非全屏/未确认"
+            val overlayState = if (diagnostics.visualOverlayReviewPending) {
+                "存在 ${diagnostics.overlayWindows.size} 个独立悬浮层（视觉无遮挡待核实）"
+            } else {
+                "未发现独立悬浮层"
+            }
+            Text(
+                text = "窗口状态：${diagnostics.mainWindowSize ?: "--"} · $fullscreenState · $overlayState",
+                style = MiuixTheme.textStyles.footnote1,
+                color = if (diagnostics.visualOverlayReviewPending) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            diagnostics.overlayWindows.take(6).forEach { win ->
+                Text(
+                    text = "• [Display ${win.displayId ?: "?"}] ${win.windowName} (${win.packageName ?: "--"}) ${win.frame ?: ""}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(R.string.vc_sampled_at, timeText),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionPostureCard(posture: PermissionPosture) {
+    val timeText = formatDiagTime(posture.sampledAtMillis)
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionHeader(
+                title = stringResource(R.string.vc_posture_title),
+                description = stringResource(R.string.vc_posture_hint),
+            )
+            Text(
+                text = "Shell 身份：${posture.shellIdentity ?: "未提供"}",
+                style = MiuixTheme.textStyles.footnote1,
+            )
+            Text(
+                text = "ro.debuggable=${posture.debuggable ?: "--"} · ro.adb.secure=${posture.adbSecure ?: "--"} · SELinux=${posture.selinuxMode ?: "--"}",
+                style = MiuixTheme.textStyles.footnote1,
+            )
+            val suState = when (posture.suBinaryPresent) {
+                true -> "存在 su 二进制（仅只读观察，不自动调用）"
+                false -> "未检测到 su 二进制"
+                null -> "未确认"
+            }
+            Text(
+                text = "build=${posture.buildType ?: "--"} (${posture.buildTags ?: "--"}) · $suState",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
             Text(
                 text = stringResource(R.string.vc_sampled_at, timeText),
                 style = MiuixTheme.textStyles.footnote1,

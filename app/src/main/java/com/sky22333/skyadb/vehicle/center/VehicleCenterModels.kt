@@ -66,10 +66,45 @@ data class FirmwareCapabilityProbe(
     val capabilityNotes: List<String>,
 )
 
+data class PermissionPosture(
+    val shellIdentity: String?,
+    val debuggable: String?,
+    val buildType: String?,
+    val buildTags: String?,
+    val adbSecure: String?,
+    val selinuxMode: String?,
+    val suBinaryPresent: Boolean?,
+    val sampledAtMillis: Long,
+)
+
+data class WindowLayerInfo(
+    val windowName: String,
+    val packageName: String?,
+    val displayId: Int?,
+    val frame: String?,
+    val windowType: String?,
+    val isOverlay: Boolean,
+    val isVisible: Boolean?,
+)
+
+data class LauncherDisplayDiagnostics(
+    val resolvedHome: String?,
+    val homeCandidates: List<String>,
+    val foregroundActivity: String?,
+    val mainWindowSize: String?,
+    val mainWindowFullscreen: Boolean,
+    val immersiveFlags: String?,
+    val overlayWindows: List<WindowLayerInfo>,
+    val visualOverlayReviewPending: Boolean,
+    val sampledAtMillis: Long,
+)
+
 data class VehicleCenterSnapshot(
     val sessionId: String?,
     val sampledAtMillis: Long,
     val probe: FirmwareCapabilityProbe,
+    val permissionPosture: PermissionPosture,
+    val launcherDiagnostics: LauncherDisplayDiagnostics,
     val classifiedApps: List<ClassifiedVehicleApp>,
     val permissionHelpers: List<PermissionHelperStatus>,
     val displayDiagnostics: DisplayPolicyDiagnostics,

@@ -12,6 +12,9 @@
   <string name="vc_matched_profile">命中档案：%1$s</string>
   <string name="vc_open_profile">打开档案</string>
   <string name="vc_display_title">动画与显示策略诊断（只读）</string>
+  <string name="vc_launcher_title">桌面与显示层诊断（只读）</string>
+  <string name="vc_posture_title">权限特征只读矩阵</string>
+  <string name="vc_posture_hint">默认以普通 Shell 只读采集，不自动调用 su 或提权。</string>
   <string name="vc_sampled_at">采样时间：%1$s</string>
   <string name="vc_helpers_title">权限狗 / 授权工具状态检查</string>
   <string name="vc_helpers_hint">仅在确认包名、安装来源与运行服务状态后提供手动入口，不自动授权或绕过限制。</string>

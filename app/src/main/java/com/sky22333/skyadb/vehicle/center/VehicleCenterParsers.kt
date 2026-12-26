@@ -7,6 +7,13 @@ import com.sky22333.skyadb.vehicle.library.CapabilityStatus
 object VehicleCenterParsers {
     private val installerRegex = Regex("""installerPackageName=([^\s]+)""")
     private val versionNameRegex = Regex("""versionName=([^\s]+)""")
+    private val windowHeaderRegex = Regex("""Window #\d+\s+Window\{[^\s]+\s+u\d+\s+([^}\s]+)\}:""")
+    private val displayIdRegex = Regex("""mDisplayId=(\d+)""")
+    private val packageRegex = Regex("""package=([a-zA-Z0-9_.-]+)""")
+    private val typeRegex = Regex("""ty=([A-Z0-9_]+)""")
+    private val frameRegex = Regex("""frame=\[([^\]]+)\]\[([^\]]+)\]""")
+    private val vsysuiRegex = Regex("""mSystemUiVisibility=0x[0-9a-fA-F]+|vsysui=([^\n]+)""")
+    private val resumedActivityRegex = Regex("""(?:mResumedActivity|mFocusedActivity):\s+ActivityRecord\{[^\s]+\s+u\d+\s+([^\s}]+)""")
 
     private data class AppRule(
         val keywords: List<String>,
@@ -21,6 +28,24 @@ object VehicleCenterParsers {
             protection = VehicleAppProtection.PROTECTED_CORE,
             purpose = "紧急呼叫 / 安全救援",
             note = "涉及行车安全与法规要求，默认严格保护，禁止精简或停用。",
+        ),
+        AppRule(
+            keywords = listOf("com.android.car", "com.chinatsp.settings"),
+            protection = VehicleAppProtection.PROTECTED_CORE,
+            purpose = "车载系统框架 / 原厂设置",
+            note = "长安原厂车载服务与设置核心组件，默认严格保护，禁止停用或替换。",
+        ),
+        AppRule(
+            keywords = listOf("cn.loopon.app.navi"),
+            protection = VehicleAppProtection.PROTECTED_CORE,
+            purpose = "原厂导航主页",
+            note = "原厂 HOME 候选与核心导航组件，默认保护，防止失去原厂回退入口。",
+        ),
+        AppRule(
+            keywords = listOf("spacecab", "eaglepilot", "blekey", "btkey"),
+            protection = VehicleAppProtection.PROTECTED_CORE,
+            purpose = "空调 / 智驾 / 蓝牙钥匙等原厂组件",
+            note = "原厂车身与安全控制组件，默认严格保护。",
         ),
         AppRule(
             keywords = listOf("reverse", "rearcam", "avm", "surround", "360cam"),
@@ -208,6 +233,109 @@ object VehicleCenterParsers {
             physicalDensity = density?.physical,
             overrideDensity = density?.overridden,
             warnings = warnings,
+            sampledAtMillis = sampledAtMillis,
+        )
+    }
+
+    fun parsePermissionPosture(
+        idOutput: String?,
+        debuggable: String?,
+        buildType: String?,
+        buildTags: String?,
+        adbSecure: String?,
+        selinuxMode: String?,
+        suLsOutput: String?,
+        sampledAtMillis: Long,
+    ): PermissionPosture {
+        val suPresent = when {
+            suLsOutput == null -> null
+            suLsOutput.contains("No such file", ignoreCase = true) -> false
+            suLsOutput.contains("/system/xbin/su") || suLsOutput.contains("/system/bin/su") -> true
+            else -> false
+        }
+        return PermissionPosture(
+            shellIdentity = parseSettingValue(idOutput),
+            debuggable = parseSettingValue(debuggable),
+            buildType = parseSettingValue(buildType),
+            buildTags = parseSettingValue(buildTags),
+            adbSecure = parseSettingValue(adbSecure),
+            selinuxMode = parseSettingValue(selinuxMode),
+            suBinaryPresent = suPresent,
+            sampledAtMillis = sampledAtMillis,
+        )
+    }
+
+    fun parseLauncherDisplayDiagnostics(
+        resolveHomeOutput: String?,
+        queryHomeOutput: String?,
+        dumpsysWindowsOutput: String?,
+        dumpsysActivitiesOutput: String?,
+        sampledAtMillis: Long,
+    ): LauncherDisplayDiagnostics {
+        val resolvedHome = resolveHomeOutput?.lineSequence()
+            ?.map(String::trim)
+            ?.lastOrNull { it.contains('/') && !it.startsWith("priority", ignoreCase = true) }
+        val homeCandidates = queryHomeOutput?.lineSequence()
+            ?.map(String::trim)
+            ?.filter { it.contains('/') && !it.startsWith("Activity", ignoreCase = true) }
+            ?.distinct()
+            ?.toList()
+            .orEmpty()
+        val foreground = resumedActivityRegex.find(dumpsysActivitiesOutput.orEmpty())
+            ?.groupValues?.getOrNull(1)
+
+        val windowsText = dumpsysWindowsOutput.orEmpty()
+        val blocks = windowsText.split(Regex("""(?=Window #\d+\s+Window\{)"""))
+            .filter { it.trimStart().startsWith("Window #") }
+
+        val parsedWindows = blocks.mapNotNull { block ->
+            val name = windowHeaderRegex.find(block)?.groupValues?.getOrNull(1) ?: return@mapNotNull null
+            val pkg = packageRegex.find(block)?.groupValues?.getOrNull(1)
+                ?: name.substringBefore('/').takeIf { '.' in it }
+            val displayId = displayIdRegex.find(block)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val winType = typeRegex.find(block)?.groupValues?.getOrNull(1)
+            val frameMatch = frameRegex.find(block)
+            val frame = frameMatch?.let { "[${it.groupValues[1]}][${it.groupValues[2]}]" }
+            val visible = when {
+                "isVisible=true" in block || "mHasSurface=true" in block -> true
+                "isVisible=false" in block -> false
+                else -> null
+            }
+            val isOverlay = winType == "APPLICATION_OVERLAY" ||
+                "TopRightStatusBar" in name ||
+                "ShieldSwipe" in name ||
+                "mSwipeView" in name
+            WindowLayerInfo(
+                windowName = name,
+                packageName = pkg,
+                displayId = displayId,
+                frame = frame,
+                windowType = winType,
+                isOverlay = isOverlay,
+                isVisible = visible,
+            )
+        }
+
+        val overlayWindows = parsedWindows.filter { it.isOverlay }
+        val mainWindow = parsedWindows.firstOrNull { !it.isOverlay && it.windowType == "BASE_APPLICATION" }
+            ?: parsedWindows.firstOrNull { !it.isOverlay }
+        val immersiveFlags = vsysuiRegex.find(windowsText)?.value?.trim()
+        val mainSize = mainWindow?.frame?.let { frame ->
+            val nums = Regex("""\d+""").findAll(frame).mapNotNull { it.value.toIntOrNull() }.toList()
+            if (nums.size == 4) "${nums[2] - nums[0]}x${nums[3] - nums[1]}" else null
+        }
+        val mainFullscreen = immersiveFlags?.contains("IMMERSIVE", ignoreCase = true) == true ||
+            immersiveFlags?.contains("FULLSCREEN", ignoreCase = true) == true
+
+        return LauncherDisplayDiagnostics(
+            resolvedHome = resolvedHome,
+            homeCandidates = homeCandidates,
+            foregroundActivity = foreground,
+            mainWindowSize = mainSize,
+            mainWindowFullscreen = mainFullscreen,
+            immersiveFlags = immersiveFlags,
+            overlayWindows = overlayWindows,
+            visualOverlayReviewPending = overlayWindows.isNotEmpty(),
             sampledAtMillis = sampledAtMillis,
         )
     }

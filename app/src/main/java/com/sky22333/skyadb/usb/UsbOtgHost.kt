@@ -20,14 +20,30 @@ data class UsbOtgAttachment(
 class UsbOtgHost(context: Context) {
     private val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
     private val state = MutableStateFlow<List<UsbOtgAttachment>>(emptyList())
+    private val totalDeviceCount = MutableStateFlow(0)
+    private var lastLoggedAdbCount: Int? = null
+    private var suppressedZeroScans: Int = 0
 
     val attachments: StateFlow<List<UsbOtgAttachment>> = state.asStateFlow()
+    val totalUsbDevices: StateFlow<Int> = totalDeviceCount.asStateFlow()
 
     fun refresh() {
-        state.value = usbManager.deviceList.values
+        val rawDevices = usbManager.deviceList.values
+        totalDeviceCount.value = rawDevices.size
+        state.value = rawDevices
             .mapNotNull(::toAttachment)
             .sortedBy { it.deviceName }
-        TrialLog.record(TrialEvent.SCAN, count = state.value.count { it.mode == UsbOtgMode.Adb })
+        val adbCount = state.value.count { it.mode == UsbOtgMode.Adb }
+        if (adbCount == 0 && lastLoggedAdbCount == 0) {
+            suppressedZeroScans++
+            return
+        }
+        if (suppressedZeroScans > 0 && adbCount > 0) {
+            TrialLog.record(TrialEvent.SCAN, count = 0)
+            suppressedZeroScans = 0
+        }
+        lastLoggedAdbCount = adbCount
+        TrialLog.record(TrialEvent.SCAN, count = adbCount)
     }
 
     fun getDevice(deviceName: String): UsbDevice? = usbManager.deviceList[deviceName]

@@ -110,6 +110,25 @@ class VehicleCenterProber(
         }
 
         val diagTime = clockMillis()
+        val permissionPosture = VehicleCenterParsers.parsePermissionPosture(
+            idOutput = readShellOutput("id"),
+            debuggable = readProp("ro.debuggable"),
+            buildType = readProp("ro.build.type"),
+            buildTags = readProp("ro.build.tags"),
+            adbSecure = readProp("ro.adb.secure"),
+            selinuxMode = readShellOutput("getenforce"),
+            suLsOutput = readShellOutput("ls /system/xbin/su"),
+            sampledAtMillis = diagTime,
+        )
+
+        val launcherDiagnostics = VehicleCenterParsers.parseLauncherDisplayDiagnostics(
+            resolveHomeOutput = readShellOutput("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"),
+            queryHomeOutput = readShellOutput("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME"),
+            dumpsysWindowsOutput = readShellOutput("dumpsys window windows"),
+            dumpsysActivitiesOutput = readShellOutput("dumpsys activity activities"),
+            sampledAtMillis = diagTime,
+        )
+
         val displayDiagnostics = VehicleCenterParsers.buildDisplayDiagnostics(
             windowAnim = readShellOutput("settings get global window_animation_scale"),
             transitionAnim = readShellOutput("settings get global transition_animation_scale"),
@@ -124,6 +143,8 @@ class VehicleCenterProber(
             sessionId = sessionId,
             sampledAtMillis = clockMillis(),
             probe = probe,
+            permissionPosture = permissionPosture,
+            launcherDiagnostics = launcherDiagnostics,
             classifiedApps = classifiedApps,
             permissionHelpers = permissionHelpers,
             displayDiagnostics = displayDiagnostics,
