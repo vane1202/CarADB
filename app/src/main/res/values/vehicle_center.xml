@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="action_vehicle_center">Vehicle Center</string>
+  <string name="vc_title">Vehicle Center</string>
+  <string name="vc_refresh">Refresh Probe</string>
+  <string name="vc_disconnected_title">No Device Connected</string>
+  <string name="vc_disconnected_desc">Connect an ADB session to probe firmware capabilities, app protection, and display policy.</string>
+  <string name="vc_probing">Probing vehicle capabilities and display policy…</string>
+  <string name="vc_tab_overview">Profile &amp; Diagnostics</string>
+  <string name="vc_tab_apps">Apps &amp; Protection</string>
+  <string name="vc_probe_title">Firmware Capability Probe</string>
+  <string name="vc_matched_profile">Matched: %1$s</string>
+  <string name="vc_open_profile">Open Profile</string>
+  <string name="vc_display_title">Animation &amp; Display Policy (Read-Only)</string>
+  <string name="vc_sampled_at">Sampled: %1$s</string>
+  <string name="vc_helpers_title">Permission Helper Verification</string>
+  <string name="vc_helpers_hint">Manual entry is enabled only after package name, installer source, and running service are verified.</string>
+  <string name="vc_open_helper">Launch</string>
+  <string name="vc_app_search_hint">Search package, app name, or purpose</string>
+  <string name="vc_filter_all">All</string>
+  <string name="vc_filter_protected">Protected Core</string>
+  <string name="vc_filter_optional">Known Optional</string>
+  <string name="vc_filter_unknown">Unknown (Protected)</string>
+  <string name="vc_badge_protected">Protected</string>
+  <string name="vc_badge_optional">Optional</string>
+  <string name="vc_badge_unknown_protected">Unknown · Protected</string>
+</resources>

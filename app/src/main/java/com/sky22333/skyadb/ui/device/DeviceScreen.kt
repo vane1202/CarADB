@@ -84,6 +84,7 @@ fun DeviceScreen(
     onMirrorClick: () -> Unit = {},
     onLogsClick: () -> Unit = {},
     onPerformanceClick: () -> Unit = {},
+    onVehicleCenterClick: () -> Unit = {},
     onOpenVehicleLibrary: ((String) -> Unit)? = null,
     viewModel: DeviceViewModel = viewModel(),
 ) {
@@ -105,6 +106,7 @@ fun DeviceScreen(
         onMirrorClick = onMirrorClick,
         onLogsClick = onLogsClick,
         onPerformanceClick = onPerformanceClick,
+        onVehicleCenterClick = onVehicleCenterClick,
         onRefreshClick = viewModel::refreshDeviceInfo,
         onReboot = viewModel::reboot,
         onFastbootAction = { fastbootPanel = it },
@@ -130,6 +132,7 @@ internal fun DeviceContent(
     onMirrorClick: () -> Unit,
     onLogsClick: () -> Unit,
     onPerformanceClick: () -> Unit = {},
+    onVehicleCenterClick: () -> Unit = {},
     onRefreshClick: () -> Unit,
     onReboot: (RebootMode) -> Unit,
     onFastbootAction: (FastbootPanel) -> Unit = {},
@@ -274,6 +277,7 @@ internal fun DeviceContent(
                         onMirrorClick = onMirrorClick,
                         onLogsClick = onLogsClick,
                         onPerformanceClick = onPerformanceClick,
+                        onVehicleCenterClick = onVehicleCenterClick,
                     )
                 }
             }
@@ -383,6 +387,7 @@ private fun QuickActionGrid(
     onMirrorClick: () -> Unit,
     onLogsClick: () -> Unit,
     onPerformanceClick: () -> Unit,
+    onVehicleCenterClick: () -> Unit,
 ) {
     val shellLabel = stringResource(R.string.nav_shell)
     val actions = listOf(
@@ -397,6 +402,7 @@ private fun QuickActionGrid(
             QuickActionSpec(stringResource(R.string.action_system_log), MiuixIcons.Notes, onLogsClick),
             QuickActionSpec(stringResource(R.string.nav_screenshot), MiuixIcons.ScreenCapture, onScreenshotClick),
             QuickActionSpec(stringResource(R.string.action_performance), AppIcons.Performance, onPerformanceClick),
+            QuickActionSpec(stringResource(R.string.action_vehicle_center), AppIcons.CarLibrary, onVehicleCenterClick),
         )
 
     ActionGrid(actions)

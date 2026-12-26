@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="action_vehicle_center">車機中心</string>
+  <string name="vc_title">車機中心</string>
+  <string name="vc_refresh">重新整理探測</string>
+  <string name="vc_disconnected_title">未連線車機或裝置</string>
+  <string name="vc_disconnected_desc">請先連線 ADB 工作階段以探測車型設定、應用保護清單與顯示策略。</string>
+  <string name="vc_probing">正在依唯讀白名單探測車型設定與顯示策略…</string>
+  <string name="vc_tab_overview">設定與診斷</string>
+  <string name="vc_tab_apps">應用用途與保護</string>
+  <string name="vc_probe_title">車型設定與韌體能力探測</string>
+  <string name="vc_matched_profile">命中檔案：%1$s</string>
+  <string name="vc_open_profile">開啟檔案</string>
+  <string name="vc_display_title">動畫與顯示策略診斷（唯讀）</string>
+  <string name="vc_sampled_at">取樣時間：%1$s</string>
+  <string name="vc_helpers_title">權限狗 / 授權工具狀態檢查</string>
+  <string name="vc_helpers_hint">僅在確認套件名稱、安裝來源與執行服務狀態後提供手動入口，不自動授權或繞過限制。</string>
+  <string name="vc_open_helper">手動開啟</string>
+  <string name="vc_app_search_hint">搜尋套件名稱、應用名稱或用途</string>
+  <string name="vc_filter_all">全部</string>
+  <string name="vc_filter_protected">受保護核心</string>
+  <string name="vc_filter_optional">已知可選</string>
+  <string name="vc_filter_unknown">相依不明·保護</string>
+  <string name="vc_badge_protected">核心保護</string>
+  <string name="vc_badge_optional">可選元件</string>
+  <string name="vc_badge_unknown_protected">不明·預設保護</string>
+</resources>

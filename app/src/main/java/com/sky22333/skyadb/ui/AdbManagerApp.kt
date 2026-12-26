@@ -70,6 +70,7 @@ import com.sky22333.skyadb.ui.logs.SystemLogScreen
 import com.sky22333.skyadb.ui.mirror.MirrorScreen
 import com.sky22333.skyadb.ui.pairing.PairingScreen
 import com.sky22333.skyadb.ui.performance.PerformanceScreen
+import com.sky22333.skyadb.ui.vehicle.center.VehicleCenterScreen
 import com.sky22333.skyadb.ui.remote.RemoteControlScreen
 import com.sky22333.skyadb.ui.screenshot.ScreenshotScreen
 import com.sky22333.skyadb.ui.settings.SettingsScreen
@@ -274,6 +275,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     onMirrorClick = { navigate(MirrorRoute) },
                                     onLogsClick = { navigate(LogsRoute) },
                                     onPerformanceClick = { navigate(PerformanceRoute) },
+                                    onVehicleCenterClick = { navigate(VehicleCenterRoute) },
                                     onOpenVehicleLibrary = { profileId ->
                                         pendingVehicleLibraryId = profileId
                                         selectTab(AppDestination.VehicleLibrary.route)
@@ -340,6 +342,15 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                     MirrorRoute -> MirrorScreen(onBackClick = ::back)
                     LogsRoute -> SystemLogScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     PerformanceRoute -> PerformanceScreen(bottomPadding = 0.dp, onBackClick = ::back)
+                    VehicleCenterRoute -> VehicleCenterScreen(
+                        bottomPadding = 0.dp,
+                        onBackClick = ::back,
+                        onOpenVehicleLibrary = { profileId ->
+                            pendingVehicleLibraryId = profileId
+                            selectTab(AppDestination.VehicleLibrary.route)
+                            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                        },
+                    )
                     DiagnosticsRoute -> DiagnosticLogScreen(bottomPadding = 0.dp, onBackClick = ::back)
                 }
                 }
@@ -393,4 +404,5 @@ private const val RemoteRoute = "remote"
 private const val MirrorRoute = "mirror"
 private const val LogsRoute = "logs"
 private const val PerformanceRoute = "performance"
+private const val VehicleCenterRoute = "vehicle-center"
 private const val DiagnosticsRoute = "diagnostics"
