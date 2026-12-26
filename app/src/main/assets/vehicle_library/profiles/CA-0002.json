@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentVersion": "2026-12-26.2",
+  "contentVersion": "2026-12-26.3",
   "id": "CA-0002",
   "brand": "长安",
   "brandEn": "Changan",
@@ -18,6 +18,12 @@
     "卓越PRO",
     "OnStyle",
     "OnStyle 5.2.0",
+    "C1_09.2617",
+    "SWC.2509.2617B3164",
+    "SWC.2508.2209B3164",
+    "PQ2A.190405.003",
+    "MT8666",
+    "spm8666p1_64_car",
     "C_2025082210",
     "v0.0.11D",
     "3.5_3960",
@@ -26,28 +32,34 @@
   "platform": "OnStyle 5.2.0",
   "androidRelease": "9.0",
   "sdk": 28,
-  "sdkNote": "SDK 28 基于 Android 9.0 对应关系推算，待实车 ADB 确认",
-  "abi": null,
+  "sdkNote": "已由 2026-12-26 CarADB 实车脱敏日志（E1）确认 Android 9 / SDK 28",
+  "abi": "arm64-v8a（已显示，完整 ABI 列表待补录）",
   "manufacturer": null,
   "productModel": null,
   "device": null,
   "buildFingerprint": null,
   "usbHintName": null,
-  "displayWidth": null,
-  "displayHeight": null,
-  "aspectRatio": null,
-  "densityDpi": null,
+  "displayWidth": 1920,
+  "displayHeight": 720,
+  "aspectRatio": "8:3",
+  "densityDpi": 160,
   "screenInches": "12.3",
-  "storageLabel": "标称 32 GB（实际分区容量待核实）",
-  "cpu": null,
-  "ram": null,
+  "storageLabel": "标称 32 GB；CarADB 实测 /data 总容量 8,449,184 KiB（约 8.06 GiB，非整机总容量）",
+  "cpu": "8 核（cpu.present=8，CarADB E1 实测）",
+  "ram": "约 5.9 GB / 可用约 4 GB（E3 报告值，原始 MemTotal 待核实）",
   "firmwareIdentifiers": {
+    "系统版本": "C1_09.2617",
+    "主机固件": "SWC.2509.2617B3164",
+    "MCU 版本": "SWC.2508.2209B3164",
+    "Android Build": "PQ2A.190405.003",
+    "芯片平台": "MT8666",
+    "报告设备代号（待 getprop 核实）": "spm8666p1_64_car",
     "导航版本（非整机固件）": "C_2025082210",
     "蓝牙版本": "v0.0.11D",
     "语音版本": "3.5_3960"
   },
-  "evidenceSummary": "系统信息、原厂文件管理与关屏预设壁纸由照片确认；工厂模式、APK 安装、ADB 与动态壁纸均待实测",
-  "accessSummaryBadge": "待实测（仅照片确认系统）",
+  "evidenceSummary": "2026-12-26 实车 USB ADB 5/5 连接成功（中位数 56 ms）、7 轮 77 项只读采集 0 失败（中位数 693 ms）；SFCar 主窗口 1920×720 已启动并开启标准沉浸，但仍保留 SystemUI 独立悬浮层。默认 HOME 持久化、动态壁纸、无线 ADB 与完整恢复待测",
+  "accessSummaryBadge": "USB 只读已验证（5/5 连接 · 77 项 OK）",
   "wallpaperSummaryBadge": "关屏预设已确认 / 动态壁纸未确认",
   "guidePath": "guides/CA-0002.md",
   "lastUpdated": "2026-12-26",
@@ -55,10 +67,10 @@
     {
       "id": "ca0002-step-1",
       "stepNumber": 1,
-      "title": "核对实车系统版本信息",
+      "title": "核对实车系统与固件版本",
       "menuPath": "设置 → 系统 → 关于",
       "preconditions": "保持车辆安全停放，取得车主授权。",
-      "expectedResult": "比对车机平台为 OnStyle 5.2.0、Android 版本为 9.0，以及导航、蓝牙、语音版本标签。",
+      "expectedResult": "比对平台 OnStyle 5.2.0（C1_09.2617）、Android 9 / SDK 28、主机固件 SWC.2509.2617B3164、MCU SWC.2508.2209B3164 及导航/蓝牙/语音版本。",
       "stopConditions": "若平台版本或系统大版本与本档案不一致，停止套用后续经验，单独记录版本差异。",
       "evidenceStatus": "observed",
       "requiresAuthorization": false,
@@ -68,51 +80,51 @@
     {
       "id": "ca0002-step-2",
       "stepNumber": 2,
-      "title": "拨号盘进入工厂/工程模式（社区参考）",
-      "menuPath": "原车电话 / 拨号盘 → *#*#888#*#*（部分版本为 *#*#888）",
-      "preconditions": "车辆安全停放并取得车主授权。以下整理自长安 / 欧尚 OnStyle 5.2 车友社区公开经验，2026 款第二代 X5 PLUS 尚未实车验证。",
-      "expectedResult": "1) 在原车拨号盘输入 *#*#888#*#*（或 *#*#888）后弹出密码框；\n2) 社区常见规则为“动态时间密码”（如按当前车机时间或界面提示数字前后倒置输入）；\n3) 部分固件进入深层开发者/工厂设置时还会弹出二级管理码（社区常见如 3821）。",
-      "stopConditions": "若拨号码无响应、动态口令校验失败或提示权限受限，立即停止，切勿反复盲试；如需要厂商批准的维护入口与凭据，请咨询官方授权售后。",
-      "evidenceStatus": "reported",
+      "title": "进入工厂模式与「开发模式」（E2 实测观察）",
+      "menuPath": "原车电话 / 拨号盘（社区参考 *#*#888#*#*）→ 工厂模式 → GPS 测试下方「开发模式」",
+      "preconditions": "车辆安全停放并取得车主授权。需使用厂商允许的维护入口与身份验证；本应用不生成、保存或自动输入维护密码。",
+      "expectedResult": "进入工厂模式中 GPS 测试下方的「开发模式」，可见 Host/Device 模式切换按钮、Settings 与重启入口。",
+      "stopConditions": "若无权限或口令不符立即停止，勿反复盲试；需厂商维护凭据时咨询官方授权售后。",
+      "evidenceStatus": "observed",
       "requiresAuthorization": true,
-      "authorizationNote": "社区参考·待实测：仅作人工操作参考，本应用不自动执行或绕过认证；进入工程模式后严禁修改车辆安全、CAN 总线及刷机设置。",
+      "authorizationNote": "仅作人工操作参考，本应用不自动执行或绕过认证；严禁修改车辆安全、CAN 总线及刷机设置。",
       "imageAssetPath": null
     },
     {
       "id": "ca0002-step-3",
       "stepNumber": 3,
-      "title": "开启 ADB 调试与 USB 安装（社区参考）",
-      "menuPath": "工程模式 → Developer Options / Debug Settings / 连接设置",
-      "preconditions": "已通过步骤 2 进入工程模式（或按公开文章从开发模式进入 Settings / 存储页）。",
-      "expectedResult": "找到并勾选开启 ADB 调试（USB Debugging / Wireless ADB）与 USB 安装开关；部分长安车机需硬重启一次（长按电源/音量键等）使调试配置生效。",
-      "stopConditions": "若菜单中无 ADB 开关或开启后立即自动关闭，说明当前固件已收紧调试权限，停止强行破解并记录本车固件现象。",
-      "evidenceStatus": "reported",
+      "title": "核对 Device 模式、开启 USB 调试并按需停车重启",
+      "menuPath": "开发模式（Device 模式）→ Settings → 开发者选项 → USB 调试",
+      "preconditions": "在「开发模式」确认车机处于可作为 Device 的调试状态后，进入 Android 原生 Settings 开启开发者选项及 USB 调试。",
+      "expectedResult": "若开启后仍多次枚举失败，在停车状态下按正常车机重启流程重启一次（E5 实测：重启后成功识别），再核对开关状态。",
+      "stopConditions": "Button 文案与物理角色对应关系仍在核实中；usb_reboot_observed_before_success=true，不保证所有固件必需重启。",
+      "evidenceStatus": "observed",
       "requiresAuthorization": true,
-      "authorizationNote": "需车主现场授权开启；开启后仅建议先执行只读查询。",
+      "authorizationNote": "需车主现场授权开启；禁止连接两个主动供电的 USB 主机接口。",
       "imageAssetPath": null
     },
     {
       "id": "ca0002-step-4",
       "stepNumber": 4,
-      "title": "连接 CarADB 执行只读信息采集（待实测）",
-      "menuPath": "CarADB 设备详情 → 只读车机信息（有线数据口或同局域网无线 ADB）",
-      "preconditions": "已确认开启有线或无线 ADB（若用有线，优先排查储物盒/扶手箱内可传输数据的 USB 口；若用无线，先在车机设置查看局域网 IP）。",
-      "expectedResult": "连接后优先执行白名单只读查询，补全 manufacturer / model / device / 真实像素分辨率 / ABI / 存储分区信息。",
-      "stopConditions": "连接失败或车机未弹出授权框时停止，勿使用未知第三方一键破解脚本。",
-      "evidenceStatus": "unknown",
+      "title": "中控台下方数据口直连 CarADB 执行只读采集",
+      "menuPath": "中控台下方数据 USB 口 → CarADB 设备详情 → 只读车机信息",
+      "preconditions": "使用实车验证的调试数据接口与适配线材（此前 OTG 转接组合曾出现仅充电不识别）。",
+      "expectedResult": "确认平板 USB 授权与车机 ADB 授权后，执行只读查询（E1 实测：5/5 连接成功、中位数 56 ms；7 轮 77 项查询 0 失败、中位数 693 ms；1920×720 / 160 dpi / 8 核 / /data 8,449,184 KiB）。",
+      "stopConditions": "连续枚举 ×0 时优先检查接口数据线、Host/Device 状态与其他 ADB 客户端占用。",
+      "evidenceStatus": "verified",
       "requiresAuthorization": true,
-      "authorizationNote": "USB / 无线 ADB 均尚未在本车验证。",
+      "authorizationNote": "默认仅执行只读白名单查询；不自动调用 su 或提权。",
       "imageAssetPath": null
     },
     {
       "id": "ca0002-step-5",
       "stepNumber": 5,
-      "title": "检查原厂文件管理与 U 盘识别",
-      "menuPath": "原厂「文件管理」",
-      "preconditions": "准备格式化兼容的 U 盘，放入官方 APK、JPG 图片与无音轨测试 MP4。",
-      "expectedResult": "确认已存在的原厂「文件管理」是否能识别 U 盘及对应文件类型。",
-      "stopConditions": "仅观察识别能力，不强行绕过限制；原厂应用安装能力尚未验证。",
-      "evidenceStatus": "observed",
+      "title": "核查原厂文件管理与第三方桌面显示层",
+      "menuPath": "原厂「文件管理」 / 车机中心 → 桌面与显示诊断",
+      "preconditions": "已安装第三方桌面（如 SFCar Launcher com.sfcar.launcher）或需要核查原厂显示状态时使用。",
+      "expectedResult": "E4 实测 SFCar 主窗口 1920×720 已全屏并开启标准沉浸，但系统仍保留 SystemUI 悬浮窗（如 mSwipeView）及第三方自身 69×69 浮球，需区分“主窗口全屏”与“视觉无覆盖”。",
+      "stopConditions": "禁止自动替换默认 HOME、冻结原厂导航（cn.loopon.app.navi）或停用 SystemUI / com.android.car。",
+      "evidenceStatus": "verified",
       "requiresAuthorization": false,
       "authorizationNote": null,
       "imageAssetPath": null
@@ -120,24 +132,24 @@
     {
       "id": "ca0002-step-6",
       "stepNumber": 6,
-      "title": "验证官方 APK 与自定义壁纸（待实测）",
-      "menuPath": "应用安装测试 / 壁纸设置",
-      "preconditions": "仅在原厂或经授权的安装权限可用、且已获取真实中控屏幕像素分辨率（不得由 12.3 英寸推算）后测试。",
-      "expectedResult": "官方布丁 UI 先作为普通 App 启动并拒绝非必要权限；动态壁纸初始测试采用静音 H.264、15 fps、约 8–10 秒 MP4。",
-      "stopConditions": "默认不替换原车桌面；动态展示仅限停车状态，若无法验证行驶中可靠停止则改用静态壁纸。",
+      "title": "评估自定义动态壁纸（待实测）",
+      "menuPath": "桌面 / 壁纸设置",
+      "preconditions": "已确认 Display 0 物理分辨率为 1920×720（160 dpi，8:3）；Display 1 为 1920×720（213 dpi）。",
+      "expectedResult": "初始测试采用静音 H.264、15 fps、约 8–10 秒的 1920×720 MP4 素材，仅限停车状态预览。",
+      "stopConditions": "若无法验证行驶中可靠停止，改用静态壁纸；不擅自修改全局 wm size/density 或操作 Display 1。",
       "evidenceStatus": "unknown",
-      "requiresAuthorization": true,
-      "authorizationNote": "原厂 APK 安装与动态壁纸均尚未在本车实测验证。",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
       "imageAssetPath": null
     },
     {
       "id": "ca0002-step-7",
       "stepNumber": 7,
-      "title": "退出测试并恢复原厂设置",
-      "menuPath": "原厂桌面 / 系统设置",
+      "title": "退出调试并核验原厂功能恢复",
+      "menuPath": "断开 ADB / 关闭临时调试 / 恢复正常 USB 模式",
       "preconditions": "测试完毕或遇到异常停止。",
-      "expectedResult": "退出第三方桌面，恢复原设置，核验导航、语音、蓝牙及原厂关屏壁纸等功能正常。",
-      "stopConditions": "如原厂设置无法恢复，记录现象并联系授权售后。",
+      "expectedResult": "断开会话并恢复原车 USB 模式，核验原厂导航、空调、音频、倒车影像、蓝牙及关屏预设壁纸正常。",
+      "stopConditions": "已知实测期间停用应用数曾从 0 变为 2（原因待核实）；未确认前禁止自动批量恢复。",
       "evidenceStatus": "unknown",
       "requiresAuthorization": false,
       "authorizationNote": null,
@@ -149,64 +161,73 @@
       "id": "system_info",
       "name": "系统信息",
       "status": "observed",
-      "source": "2026-12-26 车主实车照片（已脱敏）",
+      "source": "2026-12-26 实车照片与报告（E2/E3）",
       "tool": null,
       "date": "2026-12-26",
-      "note": "已确认 OnStyle 5.2.0、Android 9.0、标称 32 GB 及导航/蓝牙/语音版本；完整整机固件与硬件参数待 ADB 核实。"
+      "note": "已确认 OnStyle 5.2.0（C1_09.2617）、Android 9 / SDK 28、SWC.2509.2617B3164、MCU SWC.2508.2209B3164、MT8666。"
     },
     {
       "id": "stock_file_manager",
       "name": "原厂文件管理",
       "status": "observed",
-      "source": "2026-12-26 车主实车照片（已脱敏）",
+      "source": "2026-12-26 车主实车照片（E6）",
       "tool": null,
       "date": "2026-12-26",
-      "note": "确认存在原厂「文件管理」应用；U 盘读取与安装能力待测。"
+      "note": "确认存在原厂「文件管理」应用；U 盘读取与通用 APK 边界待测。"
     },
     {
       "id": "screen_off_preset_wallpaper",
       "name": "关屏预设壁纸",
       "status": "observed",
-      "source": "2026-12-26 车主实车照片（已脱敏）",
+      "source": "2026-12-26 车主实车照片（E6）",
       "tool": null,
       "date": "2026-12-26",
       "note": "可见模拟时钟、数字时钟及黑屏预设选项。"
     },
     {
       "id": "factory_mode",
-      "name": "工厂模式",
-      "status": "reported",
-      "source": "外部公开经验文章",
+      "name": "工厂模式与开发模式入口",
+      "status": "observed",
+      "source": "2026-12-26 实车照片与车主确认（E2/E5）",
       "tool": null,
-      "date": null,
-      "note": "属同车系/同平台公开经验，尚未在本车验证，需授权确认；应用内不保存非官方维护密码。"
+      "date": "2026-12-26",
+      "note": "已观察到 GPS 测试下方「开发模式」（含 Host/Device 切换、Settings、重启）；首次识别前车主曾执行停车重启（usb_reboot_observed_before_success=true）。"
     },
     {
-      "id": "custom_home_wallpaper",
-      "name": "自定义主页壁纸",
-      "status": "unknown",
-      "source": "暂无实测证据",
-      "tool": null,
-      "date": null,
-      "note": "待实车验证。"
+      "id": "usb_adb",
+      "name": "USB ADB / 只读查询",
+      "status": "verified",
+      "source": "CarADB V0.1.1 实车脱敏日志（E1：CarADB-20261226-190735-664.txt）",
+      "tool": "CarADB V0.1.1",
+      "date": "2026-12-26",
+      "note": "5 次正式发起连接全部成功（97/53/64/56/47 ms，中位数 56 ms），7 轮基础采集 77 项查询 0 失败（中位数 693 ms），确认 1920×720、160 dpi、8 核 present、/data 8,449,184 KiB。因当前 profile=GENERIC，设备代号 spm8666p1_64_car 仍待 getprop 直接核实。"
+    },
+    {
+      "id": "sfcar_main_window",
+      "name": "第三方桌面主窗口（SFCar Launcher）",
+      "status": "verified",
+      "source": "2026-12-26 dumpsys window windows 实测输出（E4）",
+      "tool": "dumpsys",
+      "date": "2026-12-26",
+      "note": "DraggableLauncher 主窗口 1920×720 已全屏显示并启用标准沉浸，但仍保留 SystemUI 独立悬浮层（mSwipeView 等）及 69×69 第三方悬浮控件；默认 HOME 持久化与视觉无遮挡仍待核实。"
     },
     {
       "id": "apk_install",
       "name": "APK 安装",
-      "status": "unknown",
-      "source": "暂无实测证据",
+      "status": "observed",
+      "source": "2026-12-26 实车已安装 SFCar Launcher（E4）",
       "tool": null,
-      "date": null,
-      "note": "原帖可见 APK 不等于本车可正常安装，待实测。"
+      "date": "2026-12-26",
+      "note": "已观察到第三方桌面 com.sfcar.launcher 安装并运行；原厂文件管理直装边界仍待测。"
     },
     {
-      "id": "usb_adb",
-      "name": "USB ADB",
+      "id": "custom_home_wallpaper",
+      "name": "默认 HOME 持久化与主页壁纸",
       "status": "unknown",
       "source": "暂无实测证据",
       "tool": null,
       "date": null,
-      "note": "待确认是否支持并经授权开启。"
+      "note": "原厂主页 cn.loopon.app.navi 仍为 HOME 候选，SFCar 启动后为 standard 任务，重启后默认桌面持久化待测。"
     },
     {
       "id": "wireless_adb",
@@ -224,7 +245,7 @@
       "source": "暂无实测证据",
       "tool": null,
       "date": null,
-      "note": "需先获取准确物理分辨率并验证行驶安全停播机制。"
+      "note": "物理分辨率已确认为 1920×720，但行驶安全停播机制仍待实测。"
     },
     {
       "id": "recovery",
@@ -233,7 +254,7 @@
       "source": "暂无实测证据",
       "tool": null,
       "date": null,
-      "note": "待实车验证完整恢复流程。"
+      "note": "停用包数曾从 0 变为 2（包名与原因待查），完整恢复流程待实车验证。"
     }
   ],
   "readOnlyQueryCommands": [
@@ -251,46 +272,25 @@
   ],
   "sources": [
     {
-      "type": "internal_manual",
-      "title": "CarADB_CA-0002_长安X5PLUS_OnStyle5.2.0_技术操作手册.md",
+      "type": "internal_field_log",
+      "title": "CarADB V0.1.1 实车脱敏日志（CarADB-20261226-190735-664.txt）",
       "url": null,
       "date": "2026-12-26",
-      "licenseNote": "项目整理的技术要点摘要，已剔除私有与敏感字段。"
+      "licenseNote": "758 条脱敏事件（E1）；已验证 5/5 连接成功、7 轮 77 项只读查询 0 失败。"
     },
     {
-      "type": "owner_photo",
-      "title": "2026-12-26 用户实车照片（已脱敏）",
+      "type": "owner_confirmation",
+      "title": "CA-0002 实车工厂模式照片、系统报告与 dumpsys 实测输出（E2–E5）",
       "url": null,
       "date": "2026-12-26",
-      "licenseNote": "仅提取通用系统版本信息，不打包 VIN、TUID、ICCID、IP 或实车原图。"
+      "licenseNote": "包含主机固件、MCU、MT8666、Display 0/1 与 SFCar 窗口实测证据；不含私人标识。"
     },
     {
-      "type": "external_article",
-      "title": "长安车系相关工厂模式经验帖（非官方）",
+      "type": "external_reference",
+      "title": "同车系历史参考文章（wangdu.site，非厂商官方）",
       "url": "https://www.wangdu.site/course/2295.html",
-      "date": null,
-      "licenseNote": "原帖采用 CC BY-NC-SA 4.0，本应用不打包其原图或正文，仅保留外部参考链接；不代表本车已验证。"
-    },
-    {
-      "type": "official_site",
-      "title": "长安汽车 X5 PLUS 官方页面",
-      "url": "https://www.changan.com.cn/m_car/x5-plus",
-      "date": null,
-      "licenseNote": "官方车型信息入口。"
-    },
-    {
-      "type": "external_article",
-      "title": "布丁 UI 早期欧尚 X5 PLUS 教程（参考）",
-      "url": "https://www.budingui.com/article/58",
-      "date": null,
-      "licenseNote": "较早车型经验，不代表 2026 款第二代长安 X5 PLUS 适配。"
-    },
-    {
-      "type": "external_article",
-      "title": "布丁 UI 自定义壁纸说明",
-      "url": "https://www.budingui.com/article/85",
-      "date": null,
-      "licenseNote": "外部参考链接，需在获得准确中控分辨率并验证安全策略后评估。"
+      "date": "2026-12-26",
+      "licenseNote": "仅作外部来源链接，不打包其正文、图片或非官方认证值。"
     }
   ]
 }
