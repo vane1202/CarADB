@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="nav_vehicle_library">Vehicles</string>
+  <string name="vl_title">Vehicle library</string>
+  <string name="vl_offline_badge">Offline ready</string>
+  <string name="vl_search_label">Search brand, model, year, platform, code</string>
+  <string name="vl_clear_search">Clear search</string>
+  <string name="vl_brand_all">All</string>
+  <string name="vl_brand_haval">Haval</string>
+  <string name="vl_brand_changan">Changan</string>
+  <string name="vl_brand_other">Other (unlisted)</string>
+  <string name="vl_status_all">All status</string>
+  <string name="vl_status_verified">Access verified</string>
+  <string name="vl_status_documented">Documented</string>
+  <string name="vl_status_pending">Pending test</string>
+  <string name="vl_favorites_only">Favorites</string>
+  <string name="vl_favorite_add">Add favorite</string>
+  <string name="vl_favorite_remove">Remove favorite</string>
+  <string name="vl_recent_title">Recently viewed</string>
+  <string name="vl_empty_title">Vehicle not listed yet</string>
+  <string name="vl_empty_message">No offline profile matches your current search or filters. No unverified entry steps are assumed.</string>
+  <string name="vl_clear_filters">Clear filters</string>
+  <string name="vl_select_hint">Select a vehicle profile to inspect quick access steps, technical docs, and verification status.</string>
+  <string name="vl_updated_at">Updated %1$s</string>
+  <string name="vl_loading">Loading offline vehicle library…</string>
+  <string name="vl_warning_banner">Some entries failed to load safely (%1$d). Valid profiles remain available.</string>
+
+  <string name="vl_match_exact">Connected device matched: %1$s</string>
+  <string name="vl_match_unverified">Connected device matched (firmware unverified): %1$s</string>
+  <string name="vl_match_possible">Possible match (partial fields only): %1$s</string>
+  <string name="vl_match_unknown">Connected device is not yet listed in the vehicle library.</string>
+  <string name="vl_match_open">Open profile</string>
+  <string name="vl_open_library_from_device">Open vehicle library</string>
+  <string name="vl_open_library_possible">View possible match</string>
+
+  <string name="vl_tab_quick">Quick access</string>
+  <string name="vl_tab_guide">Tech guide</string>
+  <string name="vl_tab_records">Test records</string>
+
+  <string name="vl_copy_device_info">Copy device info</string>
+  <string name="vl_go_connect">Go to connect</string>
+  <string name="vl_copied_info">Copied public technical fields</string>
+  <string name="vl_copied_cmd">Copied read-only command (not executed)</string>
+  <string name="vl_copied_feedback">Copied redacted field feedback</string>
+
+  <string name="vl_field_platform">Platform</string>
+  <string name="vl_field_android">Android / SDK</string>
+  <string name="vl_field_abi">ABI</string>
+  <string name="vl_field_identifiers">Device IDs</string>
+  <string name="vl_field_display">Display</string>
+  <string name="vl_field_storage">Storage</string>
+  <string name="vl_field_cpu_ram">CPU / RAM</string>
+  <string name="vl_field_usb_hint">USB hint</string>
+  <string name="vl_unconfirmed">Unconfirmed</string>
+  <string name="vl_read_only_notice">Read-only offline reference. Opening, filtering, checking steps, or copying never executes ADB writes or AI requests.</string>
+
+  <string name="vl_steps_progress">%1$d / %2$d checked</string>
+  <string name="vl_steps_check_note">Checkmarks track operator reading/field progress only, not verified compatibility.</string>
+  <string name="vl_steps_review_warning">Guide content was updated. Please review your previous step checkmarks.</string>
+  <string name="vl_steps_mark_reviewed">Mark reviewed</string>
+  <string name="vl_steps_reset">Reset checks</string>
+  <string name="vl_step_label">Step %1$d</string>
+  <string name="vl_step_menu">Menu</string>
+  <string name="vl_step_preconditions">Preconditions</string>
+  <string name="vl_step_expected">Expected result</string>
+  <string name="vl_step_stop">Stop conditions</string>
+  <string name="vl_step_auth_required">Authorization notice</string>
+  <string name="vl_readonly_cmds_title">Read-only query commands (copy only)</string>
+  <string name="vl_readonly_cmds_hint">Allowlisted from VehicleQuery. Copy to use manually; no write commands are provided.</string>
+  <string name="vl_copy_cmd_btn">Copy</string>
+
+  <string name="vl_guide_empty">Offline guide content is missing or unavailable for this profile.</string>
+  <string name="vl_sources_title">Sources &amp; licenses</string>
+  <string name="vl_open_source">Open link</string>
+
+  <string name="vl_capabilities_title">Built-in capability baseline</string>
+  <string name="vl_capabilities_hint">Each capability tracks its own status and evidence. No blanket compatibility badge is used.</string>
+  <string name="vl_cap_source">Source: %1$s</string>
+  <string name="vl_cap_tool">Tool: %1$s</string>
+  <string name="vl_cap_date">Date: %1$s</string>
+
+  <string name="vl_local_records_title">Local field test records</string>
+  <string name="vl_local_records_hint">Stored separately from built-in baseline evidence. Do not enter passwords, VIN, IP, or account IDs.</string>
+  <string name="vl_local_records_empty">No local field records yet.</string>
+  <string name="vl_add_record">Add record</string>
+  <string name="vl_delete_record">Delete</string>
+  <string name="vl_copy_feedback">Copy redacted feedback</string>
+  <string name="vl_dialog_add_title">Add local field record</string>
+  <string name="vl_dialog_capability">Capability / item</string>
+  <string name="vl_dialog_tool">Tool &amp; version (optional)</string>
+  <string name="vl_dialog_note">Note (auto-redacted)</string>
+  <string name="vl_dialog_sensitive_warn">Potential sensitive text detected (IP/VIN/email/password). It will be redacted or removed before saving.</string>
+  <string name="vl_dialog_save">Save record</string>
+
+  <string name="vl_status_badge_unknown">Unknown</string>
+  <string name="vl_status_badge_reported">Reported</string>
+  <string name="vl_status_badge_observed">Observed</string>
+  <string name="vl_status_badge_verified">Verified</string>
+  <string name="vl_status_badge_failed">Failed</string>
+</resources>

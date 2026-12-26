@@ -1,0 +1,296 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "2026-12-26.1",
+  "id": "CA-0002",
+  "brand": "长安",
+  "brandEn": "Changan",
+  "model": "第二代 X5 PLUS",
+  "year": "2026",
+  "trim": "1.5T 卓越 PRO",
+  "displayTitle": "2026 款第二代长安 X5 PLUS 1.5T 卓越 PRO",
+  "aliases": [
+    "长安",
+    "Changan",
+    "X5 PLUS",
+    "X5PLUS",
+    "第二代X5 PLUS",
+    "1.5T",
+    "卓越PRO",
+    "OnStyle",
+    "OnStyle 5.2.0",
+    "C_2025082210",
+    "v0.0.11D",
+    "3.5_3960",
+    "2026"
+  ],
+  "platform": "OnStyle 5.2.0",
+  "androidRelease": "9.0",
+  "sdk": 28,
+  "sdkNote": "SDK 28 基于 Android 9.0 对应关系推算，待实车 ADB 确认",
+  "abi": null,
+  "manufacturer": null,
+  "productModel": null,
+  "device": null,
+  "buildFingerprint": null,
+  "usbHintName": null,
+  "displayWidth": null,
+  "displayHeight": null,
+  "aspectRatio": null,
+  "densityDpi": null,
+  "screenInches": "12.3",
+  "storageLabel": "标称 32 GB（实际分区容量待核实）",
+  "cpu": null,
+  "ram": null,
+  "firmwareIdentifiers": {
+    "导航版本（非整机固件）": "C_2025082210",
+    "蓝牙版本": "v0.0.11D",
+    "语音版本": "3.5_3960"
+  },
+  "evidenceSummary": "系统信息、原厂文件管理与关屏预设壁纸由照片确认；工厂模式、APK 安装、ADB 与动态壁纸均待实测",
+  "accessSummaryBadge": "待实测（仅照片确认系统）",
+  "wallpaperSummaryBadge": "关屏预设已确认 / 动态壁纸未确认",
+  "guidePath": "guides/CA-0002.md",
+  "lastUpdated": "2026-12-26",
+  "quickSteps": [
+    {
+      "id": "ca0002-step-1",
+      "stepNumber": 1,
+      "title": "核对实车系统版本信息",
+      "menuPath": "设置 → 系统 → 关于",
+      "preconditions": "保持车辆安全停放，取得车主授权。",
+      "expectedResult": "比对车机平台为 OnStyle 5.2.0、Android 版本为 9.0，以及导航、蓝牙、语音版本标签。",
+      "stopConditions": "若平台版本或系统大版本与本档案不一致，停止套用后续经验，单独记录版本差异。",
+      "evidenceStatus": "observed",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0002-step-2",
+      "stepNumber": 2,
+      "title": "检查原厂文件管理与 U 盘识别",
+      "menuPath": "原厂「文件管理」",
+      "preconditions": "准备格式化兼容的 U 盘，放入官方 APK、JPG 图片与无音轨测试 MP4。",
+      "expectedResult": "确认已存在的原厂「文件管理」是否能识别 U 盘及对应文件类型。",
+      "stopConditions": "仅观察识别能力，不强行绕过限制；原厂应用安装能力尚未验证。",
+      "evidenceStatus": "observed",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0002-step-3",
+      "stepNumber": 3,
+      "title": "评估工厂模式参考路线（未验证）",
+      "menuPath": "原车电话入口 → 工厂模式 → 开发模式 → Settings（外部经验）",
+      "preconditions": "仅作公开经验查阅参考。若需使用厂商批准的维护入口或凭据，请先联系官方授权售后。",
+      "expectedResult": "了解公开文章提及的从存储页访问 U 盘 APK 的思路；该路线尚未获本车实测验证。",
+      "stopConditions": "遇权限受限或需要非官方维护凭据时立即停止，咨询官方授权售后；严禁自动尝试或绕过认证。",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": true,
+      "authorizationNote": "公开经验 / 待实测 / 需授权：外部经验尚未获本车验证，本应用不固化非官方维护密码。需厂商批准维护入口或凭据时请咨询官方授权售后，禁止自动尝试或绕过认证。",
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0002-step-4",
+      "stepNumber": 4,
+      "title": "验证官方 APK 正常安装（待实测）",
+      "menuPath": "应用安装测试（普通启动）",
+      "preconditions": "仅在原厂或经授权的正常安装权限可用时测试，使用官方布丁 UI 安装包。",
+      "expectedResult": "先作为普通 App 启动，观察界面适配并拒绝非必要权限。",
+      "stopConditions": "默认不替换原车桌面；若出现异常弹窗、权限拒绝或系统不稳定，立即停止。",
+      "evidenceStatus": "unknown",
+      "requiresAuthorization": true,
+      "authorizationNote": "原厂 APK 安装能力尚未在本车实测验证。",
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0002-step-5",
+      "stepNumber": 5,
+      "title": "评估自定义动态壁纸（待实测）",
+      "menuPath": "布丁 UI / 壁纸设置",
+      "preconditions": "前提是已获取真实中控屏幕像素分辨率（不得由 12.3 英寸推算）。",
+      "expectedResult": "初始测试采用静音 H.264、15 fps、约 8–10 秒的 MP4 素材。",
+      "stopConditions": "动态展示仅限停车状态；正式交付若无法验证行驶中可靠停止，则改用静态壁纸。",
+      "evidenceStatus": "unknown",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0002-step-6",
+      "stepNumber": 6,
+      "title": "只读 ADB 查询（待实测）",
+      "menuPath": "CarADB 设备详情 → 只读车机信息",
+      "preconditions": "仅当原厂支持且经过授权启用 ADB 后连接。",
+      "expectedResult": "连接后先执行白名单只读查询，补全 manufacturer / model / device / 分辨率 / ABI / 存储分区信息。",
+      "stopConditions": "原帖仅展示可看到 APK，不代表 ADB、安装或壁纸已成功；权限受限立即停止。",
+      "evidenceStatus": "unknown",
+      "requiresAuthorization": true,
+      "authorizationNote": "USB / 无线 ADB 均尚未在本车验证。",
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0002-step-7",
+      "stepNumber": 7,
+      "title": "退出测试并恢复原厂设置",
+      "menuPath": "原厂桌面 / 系统设置",
+      "preconditions": "测试完毕或遇到异常停止。",
+      "expectedResult": "退出第三方桌面，恢复原设置，核验导航、语音、蓝牙及原厂关屏壁纸等功能正常。",
+      "stopConditions": "如原厂设置无法恢复，记录现象并联系授权售后。",
+      "evidenceStatus": "unknown",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "system_info",
+      "name": "系统信息",
+      "status": "observed",
+      "source": "2026-12-26 车主实车照片（已脱敏）",
+      "tool": null,
+      "date": "2026-12-26",
+      "note": "已确认 OnStyle 5.2.0、Android 9.0、标称 32 GB 及导航/蓝牙/语音版本；完整整机固件与硬件参数待 ADB 核实。"
+    },
+    {
+      "id": "stock_file_manager",
+      "name": "原厂文件管理",
+      "status": "observed",
+      "source": "2026-12-26 车主实车照片（已脱敏）",
+      "tool": null,
+      "date": "2026-12-26",
+      "note": "确认存在原厂「文件管理」应用；U 盘读取与安装能力待测。"
+    },
+    {
+      "id": "screen_off_preset_wallpaper",
+      "name": "关屏预设壁纸",
+      "status": "observed",
+      "source": "2026-12-26 车主实车照片（已脱敏）",
+      "tool": null,
+      "date": "2026-12-26",
+      "note": "可见模拟时钟、数字时钟及黑屏预设选项。"
+    },
+    {
+      "id": "factory_mode",
+      "name": "工厂模式",
+      "status": "reported",
+      "source": "外部公开经验文章",
+      "tool": null,
+      "date": null,
+      "note": "属同车系/同平台公开经验，尚未在本车验证，需授权确认；应用内不保存非官方维护密码。"
+    },
+    {
+      "id": "custom_home_wallpaper",
+      "name": "自定义主页壁纸",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "待实车验证。"
+    },
+    {
+      "id": "apk_install",
+      "name": "APK 安装",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "原帖可见 APK 不等于本车可正常安装，待实测。"
+    },
+    {
+      "id": "usb_adb",
+      "name": "USB ADB",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "待确认是否支持并经授权开启。"
+    },
+    {
+      "id": "wireless_adb",
+      "name": "无线 ADB",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "待实车验证。"
+    },
+    {
+      "id": "live_wallpaper",
+      "name": "动态壁纸",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "需先获取准确物理分辨率并验证行驶安全停播机制。"
+    },
+    {
+      "id": "recovery",
+      "name": "恢复原厂",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "待实车验证完整恢复流程。"
+    }
+  ],
+  "readOnlyQueryCommands": [
+    "getprop ro.product.manufacturer",
+    "getprop ro.product.model",
+    "getprop ro.product.device",
+    "getprop ro.build.version.release",
+    "getprop ro.build.version.sdk",
+    "getprop ro.product.cpu.abilist",
+    "wm size",
+    "wm density",
+    "df -k /data",
+    "cat /proc/meminfo",
+    "settings get global policy_control"
+  ],
+  "sources": [
+    {
+      "type": "internal_manual",
+      "title": "CarADB_CA-0002_长安X5PLUS_OnStyle5.2.0_技术操作手册.md",
+      "url": null,
+      "date": "2026-12-26",
+      "licenseNote": "项目整理的技术要点摘要，已剔除私有与敏感字段。"
+    },
+    {
+      "type": "owner_photo",
+      "title": "2026-12-26 用户实车照片（已脱敏）",
+      "url": null,
+      "date": "2026-12-26",
+      "licenseNote": "仅提取通用系统版本信息，不打包 VIN、TUID、ICCID、IP 或实车原图。"
+    },
+    {
+      "type": "external_article",
+      "title": "长安车系相关工厂模式经验帖（非官方）",
+      "url": "https://www.wangdu.site/course/2295.html",
+      "date": null,
+      "licenseNote": "原帖采用 CC BY-NC-SA 4.0，本应用不打包其原图或正文，仅保留外部参考链接；不代表本车已验证。"
+    },
+    {
+      "type": "official_site",
+      "title": "长安汽车 X5 PLUS 官方页面",
+      "url": "https://www.changan.com.cn/m_car/x5-plus",
+      "date": null,
+      "licenseNote": "官方车型信息入口。"
+    },
+    {
+      "type": "external_article",
+      "title": "布丁 UI 早期欧尚 X5 PLUS 教程（参考）",
+      "url": "https://www.budingui.com/article/58",
+      "date": null,
+      "licenseNote": "较早车型经验，不代表 2026 款第二代长安 X5 PLUS 适配。"
+    },
+    {
+      "type": "external_article",
+      "title": "布丁 UI 自定义壁纸说明",
+      "url": "https://www.budingui.com/article/85",
+      "date": null,
+      "licenseNote": "外部参考链接，需在获得准确中控分辨率并验证安全策略后评估。"
+    }
+  ]
+}

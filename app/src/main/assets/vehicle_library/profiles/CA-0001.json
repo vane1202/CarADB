@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "2026-12-26.2",
+  "id": "CA-0001",
+  "brand": "哈弗",
+  "brandEn": "Haval",
+  "model": "H6 国潮版",
+  "year": "2021",
+  "trim": "国潮版",
+  "displayTitle": "2021 款哈弗 H6 国潮版",
+  "aliases": [
+    "哈弗",
+    "哈弗H6",
+    "Haval",
+    "H6",
+    "国潮版",
+    "Great_Wall",
+    "Motors-CQ9056",
+    "g6sa",
+    "Vehicle.Carplay_Carbit",
+    "2021",
+    "Android 8.1.0",
+    "SDK 27"
+  ],
+  "platform": null,
+  "androidRelease": "8.1.0",
+  "sdk": 27,
+  "sdkNote": "已由实车截图确认实际为 Android 8.1.0 / SDK 27（早期资料中 Android 9 为历史假设，已废弃）",
+  "abi": "arm64-v8a（已显示，完整列表待测）",
+  "manufacturer": "Great_Wall",
+  "productModel": "Motors-CQ9056",
+  "device": "g6sa",
+  "buildFingerprint": null,
+  "usbHintName": "Vehicle.Carplay_Carbit（仅作连接提示，不用于唯一识别）",
+  "displayWidth": 1920,
+  "displayHeight": 720,
+  "aspectRatio": "8:3",
+  "densityDpi": 160,
+  "screenInches": null,
+  "storageLabel": "CarADB V0.1.1 实测 /data 总容量 5,954,664 KiB（约 5.68 GiB）；历史工具曾显示 3 GB 已用 / 5 GB",
+  "cpu": "6 核（cpu.present=6，CarADB V0.1.1 实测）",
+  "ram": null,
+  "firmwareIdentifiers": {},
+  "evidenceSummary": "USB ADB 连接与只读采集已由 mon231 及 CarADB V0.1.1 实车日志（2026-12-25）验证通过；连续物理拔插、拒绝授权恢复、写入/恢复、动态壁纸及无线 ADB 仍待测",
+  "accessSummaryBadge": "USB 只读已验证（CarADB V0.1.1 / mon231）",
+  "wallpaperSummaryBadge": "动态壁纸：未确认",
+  "guidePath": "guides/CA-0001.md",
+  "lastUpdated": "2026-12-26",
+  "quickSteps": [
+    {
+      "id": "ca0001-step-1",
+      "stepNumber": 1,
+      "title": "确认停车授权与前置桌面",
+      "menuPath": "车辆安全状态 / 嘟嘟桌面",
+      "preconditions": "取得车主授权，车辆安全停放，确认车机运行正常。本车已通过 U 盘安装嘟嘟桌面（版本与是否为专享版待录入）。",
+      "expectedResult": "车机正常启动且可看到已安装的嘟嘟桌面入口。",
+      "stopConditions": "未安装嘟嘟桌面的原厂车机不得假定入口相同；车机存在异常告警或未取得授权时立即停止。",
+      "evidenceStatus": "observed",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0001-step-2",
+      "stepNumber": 2,
+      "title": "进入工程模式入口",
+      "menuPath": "嘟嘟桌面 → 工程模式",
+      "preconditions": "嘟嘟桌面可正常运行，车辆处于停车状态。",
+      "expectedResult": "成功打开工程模式页面（车主已确认本车可通过该入口进入）。",
+      "stopConditions": "若当前桌面版本无此入口或提示权限受限，停止操作并核对桌面版本。",
+      "evidenceStatus": "observed",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0001-step-3",
+      "stepNumber": 3,
+      "title": "核对 USB2.0 认证页面",
+      "menuPath": "USB2.0认证 → Test_Device",
+      "preconditions": "工程模式界面与既有 H6 实测研究笔记一致且处于正常授权状态。",
+      "expectedResult": "页面可见 USB2.0认证 与 Test_Device 切换项。",
+      "stopConditions": "若出现不同菜单名称、额外权限弹窗或无法判断开关含义，立即停止并核对，切勿反复尝试。",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": true,
+      "authorizationNote": "仅在本车页面与既有实测界面一致、正常授权时使用；不修改不明工程选项。",
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0001-step-4",
+      "stepNumber": 4,
+      "title": "USB OTG 连接主控平板",
+      "menuPath": "红米平板 USB 授权 / 车机 ADB 授权",
+      "preconditions": "关闭红米平板上其他 ADB 客户端会话，准备已验证的数据线材与接口。",
+      "expectedResult": "平板弹出 USB 访问授权并确认；如车机弹出 ADB 授权确认框，由车主确认。",
+      "stopConditions": "多次无法枚举 ADB 接口或反复断开时停止，优先检查线材、端口与其他客户端占用。",
+      "evidenceStatus": "verified",
+      "requiresAuthorization": true,
+      "authorizationNote": "需要平板 USB 授权以及车机端 ADB 授权（如弹出）。",
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0001-step-5",
+      "stepNumber": 5,
+      "title": "执行只读信息查询",
+      "menuPath": "CarADB 设备详情 → 只读车机信息",
+      "preconditions": "USB ADB 连接建立成功。",
+      "expectedResult": "优先读取型号、Android 版本（8.1.0/SDK 27）、分辨率（1920×720）与存储信息。mon231/com.rel.adbhelper 及 CarADB V0.1.1（2026-12-25 日志：两轮自动采集 + 一轮手动刷新，11/11 查询均 OK）均已确认 USB 只读成功。",
+      "stopConditions": "连续物理拔插稳定性与授权拒绝恢复仍需补测；读取异常或被拒绝时记录错误类别，不绕过权限。",
+      "evidenceStatus": "verified",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0001-step-6",
+      "stepNumber": 6,
+      "title": "结束会话并恢复原车状态",
+      "menuPath": "断开连接 / 关闭调试入口",
+      "preconditions": "完成只读查阅或记录。",
+      "expectedResult": "断开 ADB 会话，按本车已验证流程关闭调试并恢复 USB 正常模式，确认原车导航、语音、倒车影像等功能正常。",
+      "stopConditions": "若原车 USB 外设或互联功能未恢复，检查开关状态并在必要时重启车机核验。",
+      "evidenceStatus": "unknown",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    },
+    {
+      "id": "ca0001-step-7",
+      "stepNumber": 7,
+      "title": "记录已知显示异常（QQ 音乐弹窗）",
+      "menuPath": "排查记录（只读，不修改设置）",
+      "preconditions": "出现设置弹窗左侧显示不完整现象。",
+      "expectedResult": "记录 QQ 音乐版本号、物理/覆盖分辨率、DPI 及 policy_control 显示策略后再分析根因。",
+      "stopConditions": "根因未确认前禁止使用全局沉浸模式或强制修改系统显示参数。",
+      "evidenceStatus": "observed",
+      "requiresAuthorization": false,
+      "authorizationNote": null,
+      "imageAssetPath": null
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "dudu_launcher_install",
+      "name": "嘟嘟桌面安装",
+      "status": "observed",
+      "source": "车主实车确认（2026-12-26）",
+      "tool": null,
+      "date": "2026-12-26",
+      "note": "已通过 U 盘安装；具体版本号及是否为专享版待补录。"
+    },
+    {
+      "id": "engineering_mode_entry",
+      "name": "工程模式入口",
+      "status": "observed",
+      "source": "车主实车确认（2026-12-26）",
+      "tool": "嘟嘟桌面",
+      "date": "2026-12-26",
+      "note": "可通过嘟嘟桌面自带「工程模式」入口进入；后续菜单操作仍需人工核对。"
+    },
+    {
+      "id": "usb_adb_readonly",
+      "name": "USB ADB / 只读查询",
+      "status": "verified",
+      "source": "CarADB V0.1.1 脱敏实车日志（CarADB-20261226-000434-172.txt）及 mon231 实测",
+      "tool": "CarADB V0.1.1 / mon231",
+      "date": "2026-12-25",
+      "note": "CarADB V0.1.1 实测两次连接成功（1689 ms；应用内重连 3456 ms），两轮自动采集与一轮手动刷新各 11 项查询全部 OK，三份脱敏摘要一致（profile=H6，Android 8.1.0 / SDK 27，cpu.present=6，/data 5,954,664 KiB，1920×720，160 dpi，停用包 8 个）。连续多轮物理拔插与拒绝授权恢复仍待补测。"
+    },
+    {
+      "id": "live_wallpaper",
+      "name": "动态壁纸",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "未验证可行性及行驶安全策略。"
+    },
+    {
+      "id": "write_and_recovery",
+      "name": "写入 / 恢复",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "首版仅限只读排查；应用冻结、安装与恢复尚未完成完整实车验收。"
+    },
+    {
+      "id": "wireless_adb",
+      "name": "无线 ADB",
+      "status": "unknown",
+      "source": "暂无实测证据",
+      "tool": null,
+      "date": null,
+      "note": "未验证 Wi-Fi ADB 端口与稳定性。"
+    }
+  ],
+  "readOnlyQueryCommands": [
+    "getprop ro.product.manufacturer",
+    "getprop ro.product.model",
+    "getprop ro.product.device",
+    "getprop ro.build.version.release",
+    "getprop ro.build.version.sdk",
+    "getprop ro.product.cpu.abilist",
+    "wm size",
+    "wm density",
+    "df -k /data",
+    "cat /proc/meminfo",
+    "settings get global policy_control"
+  ],
+  "sources": [
+    {
+      "type": "internal_baseline",
+      "title": "SkyADB_CarADB_H6_Codex.md（实车基线及架构约束）",
+      "url": null,
+      "date": "2026-12-25",
+      "licenseNote": "项目研发基线摘要，已去除私有信息；仅保留通用车型知识。"
+    },
+    {
+      "type": "historical_note",
+      "title": "哈弗H6车机精简方案_ADB_Helper重写版.md（早期连接路径）",
+      "url": null,
+      "date": null,
+      "licenseNote": "注意：早期文档标题中的 Android 9 为历史假设，已由实车截图修正为 Android 8.1.0 / SDK 27。"
+    },
+    {
+      "type": "owner_confirmation",
+      "title": "车主关于 U 盘安装嘟嘟桌面与工程模式入口的确认",
+      "url": null,
+      "date": "2026-12-26",
+      "licenseNote": "车主口头/文字确认，具体桌面版本待补录。"
+    },
+    {
+      "type": "internal_field_log",
+      "title": "CarADB V0.1.1 实车脱敏日志（CarADB-20261226-000434-172.txt）",
+      "url": null,
+      "date": "2026-12-25",
+      "licenseNote": "共 241 条脱敏事件记录（UTC+8）；已验证 USB ADB 握手、三项身份匹配及 11 项只读查询全部 OK。"
+    },
+    {
+      "type": "external_repo",
+      "title": "mon231/com.rel.adbhelper（参考工具）",
+      "url": "https://github.com/mon231/com.rel.adbhelper",
+      "date": "2026-12-25",
+      "licenseNote": "第三方开源仓库，点击后通过外部浏览器打开；本应用不内置该工具。"
+    }
+  ]
+}

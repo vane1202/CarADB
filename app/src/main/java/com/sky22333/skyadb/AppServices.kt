@@ -17,6 +17,8 @@ import com.sky22333.skyadb.repository.DefaultAdbRepository
 import com.sky22333.skyadb.scrcpy.ScrcpyRepository
 import com.sky22333.skyadb.usb.UsbOtgHost
 import com.sky22333.skyadb.usb.UsbOtgActions
+import com.sky22333.skyadb.vehicle.library.DataStoreVehicleLibraryStore
+import com.sky22333.skyadb.vehicle.library.VehicleLibraryRepository
 
 object AppServices {
     private var appContext: Context? = null
@@ -58,6 +60,15 @@ object AppServices {
     }
     val scrcpyRepository: ScrcpyRepository by lazy {
         ScrcpyRepository(requireNotNull(appContext) { "AppServices 尚未初始化 Context" }, kadbManager)
+    }
+    val vehicleLibraryStore: DataStoreVehicleLibraryStore by lazy {
+        DataStoreVehicleLibraryStore(requireNotNull(appContext) { "AppServices 尚未初始化 Context" })
+    }
+    val vehicleLibraryRepository: VehicleLibraryRepository by lazy {
+        VehicleLibraryRepository.fromContext(
+            requireNotNull(appContext) { "AppServices 尚未初始化 Context" },
+            vehicleLibraryStore,
+        )
     }
 
     fun initialize(context: Context) {

@@ -26,6 +26,21 @@ object AppIcons {
     val SkipPrevious = icon("SkipPrevious", "M19 5 L9 12 L19 19 Z M5 5 L5 19")
     val Keyboard = icon("Keyboard", "M3 6 L21 6 L21 18 L3 18 Z M6 9 L7 9 M10 9 L11 9 M14 9 L15 9 M18 9 L19 9 M6 12 L7 12 M10 12 L11 12 M14 12 L15 12 M18 12 L19 12 M7 15 L17 15")
     val ArrowUp = icon("ArrowUp", "M12 20 V4 M5 11 L12 4 L19 11")
+    val CarLibrary = icon("CarLibrary", "M5 11 L7 6 H17 L19 11 M4 11 H20 Q21 11 21 12 V17 H3 V12 Q3 11 4 11 M6 17 V19 M18 17 V19 M7 14 H7.1 M17 14 H17.1")
+    val StarOutline = icon("StarOutline", "M12 3 L14.8 8.6 L21 9.5 L16.5 13.9 L17.6 20 L12 17 L6.4 20 L7.5 13.9 L3 9.5 L9.2 8.6 Z")
+    val StarFilled = filledIcon("StarFilled", "M12 3 L14.8 8.6 L21 9.5 L16.5 13.9 L17.6 20 L12 17 L6.4 20 L7.5 13.9 L3 9.5 L9.2 8.6 Z")
+    val Check = icon("Check", "M5 12.5 L10 17.5 L19 7")
+    val OpenExternal = icon("OpenExternal", "M14 4 H20 V10 M20 4 L10 14 M18 14 V19 Q18 20 17 20 H5 Q4 20 4 19 V7 Q4 6 5 6 H10")
+
+    private fun filledIcon(name: String, path: String): ImageVector = ImageVector.Builder(
+        name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+    ).addPath(
+        pathData = PathParser().parsePathString(path).toNodes(),
+        fill = SolidColor(Color.Black),
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.2f,
+        strokeLineJoin = StrokeJoin.Round,
+    ).build()
 
     private fun icon(name: String, path: String): ImageVector = ImageVector.Builder(
         name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,

@@ -73,6 +73,7 @@ import com.sky22333.skyadb.ui.remote.RemoteControlScreen
 import com.sky22333.skyadb.ui.screenshot.ScreenshotScreen
 import com.sky22333.skyadb.ui.settings.SettingsScreen
 import com.sky22333.skyadb.ui.shell.ShellScreen
+import com.sky22333.skyadb.ui.vehicle.VehicleLibraryScreen
 import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
@@ -136,6 +137,8 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
     var homePort by rememberSaveable { mutableStateOf("") }
     var pairingHost by rememberSaveable { mutableStateOf("") }
     var pairingPort by rememberSaveable { mutableStateOf("") }
+    var pendingVehicleLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var vehicleLibraryDetailOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(current, selectedTab) {
         focusManager.clearFocus(force = true)
@@ -166,7 +169,10 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
         }
     }
 
-    TabBackHandler(showBottomBar && selectedTab != AppDestination.Home.route) { selectTab(AppDestination.Home.route) }
+    val interceptTabBack = showBottomBar &&
+        selectedTab != AppDestination.Home.route &&
+        !(selectedTab == AppDestination.VehicleLibrary.route && vehicleLibraryDetailOpen)
+    TabBackHandler(interceptTabBack) { selectTab(AppDestination.Home.route) }
 
     val bottomNavigationHeight = 54.dp
     Scaffold(
@@ -266,6 +272,20 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     onRemoteClick = { navigate(RemoteRoute) },
                                     onMirrorClick = { navigate(MirrorRoute) },
                                     onLogsClick = { navigate(LogsRoute) },
+                                    onOpenVehicleLibrary = { profileId ->
+                                        pendingVehicleLibraryId = profileId
+                                        selectTab(AppDestination.VehicleLibrary.route)
+                                    },
+                                )
+                                AppDestination.VehicleLibrary.route -> VehicleLibraryScreen(
+                                    bottomPadding = 0.dp,
+                                    initialProfileId = pendingVehicleLibraryId,
+                                    onInitialProfileConsumed = { pendingVehicleLibraryId = null },
+                                    onNarrowDetailVisibleChanged = { vehicleLibraryDetailOpen = it },
+                                    onGoConnectClick = {
+                                        vehicleLibraryDetailOpen = false
+                                        selectTab(AppDestination.Home.route)
+                                    },
                                 )
                                 AppDestination.Settings.route -> SettingsScreen(
                                     bottomPadding = 0.dp,
@@ -329,6 +349,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
 private val bottomDestinations = listOf(
     BottomDestination(AppDestination.Home.route, R.string.nav_devices, AppIcons.Device),
     BottomDestination(AppDestination.Device.route, R.string.nav_details, MiuixIcons.GridView),
+    BottomDestination(AppDestination.VehicleLibrary.route, R.string.nav_vehicle_library, AppIcons.CarLibrary),
     BottomDestination(AppDestination.Ai.route, R.string.ai_nav, MiuixIcons.Messages),
     BottomDestination(AppDestination.Settings.route, R.string.nav_settings, MiuixIcons.Settings),
 )
@@ -342,6 +363,7 @@ private data class BottomDestination(
 private sealed class AppDestination(val route: String) {
     data object Home : AppDestination("home")
     data object Device : AppDestination("device")
+    data object VehicleLibrary : AppDestination("vehicle_library")
     data object Ai : AppDestination("ai")
     data object Settings : AppDestination("settings")
     data object Pairing : AppDestination("pairing")

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "2026-12-26.2",
+  "generatedAt": "2026-12-26",
+  "profiles": [
+    "profiles/CA-0001.json",
+    "profiles/CA-0002.json"
+  ]
+}

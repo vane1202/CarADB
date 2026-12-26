@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="nav_vehicle_library">车型库</string>
+  <string name="vl_title">车型技术库</string>
+  <string name="vl_offline_badge">离线可用</string>
+  <string name="vl_search_label">搜索品牌、型号、年份、平台、代号或固件</string>
+  <string name="vl_clear_search">清空搜索</string>
+  <string name="vl_brand_all">全部</string>
+  <string name="vl_brand_haval">哈弗</string>
+  <string name="vl_brand_changan">长安</string>
+  <string name="vl_brand_other">其他待收录</string>
+  <string name="vl_status_all">全部状态</string>
+  <string name="vl_status_verified">已验证接入</string>
+  <string name="vl_status_documented">资料已收录</string>
+  <string name="vl_status_pending">待实测</string>
+  <string name="vl_favorites_only">仅看收藏</string>
+  <string name="vl_favorite_add">收藏</string>
+  <string name="vl_favorite_remove">取消收藏</string>
+  <string name="vl_recent_title">最近查看</string>
+  <string name="vl_empty_title">尚未收录该车型</string>
+  <string name="vl_empty_message">当前搜索或筛选条件下没有匹配的离线资料。系统不会臆造未验证的进入步骤。</string>
+  <string name="vl_clear_filters">清除筛选</string>
+  <string name="vl_select_hint">请选择左侧车型查看快速接入步骤、技术文档和分项实测状态。</string>
+  <string name="vl_updated_at">更新：%1$s</string>
+  <string name="vl_loading">正在加载离线车型技术库…</string>
+  <string name="vl_warning_banner">有 %1$d 条资料存在异常已安全降级，其余可用车型已正常加载。</string>
+
+  <string name="vl_match_exact">已连接设备命中：%1$s</string>
+  <string name="vl_match_unverified">已连接设备命中（固件未验证）：%1$s</string>
+  <string name="vl_match_possible">可能匹配（仅部分字段一致）：%1$s</string>
+  <string name="vl_match_unknown">当前已连接设备尚未收录在车型技术库中。</string>
+  <string name="vl_match_open">查看档案</string>
+  <string name="vl_open_library_from_device">查看车型技术库</string>
+  <string name="vl_open_library_possible">查看可能匹配档案</string>
+
+  <string name="vl_tab_quick">快速接入</string>
+  <string name="vl_tab_guide">技术文档</string>
+  <string name="vl_tab_records">实测记录</string>
+
+  <string name="vl_copy_device_info">复制设备信息</string>
+  <string name="vl_go_connect">去连接设备</string>
+  <string name="vl_copied_info">已复制脱敏公共技术字段</string>
+  <string name="vl_copied_cmd">已复制只读命令（未执行）</string>
+  <string name="vl_copied_feedback">已复制脱敏实测反馈</string>
+
+  <string name="vl_field_platform">车机平台</string>
+  <string name="vl_field_android">Android / SDK</string>
+  <string name="vl_field_abi">ABI</string>
+  <string name="vl_field_identifiers">设备标识</string>
+  <string name="vl_field_display">屏幕规格</string>
+  <string name="vl_field_storage">存储说明</string>
+  <string name="vl_field_cpu_ram">CPU / 内存</string>
+  <string name="vl_field_usb_hint">USB 提示名</string>
+  <string name="vl_unconfirmed">未确认</string>
+  <string name="vl_read_only_notice">离线只读参考：打开页面、检索、勾选步骤或复制内容均不会执行 ADB 写入或 AI 网络请求。</string>
+
+  <string name="vl_steps_progress">已勾选 %1$d / %2$d</string>
+  <string name="vl_steps_check_note">勾选仅表示操作者已完成阅读或现场操作，不自动代表验证通过。</string>
+  <string name="vl_steps_review_warning">资料内容版本已更新，请复核此前勾选的步骤状态。</string>
+  <string name="vl_steps_mark_reviewed">已复核</string>
+  <string name="vl_steps_reset">重置勾选</string>
+  <string name="vl_step_label">步骤 %1$d</string>
+  <string name="vl_step_menu">对应菜单</string>
+  <string name="vl_step_preconditions">前置条件</string>
+  <string name="vl_step_expected">预期现象</string>
+  <string name="vl_step_stop">停止条件</string>
+  <string name="vl_step_auth_required">授权与安全提示</string>
+  <string name="vl_readonly_cmds_title">只读查询命令（仅复制，不执行）</string>
+  <string name="vl_readonly_cmds_hint">来源为项目 VehicleQuery 只读白名单；首版不提供任何写入命令按钮。</string>
+  <string name="vl_copy_cmd_btn">复制</string>
+
+  <string name="vl_guide_empty">当前车型暂无可用的离线技术文档正文。</string>
+  <string name="vl_sources_title">来源与授权说明</string>
+  <string name="vl_open_source">外部打开</string>
+
+  <string name="vl_capabilities_title">内置能力基线状态</string>
+  <string name="vl_capabilities_hint">每项能力独立记录状态与证据来源，不使用笼统的“全面兼容”标识。</string>
+  <string name="vl_cap_source">来源：%1$s</string>
+  <string name="vl_cap_tool">工具：%1$s</string>
+  <string name="vl_cap_date">日期：%1$s</string>
+
+  <string name="vl_local_records_title">本机实测记录</string>
+  <string name="vl_local_records_hint">与内置基线证据独立保存，不会覆盖原始证据。请勿录入密码、VIN、IP 或账号。</string>
+  <string name="vl_local_records_empty">暂无本机实测记录。</string>
+  <string name="vl_add_record">新增记录</string>
+  <string name="vl_delete_record">删除</string>
+  <string name="vl_copy_feedback">复制脱敏反馈</string>
+  <string name="vl_dialog_add_title">新增本机实测记录</string>
+  <string name="vl_dialog_capability">测试能力 / 项目</string>
+  <string name="vl_dialog_tool">工具与版本（选填）</string>
+  <string name="vl_dialog_note">备注（保存前自动脱敏）</string>
+  <string name="vl_dialog_sensitive_warn">检测到疑似敏感内容（IP/VIN/邮箱/密码），保存前将自动脱敏处理。</string>
+  <string name="vl_dialog_save">保存记录</string>
+
+  <string name="vl_status_badge_unknown">未确认</string>
+  <string name="vl_status_badge_reported">外部资料</string>
+  <string name="vl_status_badge_observed">车主观察</string>
+  <string name="vl_status_badge_verified">实车通过</string>
+  <string name="vl_status_badge_failed">实车失败</string>
+</resources>

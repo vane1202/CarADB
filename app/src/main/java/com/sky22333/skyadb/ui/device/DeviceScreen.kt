@@ -33,6 +33,7 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,6 +68,7 @@ import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.components.ToolActionEntry
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
+import com.sky22333.skyadb.vehicle.VehicleSessionState
 
 @Composable
 fun DeviceScreen(
@@ -81,9 +83,11 @@ fun DeviceScreen(
     onRemoteClick: () -> Unit = {},
     onMirrorClick: () -> Unit = {},
     onLogsClick: () -> Unit = {},
+    onOpenVehicleLibrary: ((String) -> Unit)? = null,
     viewModel: DeviceViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val vehicleState by viewModel.vehicleState.collectAsStateWithLifecycle()
     var fastbootPanel by rememberSaveable { mutableStateOf<FastbootPanel?>(null) }
 
     DeviceContent(
@@ -102,6 +106,9 @@ fun DeviceScreen(
         onRefreshClick = viewModel::refreshDeviceInfo,
         onReboot = viewModel::reboot,
         onFastbootAction = { fastbootPanel = it },
+        vehicleState = vehicleState,
+        onVehicleRefresh = viewModel::refreshVehicle,
+        onOpenVehicleLibrary = onOpenVehicleLibrary,
     )
     FastbootActions(panel = fastbootPanel, currentSlot = uiState.fastbootSummary?.values?.get("current-slot"), onClosed = { fastbootPanel = null }, onRefresh = viewModel::refreshDeviceInfo)
 }
@@ -123,8 +130,12 @@ internal fun DeviceContent(
     onRefreshClick: () -> Unit,
     onReboot: (RebootMode) -> Unit,
     onFastbootAction: (FastbootPanel) -> Unit = {},
+    vehicleState: VehicleSessionState = VehicleSessionState(),
+    onVehicleRefresh: () -> Unit = {},
+    onOpenVehicleLibrary: ((String) -> Unit)? = null,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var showVehicle by remember(vehicleState.sessionId) { mutableStateOf(false) }
     LaunchedEffect(uiState.connectionState) {
         if (uiState.connectionState != ConnectionState.Connected) showInfo = false
     }
@@ -230,6 +241,22 @@ internal fun DeviceContent(
                     ))
                 }
             } else {
+                if (uiState.connectionState == ConnectionState.Connected && vehicleState.sessionId != null) {
+                    item(key = "vehicle") {
+                        VehicleInfoCard(
+                            state = vehicleState,
+                            expanded = showVehicle,
+                            onToggle = {
+                                showVehicle = !showVehicle
+                                if (showVehicle && !vehicleState.loading && vehicleState.snapshot == null && !vehicleState.failed) {
+                                    onVehicleRefresh()
+                                }
+                            },
+                            onRefresh = onVehicleRefresh,
+                            onOpenVehicleLibrary = onOpenVehicleLibrary,
+                        )
+                    }
+                }
                 item { SectionHeader(title = stringResource(R.string.section_quick_actions)) }
                 item {
                     QuickActionGrid(
@@ -288,8 +315,12 @@ private fun DeviceInfoDialog(visible: Boolean, uiState: DeviceUiState, onDismiss
         onDismissRequest = onDismiss,
         title = stringResource(R.string.section_system_info),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (uiState.sessionKind == AdbSessionKind.UsbFastboot) {
+        val fastboot = uiState.sessionKind == AdbSessionKind.UsbFastboot
+        Column(
+            modifier = if (fastboot) Modifier else Modifier.heightIn(max = 480.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (fastboot) {
                 DeviceRefreshStatus(uiState.refreshStatus)
                 val labels = listOf(R.string.fastboot_product, R.string.fastboot_serial, R.string.fastboot_bootloader_version, R.string.fastboot_slot, R.string.fastboot_mode)
                 val unavailable = stringResource(R.string.fastboot_not_provided)
@@ -302,7 +333,6 @@ private fun DeviceInfoDialog(visible: Boolean, uiState: DeviceUiState, onDismiss
                     }
                 }
             } else {
-                DeviceRefreshStatus(uiState.refreshStatus)
                 val rows = listOf(
                     stringResource(R.string.device_info_brand) to uiState.info.brand,
                     stringResource(R.string.device_info_manufacturer) to uiState.info.manufacturer,
@@ -317,9 +347,10 @@ private fun DeviceInfoDialog(visible: Boolean, uiState: DeviceUiState, onDismiss
                     stringResource(R.string.device_info_battery) to uiState.info.battery,
                 )
                 Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    DeviceRefreshStatus(uiState.refreshStatus)
                     rows.forEach { (label, value) ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Text(label, modifier = Modifier.weight(1f), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.body2)
