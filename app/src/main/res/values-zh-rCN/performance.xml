@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="action_performance">性能监控</string>
+  <string name="perf_title">性能监控</string>
+  <string name="perf_disconnected_title">未连接设备</string>
+  <string name="perf_disconnected_desc">请先连接手机或车机 ADB 会话后再执行性能采样。</string>
+  <string name="perf_sample_now">立即采样</string>
+  <string name="perf_polling_active">自动轮询中（%1$ds）</string>
+  <string name="perf_polling_paused_bg">已暂停（后台自动暂停轮询）</string>
+  <string name="perf_polling_paused_manual">已暂停自动轮询</string>
+  <string name="perf_pause_polling">暂停轮询</string>
+  <string name="perf_resume_polling">恢复轮询</string>
+  <string name="perf_pin_baseline">设为对比基线</string>
+  <string name="perf_clear_baseline">清除基线</string>
+  <string name="perf_copy_summary">复制性能摘要</string>
+  <string name="perf_copied_summary">已复制脱敏性能摘要</string>
+  <string name="perf_meta_format">采样时间：%1$s · 来源：%2$s</string>
+
+  <string name="perf_cpu_title">CPU 差分采样</string>
+  <string name="perf_cpu_waiting">首次采样已就绪，等待下一次差分…</string>
+  <string name="perf_cpu_cores">逻辑核心：%1$s</string>
+
+  <string name="perf_mem_title">内存（MemInfo）</string>
+  <string name="perf_mem_total">总内存：%1$s</string>
+  <string name="perf_mem_available">可用内存（MemAvailable）：%1$s</string>
+  <string name="perf_mem_free">空闲内存（MemFree）：%1$s</string>
+
+  <string name="perf_storage_title">存储（/data 分区）</string>
+  <string name="perf_storage_detail">已用 %1$s / 总计 %2$s · 可用 %3$s</string>
+
+  <string name="perf_compare_title">应用切换对比（基线 A → 当前 B）</string>
+  <string name="perf_compare_times">基线 %1$s → 当前 %2$s</string>
+  <string name="perf_compare_cpu">CPU 变化：%1$s</string>
+  <string name="perf_compare_mem">可用内存变化：%1$s</string>
+  <string name="perf_compare_proc">进程数变化：%1$s</string>
+  <string name="perf_compare_no_proc_diff">Top 进程内存暂未出现明显波动。</string>
+
+  <string name="perf_proc_title">进程列表（按 RSS 降序）</string>
+  <string name="perf_proc_count">共 %1$d 个进程（展示前 %2$d 项）</string>
+  <string name="perf_not_provided">未提供</string>
+</resources>

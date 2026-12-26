@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="action_performance">效能監控</string>
+  <string name="perf_title">效能監控</string>
+  <string name="perf_disconnected_title">未連線裝置</string>
+  <string name="perf_disconnected_desc">請先連線手機或車機 ADB 工作階段後再執行效能取樣。</string>
+  <string name="perf_sample_now">立即取樣</string>
+  <string name="perf_polling_active">自動輪詢中（%1$ds）</string>
+  <string name="perf_polling_paused_bg">已暫停（背景自動暫停輪詢）</string>
+  <string name="perf_polling_paused_manual">已暫停自動輪詢</string>
+  <string name="perf_pause_polling">暫停輪詢</string>
+  <string name="perf_resume_polling">恢復輪詢</string>
+  <string name="perf_pin_baseline">設為對比基線</string>
+  <string name="perf_clear_baseline">清除基線</string>
+  <string name="perf_copy_summary">複製效能摘要</string>
+  <string name="perf_copied_summary">已複製去識別化效能摘要</string>
+  <string name="perf_meta_format">取樣時間：%1$s · 來源：%2$s</string>
+
+  <string name="perf_cpu_title">CPU 差分取樣</string>
+  <string name="perf_cpu_waiting">首次取樣已就緒，等待下一次差分…</string>
+  <string name="perf_cpu_cores">邏輯核心：%1$s</string>
+
+  <string name="perf_mem_title">記憶體（MemInfo）</string>
+  <string name="perf_mem_total">總記憶體：%1$s</string>
+  <string name="perf_mem_available">可用記憶體（MemAvailable）：%1$s</string>
+  <string name="perf_mem_free">空閒記憶體（MemFree）：%1$s</string>
+
+  <string name="perf_storage_title">儲存空間（/data 分區）</string>
+  <string name="perf_storage_detail">已用 %1$s / 總計 %2$s · 可用 %3$s</string>
+
+  <string name="perf_compare_title">應用切換對比（基線 A → 目前 B）</string>
+  <string name="perf_compare_times">基線 %1$s → 目前 %2$s</string>
+  <string name="perf_compare_cpu">CPU 變化：%1$s</string>
+  <string name="perf_compare_mem">可用記憶體變化：%1$s</string>
+  <string name="perf_compare_proc">處理程序數變化：%1$s</string>
+  <string name="perf_compare_no_proc_diff">Top 處理程序記憶體暫無明顯波動。</string>
+
+  <string name="perf_proc_title">處理程序列表（依 RSS 降冪）</string>
+  <string name="perf_proc_count">共 %1$d 個處理程序（顯示前 %2$d 項）</string>
+  <string name="perf_not_provided">未提供</string>
+</resources>

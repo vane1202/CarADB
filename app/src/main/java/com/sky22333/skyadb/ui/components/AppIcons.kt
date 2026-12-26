@@ -31,6 +31,7 @@ object AppIcons {
     val StarFilled = filledIcon("StarFilled", "M12 3 L14.8 8.6 L21 9.5 L16.5 13.9 L17.6 20 L12 17 L6.4 20 L7.5 13.9 L3 9.5 L9.2 8.6 Z")
     val Check = icon("Check", "M5 12.5 L10 17.5 L19 7")
     val OpenExternal = icon("OpenExternal", "M14 4 H20 V10 M20 4 L10 14 M18 14 V19 Q18 20 17 20 H5 Q4 20 4 19 V7 Q4 6 5 6 H10")
+    val Performance = icon("Performance", "M3 13 H7 L10 6 L14 18 L17 11 H21")
 
     private fun filledIcon(name: String, path: String): ImageVector = ImageVector.Builder(
         name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,

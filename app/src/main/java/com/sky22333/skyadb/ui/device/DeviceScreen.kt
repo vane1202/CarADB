@@ -83,6 +83,7 @@ fun DeviceScreen(
     onRemoteClick: () -> Unit = {},
     onMirrorClick: () -> Unit = {},
     onLogsClick: () -> Unit = {},
+    onPerformanceClick: () -> Unit = {},
     onOpenVehicleLibrary: ((String) -> Unit)? = null,
     viewModel: DeviceViewModel = viewModel(),
 ) {
@@ -103,6 +104,7 @@ fun DeviceScreen(
         onRemoteClick = onRemoteClick,
         onMirrorClick = onMirrorClick,
         onLogsClick = onLogsClick,
+        onPerformanceClick = onPerformanceClick,
         onRefreshClick = viewModel::refreshDeviceInfo,
         onReboot = viewModel::reboot,
         onFastbootAction = { fastbootPanel = it },
@@ -127,6 +129,7 @@ internal fun DeviceContent(
     onRemoteClick: () -> Unit,
     onMirrorClick: () -> Unit,
     onLogsClick: () -> Unit,
+    onPerformanceClick: () -> Unit = {},
     onRefreshClick: () -> Unit,
     onReboot: (RebootMode) -> Unit,
     onFastbootAction: (FastbootPanel) -> Unit = {},
@@ -270,6 +273,7 @@ internal fun DeviceContent(
                         onRemoteClick = onRemoteClick,
                         onMirrorClick = onMirrorClick,
                         onLogsClick = onLogsClick,
+                        onPerformanceClick = onPerformanceClick,
                     )
                 }
             }
@@ -378,6 +382,7 @@ private fun QuickActionGrid(
     onRemoteClick: () -> Unit,
     onMirrorClick: () -> Unit,
     onLogsClick: () -> Unit,
+    onPerformanceClick: () -> Unit,
 ) {
     val shellLabel = stringResource(R.string.nav_shell)
     val actions = listOf(
@@ -391,6 +396,7 @@ private fun QuickActionGrid(
             QuickActionSpec(stringResource(R.string.action_remote), AppIcons.Remote, onRemoteClick),
             QuickActionSpec(stringResource(R.string.action_system_log), MiuixIcons.Notes, onLogsClick),
             QuickActionSpec(stringResource(R.string.nav_screenshot), MiuixIcons.ScreenCapture, onScreenshotClick),
+            QuickActionSpec(stringResource(R.string.action_performance), AppIcons.Performance, onPerformanceClick),
         )
 
     ActionGrid(actions)
@@ -440,6 +446,7 @@ private fun DeviceContentDisconnectedPreview() {
             onRemoteClick = {},
             onMirrorClick = {},
             onLogsClick = {},
+            onPerformanceClick = {},
             onRefreshClick = {},
             onReboot = {},
         )
@@ -475,6 +482,7 @@ private fun DeviceContentConnectedPreview() {
             onRemoteClick = {},
             onMirrorClick = {},
             onLogsClick = {},
+            onPerformanceClick = {},
             onRefreshClick = {},
             onReboot = {},
         )

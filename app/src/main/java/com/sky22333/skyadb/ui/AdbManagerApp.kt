@@ -69,6 +69,7 @@ import com.sky22333.skyadb.ui.localapps.LocalAppsScreen
 import com.sky22333.skyadb.ui.logs.SystemLogScreen
 import com.sky22333.skyadb.ui.mirror.MirrorScreen
 import com.sky22333.skyadb.ui.pairing.PairingScreen
+import com.sky22333.skyadb.ui.performance.PerformanceScreen
 import com.sky22333.skyadb.ui.remote.RemoteControlScreen
 import com.sky22333.skyadb.ui.screenshot.ScreenshotScreen
 import com.sky22333.skyadb.ui.settings.SettingsScreen
@@ -272,6 +273,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     onRemoteClick = { navigate(RemoteRoute) },
                                     onMirrorClick = { navigate(MirrorRoute) },
                                     onLogsClick = { navigate(LogsRoute) },
+                                    onPerformanceClick = { navigate(PerformanceRoute) },
                                     onOpenVehicleLibrary = { profileId ->
                                         pendingVehicleLibraryId = profileId
                                         selectTab(AppDestination.VehicleLibrary.route)
@@ -337,6 +339,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                     RemoteRoute -> RemoteControlScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     MirrorRoute -> MirrorScreen(onBackClick = ::back)
                     LogsRoute -> SystemLogScreen(bottomPadding = 0.dp, onBackClick = ::back)
+                    PerformanceRoute -> PerformanceScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     DiagnosticsRoute -> DiagnosticLogScreen(bottomPadding = 0.dp, onBackClick = ::back)
                 }
                 }
@@ -389,4 +392,5 @@ private const val AiSettingsRoute = "ai-settings"
 private const val RemoteRoute = "remote"
 private const val MirrorRoute = "mirror"
 private const val LogsRoute = "logs"
+private const val PerformanceRoute = "performance"
 private const val DiagnosticsRoute = "diagnostics"

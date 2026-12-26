@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="action_performance">Performance</string>
+  <string name="perf_title">Performance</string>
+  <string name="perf_disconnected_title">No Device Connected</string>
+  <string name="perf_disconnected_desc">Connect an ADB device session before sampling performance metrics.</string>
+  <string name="perf_sample_now">Sample Now</string>
+  <string name="perf_polling_active">Auto-polling (%1$ds)</string>
+  <string name="perf_polling_paused_bg">Paused (backgrounded)</string>
+  <string name="perf_polling_paused_manual">Polling paused</string>
+  <string name="perf_pause_polling">Pause</string>
+  <string name="perf_resume_polling">Resume</string>
+  <string name="perf_pin_baseline">Pin Baseline</string>
+  <string name="perf_clear_baseline">Clear Baseline</string>
+  <string name="perf_copy_summary">Copy Summary</string>
+  <string name="perf_copied_summary">Copied redacted performance summary</string>
+  <string name="perf_meta_format">Sampled: %1$s · Source: %2$s</string>
+
+  <string name="perf_cpu_title">CPU (Differential)</string>
+  <string name="perf_cpu_waiting">First sample captured, waiting for next diff…</string>
+  <string name="perf_cpu_cores">Cores: %1$s</string>
+
+  <string name="perf_mem_title">Memory (MemInfo)</string>
+  <string name="perf_mem_total">Total: %1$s</string>
+  <string name="perf_mem_available">Available (MemAvailable): %1$s</string>
+  <string name="perf_mem_free">Free (MemFree): %1$s</string>
+
+  <string name="perf_storage_title">Storage (/data)</string>
+  <string name="perf_storage_detail">Used %1$s / Total %2$s · Avail %3$s</string>
+
+  <string name="perf_compare_title">App Switch Comparison (Baseline A → Current B)</string>
+  <string name="perf_compare_times">Baseline %1$s → Current %2$s</string>
+  <string name="perf_compare_cpu">CPU Delta: %1$s</string>
+  <string name="perf_compare_mem">Avail Mem Delta: %1$s</string>
+  <string name="perf_compare_proc">Process Count Delta: %1$s</string>
+  <string name="perf_compare_no_proc_diff">No significant RSS delta in top processes.</string>
+
+  <string name="perf_proc_title">Processes (by RSS)</string>
+  <string name="perf_proc_count">%1$d total (top %2$d shown)</string>
+  <string name="perf_not_provided">Not provided</string>
+</resources>
