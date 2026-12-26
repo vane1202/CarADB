@@ -93,7 +93,7 @@
   <string name="vl_dialog_save">儲存記錄</string>
 
   <string name="vl_status_badge_unknown">未確認</string>
-  <string name="vl_status_badge_reported">外部資料</string>
+  <string name="vl_status_badge_reported">社群參考·待實測</string>
   <string name="vl_status_badge_observed">車主觀察</string>
   <string name="vl_status_badge_verified">實車通過</string>
   <string name="vl_status_badge_failed">實車失敗</string>

@@ -93,7 +93,7 @@
   <string name="vl_dialog_save">Save record</string>
 
   <string name="vl_status_badge_unknown">Unknown</string>
-  <string name="vl_status_badge_reported">Reported</string>
+  <string name="vl_status_badge_reported">Community Ref</string>
   <string name="vl_status_badge_observed">Observed</string>
   <string name="vl_status_badge_verified">Verified</string>
   <string name="vl_status_badge_failed">Failed</string>
