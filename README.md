@@ -26,6 +26,25 @@
 - 采用 **CarADB Design System 1.0**（深海军蓝 `#0B1F3A` / 信号薄荷绿 `#00C896` / 纯白 `#FFFFFF`）
 - 支持浅色与深色主题，遵循扁平 1dp 描边卡片与等宽数据排版规范
 
+## 设计预览（2× 高清 · 演示数据）
+
+> 以下为 **CarADB Design System 1.0** 的 12 个页面高保真预览（浅色 / 深色主题；图中设备与诊断数值为演示数据）。
+
+| 页面 | 浅色主题 | 深色主题 |
+| --- | --- | --- |
+| **01 品牌启动页** | <img src="docs/img/design/01_品牌启动页_light.png" width="220"> | <img src="docs/img/design/01_品牌启动页_dark.png" width="220"> |
+| **03 车型与设备详情** | <img src="docs/img/design/03_车型与设备详情_light.png" width="220"> | <img src="docs/img/design/03_车型与设备详情_dark.png" width="220"> |
+| **05 第三方应用全屏管理** | <img src="docs/img/design/05_第三方应用全屏管理_light.png" width="220"> | <img src="docs/img/design/05_第三方应用全屏管理_dark.png" width="220"> |
+| **07 内存与进程诊断** | <img src="docs/img/design/07_内存与进程诊断_light.png" width="220"> | <img src="docs/img/design/07_内存与进程诊断_dark.png" width="220"> |
+| **08 存储分析** | <img src="docs/img/design/08_存储分析_light.png" width="220"> | <img src="docs/img/design/08_存储分析_dark.png" width="220"> |
+| **09 USB 诊断** | <img src="docs/img/design/09_USB诊断_light.png" width="220"> | <img src="docs/img/design/09_USB诊断_dark.png" width="220"> |
+| **10 ADB Shell 终端** | <img src="docs/img/design/10_ADB_Shell终端_light.png" width="220"> | <img src="docs/img/design/10_ADB_Shell终端_dark.png" width="220"> |
+| **12 AI 命令执行与风险确认** | <img src="docs/img/design/12_AI命令执行与风险确认_light.png" width="220"> | <img src="docs/img/design/12_AI命令执行与风险确认_dark.png" width="220"> |
+| **13 车型技术知识库** | <img src="docs/img/design/13_车型技术知识库_light.png" width="220"> | <img src="docs/img/design/13_车型技术知识库_dark.png" width="220"> |
+| **14 第三方车机桌面资源库** | <img src="docs/img/design/14_第三方车机桌面资源库_light.png" width="220"> | <img src="docs/img/design/14_第三方车机桌面资源库_dark.png" width="220"> |
+| **16 诊断日志与导出** | <img src="docs/img/design/16_诊断日志与导出_light.png" width="220"> | <img src="docs/img/design/16_诊断日志与导出_dark.png" width="220"> |
+| **17 关于 CarADB** | <img src="docs/img/design/17_关于CarADB_light.png" width="220"> | <img src="docs/img/design/17_关于CarADB_dark.png" width="220"> |
+
 ## 技术栈
 
 - Kotlin + Jetpack Compose + Miuix 0.9.4
