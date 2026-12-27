@@ -16,10 +16,13 @@ import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.repository.AdbRepository
+import com.sky22333.skyadb.usb.UsbConnectionPhase
+import com.sky22333.skyadb.usb.UsbConnectionStateMachine
 import com.sky22333.skyadb.usb.UsbOtgActions
 import com.sky22333.skyadb.usb.UsbOtgAttachment
 import com.sky22333.skyadb.usb.UsbOtgMode
 import com.sky22333.skyadb.usb.UsbPermissionEvent
+import kotlinx.coroutines.delay
 import com.sky22333.skyadb.validation.NetworkInputValidator
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +40,8 @@ data class HomeUiState(
     val canDisconnect: Boolean = false,
     val operationStatus: OperationStatus = OperationStatus.Idle,
     val connectingUsbDeviceName: String? = null,
+    val usbPhase: UsbConnectionPhase = UsbConnectionPhase.DISCONNECTED,
+    val usbSessionId: Long = 0L,
 )
 
 class HomeViewModel(
@@ -49,7 +54,9 @@ class HomeViewModel(
     val uiState: StateFlow<HomeUiState> = state.asStateFlow()
 
     private var connectionJob: Job? = null
+    private var permissionTimeoutJob: Job? = null
     private var permissionAttempt: UsbDiagnostics? = null
+    private val usbStateMachine = UsbConnectionStateMachine()
 
     init {
         viewModelScope.launch {
@@ -83,15 +90,20 @@ class HomeViewModel(
             usbActions.events.collect { event ->
                 when (event) {
                     is UsbPermissionEvent.Granted -> if (awaitingPermission(event.deviceName)) {
+                        permissionTimeoutJob?.cancel()
                         permissionAttempt?.complete()
-                        connectUsbOtg(event.deviceName)
+                        connectUsbOtg(event.deviceName, usbStateMachine.current.sessionId)
                     }
                     is UsbPermissionEvent.Denied -> if (awaitingPermission(event.deviceName)) {
+                        permissionTimeoutJob?.cancel()
                         permissionAttempt?.failure(reason = R.string.home_usb_permission_denied)
                         permissionAttempt = null
+                        val sid = usbStateMachine.current.sessionId
+                        usbStateMachine.markCancelled(sid, "USB permission denied")
                         state.value =
                             state.value.copy(
                                 connectingUsbDeviceName = null,
+                                usbPhase = usbStateMachine.current.phase,
                                 connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                                 operationStatus =
                                     OperationStatus.Failed(
@@ -208,31 +220,58 @@ class HomeViewModel(
         permissionAttempt != null && state.value.connectingUsbDeviceName == deviceName
 
     fun onUsbConnectClicked(deviceName: String) {
-        if (awaitingPermission(deviceName)) return
+        if (awaitingPermission(deviceName) || connectionJob?.isActive == true) return
         val attachment =
             state.value.usbAttachments.firstOrNull { it.deviceName == deviceName } ?: return
+        val sessionId = usbStateMachine.beginDetection(deviceName) ?: return
         if (!attachment.hasPermission) {
             permissionAttempt = UsbDiagnostics(UsbStage.HostPermission)
+            usbStateMachine.requestPermission(sessionId)
             state.value =
                 state.value.copy(
                     connectingUsbDeviceName = deviceName,
+                    usbPhase = usbStateMachine.current.phase,
+                    usbSessionId = sessionId,
                     operationStatus =
                         OperationStatus.Running(appString(R.string.home_waiting_usb_permission)),
                 )
+            permissionTimeoutJob?.cancel()
+            permissionTimeoutJob = viewModelScope.launch {
+                delay(15_000L)
+                if (awaitingPermission(deviceName) && usbStateMachine.current.sessionId == sessionId) {
+                    permissionAttempt?.failure(reason = R.string.home_usb_permission_denied)
+                    permissionAttempt = null
+                    usbStateMachine.markCancelled(sessionId, "USB permission timeout")
+                    state.value = state.value.copy(
+                        connectingUsbDeviceName = null,
+                        usbPhase = usbStateMachine.current.phase,
+                        connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
+                        operationStatus = OperationStatus.Failed(
+                            text = appString(R.string.home_usb_permission_denied),
+                            suggestion = appString(R.string.home_usb_permission_hint),
+                        ),
+                    )
+                }
+            }
             usbActions.askPermission(deviceName)
             return
         }
-        connectUsbOtg(deviceName)
+        connectUsbOtg(deviceName, sessionId)
     }
 
     /** 官方 USB Host 文档：Detached 仅应清理与该 [UsbDevice] 的通信。 根因：此前对任意拔出都 disconnect，会误杀 Wi‑Fi ADB 会话。 */
     private suspend fun onUsbDeviceDetached(deviceName: String) {
         val connecting = state.value.connectingUsbDeviceName == deviceName
-        if (connecting) permissionAttempt = null
+        if (connecting) {
+            permissionTimeoutJob?.cancel()
+            permissionAttempt = null
+        }
+        usbStateMachine.onDetached(deviceName)
         if (adbRepository.disconnectUsbIfActive(deviceName)) {
             state.value =
                 state.value.copy(
                     connectingUsbDeviceName = null,
+                    usbPhase = UsbConnectionPhase.DISCONNECTED,
                     canDisconnect = false,
                     operationStatus =
                         OperationStatus.Success(appString(R.string.repo_usb_device_disconnected)),
@@ -244,6 +283,7 @@ class HomeViewModel(
             state.value =
                 state.value.copy(
                     connectingUsbDeviceName = null,
+                    usbPhase = UsbConnectionPhase.DISCONNECTED,
                     connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                     operationStatus =
                         OperationStatus.Failed(
@@ -254,7 +294,8 @@ class HomeViewModel(
         }
     }
 
-    private fun connectUsbOtg(deviceName: String) {
+    private fun connectUsbOtg(deviceName: String, sessionId: Long) {
+        permissionTimeoutJob?.cancel()
         permissionAttempt = null
         val attachment = state.value.usbAttachments.firstOrNull { it.deviceName == deviceName }
         val modeLabel =
@@ -263,9 +304,12 @@ class HomeViewModel(
                 UsbOtgMode.Fastboot -> "Fastboot"
                 null -> "USB"
             }
+        usbStateMachine.beginAdbAuthorizing(sessionId)
         state.value =
             state.value.copy(
                 connectingUsbDeviceName = deviceName,
+                usbPhase = usbStateMachine.current.phase,
+                usbSessionId = sessionId,
                 connectEnabled = false,
                 operationStatus =
                     OperationStatus.Running(appString(R.string.home_usb_otg_connecting, modeLabel)),
@@ -274,9 +318,12 @@ class HomeViewModel(
         connectionJob = viewModelScope.launch {
             when (val result = adbRepository.connectUsbOtg(deviceName)) {
                 is AdbOperationResult.Success -> {
+                    if (usbStateMachine.current.sessionId != sessionId) return@launch
+                    usbStateMachine.markReady(sessionId)
                     state.value =
                         state.value.copy(
                             connectingUsbDeviceName = null,
+                            usbPhase = usbStateMachine.current.phase,
                             connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                             canDisconnect = true,
                             operationStatus =
@@ -286,9 +333,12 @@ class HomeViewModel(
                         )
                 }
                 is AdbOperationResult.Failure -> {
+                    if (usbStateMachine.current.sessionId != sessionId) return@launch
+                    usbStateMachine.markError(sessionId, result.message)
                     state.value =
                         state.value.copy(
                             connectingUsbDeviceName = null,
+                            usbPhase = usbStateMachine.current.phase,
                             connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                             operationStatus =
                                 OperationStatus.Failed(result.message, result.suggestion),

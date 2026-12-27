@@ -7,4 +7,12 @@
   <string name="trial_done">Report saved</string>
   <string name="trial_error">Save failed. Check storage and retry.</string>
   <string name="trial_warning">Some events could not be saved.</string>
+  <string name="trial_clear_button">Clear Field-Test Records</string>
+  <string name="trial_clear_dialog_title">Clear Field-Test Records?</string>
+  <string name="trial_clear_dialog_message">This clears %1$d persisted field-test records (ADB keys, vehicle profiles, settings, and exported files are preserved). Export a backup first if needed.</string>
+  <string name="trial_clear_export_first">Export Backup &amp; Clear</string>
+  <string name="trial_clear_confirm_only">Clear Now</string>
+  <string name="trial_cleared_count">Cleared %1$d field-test records. New logs will continue recording.</string>
+  <string name="trial_exported_and_cleared">Exported %1$s and cleared persisted field-test records.</string>
+  <string name="trial_clear_error">Failed to clear records.</string>
 </resources>

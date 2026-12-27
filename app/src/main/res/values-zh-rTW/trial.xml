@@ -7,4 +7,12 @@
   <string name="trial_done">已儲存至所選位置</string>
   <string name="trial_error">匯出失敗，請檢查可用空間後重試。</string>
   <string name="trial_warning">部分記錄寫入失敗，報告可能不完整。</string>
+  <string name="trial_clear_button">清除實車測試記錄</string>
+  <string name="trial_clear_dialog_title">確認清除實車測試記錄？</string>
+  <string name="trial_clear_dialog_message">將清空本機持久化的 %1$d 條實車測試記錄（不影響 ADB 金鑰、車型資料、設定及已匯出報告）。建議先匯出備份。</string>
+  <string name="trial_clear_export_first">先匯出備份再清除</string>
+  <string name="trial_clear_confirm_only">直接清除</string>
+  <string name="trial_cleared_count">已清除 %1$d 條實車測試記錄，可繼續正常採集新日誌。</string>
+  <string name="trial_exported_and_cleared">已匯出備份 %1$s 並清除本機實車測試記錄。</string>
+  <string name="trial_clear_error">清除失敗，請稍後重試。</string>
 </resources>

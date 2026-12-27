@@ -7,4 +7,12 @@
   <string name="trial_done">已保存到所选位置</string>
   <string name="trial_error">导出失败，请检查可用空间后重试。</string>
   <string name="trial_warning">部分记录写入失败，报告可能不完整。</string>
+  <string name="trial_clear_button">清除实车测试记录</string>
+  <string name="trial_clear_dialog_title">确认清除实车测试记录？</string>
+  <string name="trial_clear_dialog_message">将清空本机持久化的 %1$d 条实车测试记录（不影响 ADB 密钥、车型资料、设置及已导出的报告）。建议先导出备份。</string>
+  <string name="trial_clear_export_first">先导出备份再清除</string>
+  <string name="trial_clear_confirm_only">直接清除</string>
+  <string name="trial_cleared_count">已清除 %1$d 条实车测试记录，可继续正常采集新日志。</string>
+  <string name="trial_exported_and_cleared">已导出备份 %1$s 并清除本地实车测试记录。</string>
+  <string name="trial_clear_error">清除失败，请稍后重试。</string>
 </resources>

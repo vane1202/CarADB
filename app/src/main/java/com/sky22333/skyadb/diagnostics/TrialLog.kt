@@ -45,6 +45,8 @@ internal object TrialLog {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val state = MutableStateFlow(TrialStatus())
     val status = state.asStateFlow()
+    @Volatile
+    private var clearEpoch: Long = 0L
     private lateinit var app: Application
     private val db by lazy {
         SQLiteDatabase.openOrCreateDatabase(File(app.noBackupFilesDir, "car-trial.db"), null).apply {
@@ -69,7 +71,9 @@ internal object TrialLog {
     ) {
         if (!BuildConfig.DEBUG || !::app.isInitialized) return
         val time = System.currentTimeMillis()
+        val capturedEpoch = clearEpoch
         scope.launch {
+            if (capturedEpoch != clearEpoch) return@launch
             try {
                 val entry = buildString {
                     append(SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date(time)))
@@ -101,6 +105,23 @@ internal object TrialLog {
     }
 
     fun filename() = "CarADB-" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) + ".txt"
+
+    /** Clears persisted field-test logs behind queued writes without touching keys, configs, or exported files. */
+    suspend fun clear(): Int {
+        clearEpoch++
+        if (!BuildConfig.DEBUG || !::app.isInitialized) {
+            state.value = TrialStatus(0, emptyList(), false)
+            return 0
+        }
+        return withContext(dispatcher) {
+            var deleted = 0
+            db.transaction {
+                deleted = db.delete("events", null, null)
+            }
+            state.value = TrialStatus(count = 0, recent = emptyList(), failed = false)
+            deleted
+        }
+    }
 
     // Ordered behind queued writes. No system log, raw exception or shell transcript is exported.
     suspend fun export(destination: Uri? = null): String = withContext(dispatcher) {
