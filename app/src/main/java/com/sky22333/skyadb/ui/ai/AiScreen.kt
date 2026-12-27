@@ -108,12 +108,39 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
         if (uri != null && download != null) viewModel.exportDownload(download, uri)
     }
     val uriHandler = LocalUriHandler.current
-    val color = MiuixTheme.colorScheme.onBackground
-    val accent = MiuixTheme.colorScheme.primary
-    val markdownStyle = remember(color, accent) { markdownStyle {
+    val dsColors = CarAdbTheme.colors
+    val color = dsColors.text
+    val accent = dsColors.accentText
+    val markdownStyle = remember(dsColors) { markdownStyle {
         paragraph { this.color = color }
         h1 { this.color = color }; h2 { this.color = color }; h3 { this.color = color }
         h4 { this.color = color }; h5 { this.color = color }; h6 { this.color = color }
+        list {
+            this.color = color
+            this.bulletColor = dsColors.accent
+            this.markerColor = accent
+        }
+        blockquote {
+            this.color = dsColors.text2
+            this.borderColor = dsColors.accent
+            this.backgroundColor = dsColors.surface2
+        }
+        code {
+            this.color = accent
+            this.backgroundColor = dsColors.surface2
+        }
+        codeBlock {
+            this.color = dsColors.codeText
+            this.backgroundColor = dsColors.code
+        }
+        table {
+            this.color = color
+            this.headerTextColor = color
+            this.headerBackgroundColor = dsColors.surface2
+            this.rowEvenBackgroundColor = dsColors.surface
+            this.rowOddBackgroundColor = dsColors.bg
+            this.borderColor = dsColors.border
+        }
         link { this.color = accent }
     } }
     val dragging by messagesListState.interactionSource.collectIsDraggedAsState()
