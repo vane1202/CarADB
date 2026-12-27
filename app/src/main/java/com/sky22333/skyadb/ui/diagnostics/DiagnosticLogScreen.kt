@@ -1,58 +1,68 @@
 package com.sky22333.skyadb.ui.diagnostics
 
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Clear
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Delete
 import android.content.ClipData
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.diagnostics.DiagnosticFormatter
 import com.sky22333.skyadb.diagnostics.DiagnosticLog
-import com.sky22333.skyadb.diagnostics.DiagnosticModule
 import com.sky22333.skyadb.diagnostics.LogLevel
-import com.sky22333.skyadb.diagnostics.StructuredLogFilter
-import com.sky22333.skyadb.diagnostics.StructuredLogStore
+import com.sky22333.skyadb.diagnostics.StructuredLogEntry
+import com.sky22333.skyadb.diagnostics.TrialLog
 import com.sky22333.skyadb.ui.components.CarAdbCard
 import com.sky22333.skyadb.ui.components.EmptyState
 import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.SectionHeader
-import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.SwitchDefaults
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.More
+import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun DiagnosticLogScreen(
@@ -60,51 +70,147 @@ fun DiagnosticLogScreen(
     onBackClick: () -> Unit,
     viewModel: DiagnosticLogViewModel = viewModel(),
 ) {
-    val logs by viewModel.logs.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val clipLabel = stringResource(R.string.diagnostics_clip_label)
-    val copiedToast = stringResource(R.string.diagnostics_copied_toast)
+    val scope = rememberCoroutineScope()
+
+    val exportTxtPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            viewModel.exportToUri(context, uri, formatLabel = "TXT", isJson = false)
+        } else {
+            viewModel.showNotice("已取消导出 TXT。", isError = false)
+        }
+    }
+    val exportJsonPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            viewModel.exportToUri(context, uri, formatLabel = "JSON", isJson = true)
+        } else {
+            viewModel.showNotice("已取消导出 JSON。", isError = false)
+        }
+    }
+    val clearBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            viewModel.executeClear(context = context, backupUri = uri)
+        } else {
+            viewModel.showNotice("已取消清理前备份，未执行清理。", isError = false)
+        }
+    }
 
     DiagnosticLogContent(
         bottomPadding = bottomPadding,
-        logs = logs,
+        uiState = uiState,
         onBackClick = onBackClick,
-        onClearClick = viewModel::clear,
-        onCopyClick = {
-            coroutineScope.launch {
-                clipboard.setClipEntry(
-                    ClipEntry(ClipData.newPlainText(clipLabel, viewModel.copyText(logs))),
-                )
-                Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
+        onCopyAllClick = {
+            if (uiState.totalCount == 0) {
+                viewModel.showNotice("当前三类日志均为空，无可复制内容。", isError = false)
+                return@DiagnosticLogContent
+            }
+            scope.launch {
+                try {
+                    val text = viewModel.buildAllRedactedTxt()
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-all-logs", text)))
+                    viewModel.showNotice("已复制全部脱敏日志（共 ${uiState.totalCount} 条）。", isError = false)
+                    Toast.makeText(context, "已复制全部脱敏日志", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    viewModel.showNotice("复制失败：${e.message ?: "未知错误"}", isError = true)
+                }
             }
         },
+        onExportTxtClick = {
+            if (uiState.totalCount == 0) {
+                viewModel.showNotice("当前三类日志均为空，无可导出内容。", isError = false)
+            } else {
+                exportTxtPicker.launch(TrialLog.filename())
+            }
+        },
+        onExportJsonClick = {
+            if (uiState.totalCount == 0) {
+                viewModel.showNotice("当前三类日志均为空，无可导出内容。", isError = false)
+            } else {
+                exportJsonPicker.launch(TrialLog.filename().replace(".txt", ".json"))
+            }
+        },
+        onOpenClearClick = viewModel::openClearDialog,
+        onLevelFilterChange = viewModel::setLevelFilter,
     )
+
+    if (uiState.showClearDialog) {
+        ClearLogsDialog(
+            uiState = uiState,
+            onToggleTrial = viewModel::toggleClearTrial,
+            onToggleStructured = viewModel::toggleClearStructured,
+            onToggleErrors = viewModel::toggleClearErrors,
+            onToggleBackup = viewModel::toggleBackupBeforeClear,
+            onConfirm = {
+                if (uiState.backupBeforeClear) {
+                    clearBackupPicker.launch(TrialLog.filename())
+                } else {
+                    viewModel.executeClear()
+                }
+            },
+            onDismiss = { viewModel.dismissClearDialog(cancelled = true) },
+        )
+    }
 }
 
 @Composable
-private fun DiagnosticLogContent(
+internal fun DiagnosticLogContent(
     bottomPadding: Dp = 0.dp,
-    logs: List<DiagnosticLog>,
+    uiState: DiagnosticLogUiState,
     onBackClick: () -> Unit,
-    onClearClick: () -> Unit,
-    onCopyClick: () -> Unit,
+    onCopyAllClick: () -> Unit,
+    onExportTxtClick: () -> Unit,
+    onExportJsonClick: () -> Unit,
+    onOpenClearClick: () -> Unit,
+    onLevelFilterChange: (LogLevel?) -> Unit,
 ) {
+    val dsColors = CarAdbTheme.colors
+    val hasAnyLog = uiState.totalCount > 0
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = stringResource(R.string.settings_diagnostics_title),
+            color = MiuixTheme.colorScheme.background,
             navigationIcon = {
                 IconButton(onClick = onBackClick) {
                     Icon(MiuixIcons.Back, contentDescription = stringResource(R.string.action_back))
                 }
             },
             actions = {
-                IconButton(onClick = onCopyClick, enabled = logs.isNotEmpty()) {
-                    Icon(MiuixIcons.Copy, contentDescription = stringResource(R.string.syslog_copy_desc))
-                }
-                IconButton(onClick = onClearClick, enabled = logs.isNotEmpty()) {
-                    Icon(MiuixIcons.Clear, contentDescription = stringResource(R.string.syslog_clear_desc))
+                val menuEntries = DropdownEntry(
+                    listOf(
+                        DropdownItem(
+                            text = "复制全部脱敏日志",
+                            enabled = hasAnyLog && !uiState.busy,
+                            onClick = onCopyAllClick,
+                        ),
+                        DropdownItem(
+                            text = "导出脱敏 TXT",
+                            enabled = hasAnyLog && !uiState.busy,
+                            onClick = onExportTxtClick,
+                        ),
+                        DropdownItem(
+                            text = "导出脱敏 JSON",
+                            enabled = hasAnyLog && !uiState.busy,
+                            onClick = onExportJsonClick,
+                        ),
+                        DropdownItem(
+                            text = "清理日志…",
+                            enabled = hasAnyLog && !uiState.busy,
+                            onClick = onOpenClearClick,
+                        ),
+                    ),
+                )
+                OverlayIconDropdownMenu(
+                    entry = menuEntries,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        imageVector = MiuixIcons.More,
+                        contentDescription = "更多日志操作",
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             },
         )
@@ -119,82 +225,339 @@ private fun DiagnosticLogContent(
             ),
             verticalArrangement = Arrangement.spacedBy(AppDimens.SectionGap),
         ) {
-            item { TrialPanel(details = true) }
+            // 1. Unified Log Summary & Action Feedback Card
             item {
-                val structuredEntries by StructuredLogStore.entries.collectAsState()
-                val clipboard = LocalClipboard.current
-                val context = LocalContext.current
-                val scope = rememberCoroutineScope()
-                var levelFilter by remember { mutableStateOf<LogLevel?>(null) }
-                var backedUpBeforeClear by remember { mutableStateOf(false) }
-                val filtered = remember(structuredEntries, levelFilter) {
-                    StructuredLogStore.filter(StructuredLogFilter(level = levelFilter))
+                CarAdbCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = "诊断日志总览（共 ${uiState.totalCount} 条）",
+                            description = "统一管理实车测试记录、结构化诊断日志与最近错误日志，所有复制与导出均已脱敏。",
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            LogStatPill(
+                                label = "实车测试",
+                                count = uiState.trialCount,
+                                isAlert = uiState.trialFailed,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LogStatPill(
+                                label = "结构化日志",
+                                count = uiState.structuredEntries.size,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LogStatPill(
+                                label = "错误日志",
+                                count = uiState.errorLogs.size,
+                                isAlert = uiState.errorLogs.isNotEmpty(),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (!uiState.notice.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (uiState.noticeIsError) dsColors.dangerContainer else dsColors.accentContainer)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = uiState.notice,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = if (uiState.noticeIsError) dsColors.danger else dsColors.accentText,
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlatButton(
+                                onClick = onCopyAllClick,
+                                enabled = hasAnyLog && !uiState.busy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("复制全部")
+                            }
+                            FlatButton(
+                                onClick = onExportTxtClick,
+                                enabled = hasAnyLog && !uiState.busy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("导出 TXT")
+                            }
+                            FlatButton(
+                                onClick = onOpenClearClick,
+                                enabled = hasAnyLog && !uiState.busy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("清理…", color = if (hasAnyLog) dsColors.danger else dsColors.text3)
+                            }
+                        }
+                    }
                 }
+            }
+
+            // 2. Field-test Trial Panel
+            item { TrialPanel(details = true) }
+
+            // 3. Structured Diagnostic Logs (Filter + Detail List)
+            item {
                 CarAdbCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(
-                        title = "结构化诊断日志（${filtered.size} 条）",
-                        description = "支持按级别筛选与脱敏 JSON / TXT 导出（已排除密钥、IP、VIN 等敏感标识）。",
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlatButton(onClick = { levelFilter = null }, primary = levelFilter == null) { Text("全部") }
-                        FlatButton(onClick = { levelFilter = LogLevel.INFO }, primary = levelFilter == LogLevel.INFO) { Text("INFO") }
-                        FlatButton(onClick = { levelFilter = LogLevel.ERROR }, primary = levelFilter == LogLevel.ERROR) { Text("ERROR") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlatButton(
-                            onClick = {
-                                val json = StructuredLogStore.exportRedactedJson(StructuredLogFilter(level = levelFilter))
-                                backedUpBeforeClear = true
-                                scope.launch {
-                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-json-log", json)))
-                                    Toast.makeText(context, "已复制脱敏 JSON 日志", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            enabled = filtered.isNotEmpty(),
-                        ) { Text("复制 JSON") }
-                        FlatButton(
-                            onClick = {
-                                val txt = StructuredLogStore.exportRedactedTxt(StructuredLogFilter(level = levelFilter))
-                                backedUpBeforeClear = true
-                                scope.launch {
-                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-txt-log", txt)))
-                                    Toast.makeText(context, "已复制脱敏 TXT 日志", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            enabled = filtered.isNotEmpty(),
-                        ) { Text("复制脱敏 TXT") }
-                        FlatButton(
-                            onClick = {
-                                val cleared = StructuredLogStore.clearWithAudit(backedUp = backedUpBeforeClear)
-                                backedUpBeforeClear = false
-                                Toast.makeText(context, "已清空 $cleared 条结构化日志（已记录审计事件）", Toast.LENGTH_SHORT).show()
-                            },
-                            enabled = structuredEntries.isNotEmpty(),
-                        ) { Text("清空", color = CarAdbTheme.colors.danger) }
-                    }
+                        SectionHeader(
+                            title = "结构化诊断日志（${uiState.filteredStructuredEntries.size} / ${uiState.structuredEntries.size} 条）",
+                            description = "按日志级别筛选结构化事件详情（已排除密钥、IP、VIN 等敏感标识）。",
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlatButton(onClick = { onLevelFilterChange(null) }, primary = uiState.levelFilter == null) { Text("全部") }
+                            FlatButton(onClick = { onLevelFilterChange(LogLevel.INFO) }, primary = uiState.levelFilter == LogLevel.INFO) { Text("INFO") }
+                            FlatButton(onClick = { onLevelFilterChange(LogLevel.WARN) }, primary = uiState.levelFilter == LogLevel.WARN) { Text("WARN") }
+                            FlatButton(onClick = { onLevelFilterChange(LogLevel.ERROR) }, primary = uiState.levelFilter == LogLevel.ERROR) { Text("ERROR") }
+                        }
                     }
                 }
             }
-            item {
-                SectionHeader(
-                    title = stringResource(R.string.diagnostics_recent_errors_title),
-                    description = stringResource(R.string.diagnostics_count_format, logs.size),
-                )
-            }
-            if (logs.isEmpty()) {
+
+            if (uiState.filteredStructuredEntries.isEmpty()) {
                 item {
                     EmptyState(
-                        title = stringResource(R.string.diagnostics_empty_title),
-                        message = stringResource(R.string.diagnostics_empty_message),
+                        title = if (uiState.structuredEntries.isEmpty()) "暂无结构化诊断日志" else "暂无符合该级别的结构化日志",
+                        message = "连接握手、车型采集、AI 请求与全屏策略操作会自动记录在此。",
                     )
                 }
             } else {
-                items(logs, key = { it.id }) { log ->
+                items(uiState.filteredStructuredEntries, key = { it.id }) { entry ->
+                    StructuredLogRow(entry = entry)
+                }
+            }
+
+            // 4. Recent Error Logs (explicit message when empty)
+            item {
+                SectionHeader(
+                    title = stringResource(R.string.diagnostics_recent_errors_title),
+                    description = stringResource(R.string.diagnostics_count_format, uiState.errorLogs.size),
+                )
+            }
+            if (uiState.errorLogs.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = "暂无错误日志",
+                        message = "当前仅表示未记录到异常错误，实车测试记录与结构化诊断日志请查看上方分区。",
+                    )
+                }
+            } else {
+                items(uiState.errorLogs, key = { it.id }) { log ->
                     DiagnosticLogRow(log)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LogStatPill(
+    label: String,
+    count: Int,
+    isAlert: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(AppDimens.ControlRadius))
+            .background(if (isAlert) colors.dangerContainer else colors.surface2)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            color = if (isAlert) colors.danger else colors.text2,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = "$count 条",
+            fontFamily = FontFamily.Monospace,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isAlert) colors.danger else colors.text,
+        )
+    }
+}
+
+@Composable
+private fun StructuredLogRow(entry: StructuredLogEntry) {
+    val colors = CarAdbTheme.colors
+    val (levelFg, levelBg) = when (entry.level) {
+        LogLevel.INFO -> colors.info to colors.infoContainer
+        LogLevel.WARN -> colors.warning to colors.warningContainer
+        LogLevel.ERROR -> colors.danger to colors.dangerContainer
+    }
+    CarAdbCard(
+        borderColor = if (entry.level == LogLevel.ERROR) colors.danger.copy(alpha = 0.35f) else null,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(AppDimens.PillRadius))
+                            .background(levelBg)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = "${entry.category.name}/${entry.level.name}",
+                            color = levelFg,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Text(
+                        text = entry.operation,
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "${entry.status} · ${entry.durationMs}ms",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = colors.text2,
+                )
+            }
+            Text(
+                text = "会话=${entry.sessionId} · 车型=${entry.vehicleProfile ?: "GENERIC"}",
+                style = MiuixTheme.textStyles.footnote1,
+                fontFamily = FontFamily.Monospace,
+                color = colors.text2,
+            )
+            entry.reason?.takeIf { it.isNotBlank() }?.let { reason ->
+                Text(
+                    text = reason,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.text,
+                )
+            }
+            Text(
+                text = DiagnosticFormatter.formatTime(entry.startedAtMillis),
+                style = MiuixTheme.textStyles.footnote2,
+                fontFamily = FontFamily.Monospace,
+                color = colors.text3,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClearLogsDialog(
+    uiState: DiagnosticLogUiState,
+    onToggleTrial: () -> Unit,
+    onToggleStructured: () -> Unit,
+    onToggleErrors: () -> Unit,
+    onToggleBackup: () -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    WindowDialog(
+        show = true,
+        onDismissRequest = onDismiss,
+        title = "选择清理日志范围",
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "请勾选要清理的日志类型；清理操作不可撤销，建议先备份脱敏报告。",
+                style = MiuixTheme.textStyles.footnote1,
+                color = colors.text2,
+            )
+            ClearScopeRow(
+                label = "实车测试记录（${uiState.trialCount} 条）",
+                checked = uiState.clearTrialChecked && uiState.trialCount > 0,
+                enabled = uiState.trialCount > 0,
+                onToggle = onToggleTrial,
+            )
+            ClearScopeRow(
+                label = "结构化诊断日志（${uiState.structuredEntries.size} 条）",
+                checked = uiState.clearStructuredChecked && uiState.structuredEntries.isNotEmpty(),
+                enabled = uiState.structuredEntries.isNotEmpty(),
+                onToggle = onToggleStructured,
+            )
+            ClearScopeRow(
+                label = "最近错误日志（${uiState.errorLogs.size} 条）",
+                checked = uiState.clearErrorsChecked && uiState.errorLogs.isNotEmpty(),
+                enabled = uiState.errorLogs.isNotEmpty(),
+                onToggle = onToggleErrors,
+            )
+            ClearScopeRow(
+                label = "清理前先导出脱敏 TXT 备份",
+                checked = uiState.backupBeforeClear,
+                enabled = uiState.selectedClearCount > 0,
+                onToggle = onToggleBackup,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlatButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("取消")
+                }
+                FlatButton(
+                    onClick = onConfirm,
+                    enabled = uiState.selectedClearCount > 0 && !uiState.busy,
+                    primary = true,
+                    modifier = Modifier.weight(1.3f),
+                ) {
+                    Text("确认清理 (${uiState.selectedClearCount})")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClearScopeRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.surface2)
+            .clickable(enabled = enabled, onClick = onToggle)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1,
+            color = if (enabled) colors.text else colors.text3,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = { if (enabled) onToggle() },
+            enabled = enabled,
+            colors = SwitchDefaults.switchColors(
+                checkedThumbColor = colors.onAccent,
+                checkedTrackColor = colors.accent,
+            ),
+        )
     }
 }
 
@@ -240,28 +603,5 @@ private fun DiagnosticLogRow(log: DiagnosticLog) {
                 style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
             )
         }
-    }
-}
-
-@Preview(name = "诊断日志", showBackground = true, widthDp = 390)
-@Composable
-private fun DiagnosticLogContentPreview() {
-    AdbManagerTheme() {
-        DiagnosticLogContent(
-            logs = listOf(
-                DiagnosticLog(
-                    id = 1,
-                    timeMillis = System.currentTimeMillis(),
-                    module = DiagnosticModule.WifiAdb,
-                    operation = "连接设备",
-                    target = "192.168.1.20:5555",
-                    message = "无法连接到设备",
-                    suggestion = "请确认设备与本机处于同一网络，并在目标设备上允许调试授权。",
-                ),
-            ),
-            onBackClick = {},
-            onClearClick = {},
-            onCopyClick = {},
-        )
     }
 }

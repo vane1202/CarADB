@@ -69,6 +69,25 @@ data class RedactedLogReport(
     val entries: List<StructuredLogEntry>,
 )
 
+@Serializable
+data class RedactedErrorSummary(
+    val timeMillis: Long,
+    val module: String,
+    val operation: String,
+    val target: String? = null,
+    val message: String,
+    val suggestion: String,
+    val errorClass: String? = null,
+)
+
+@Serializable
+data class UnifiedRedactedLogReport(
+    val metadata: ReportMetadata,
+    val trialEntries: List<String>,
+    val structuredEntries: List<StructuredLogEntry>,
+    val errorLogs: List<RedactedErrorSummary>,
+)
+
 object ReportContextTracker {
     @Volatile
     private var activeSessionId: String? = null
@@ -175,6 +194,74 @@ object StructuredLogStore {
                         (e.reason?.let { " | $it" } ?: ""),
                 )
             }
+        }.trim()
+    }
+
+    fun exportAllRedactedJson(
+        trialEntries: List<String>,
+        errorLogs: List<DiagnosticLog>,
+        filter: StructuredLogFilter = StructuredLogFilter(),
+        metadata: ReportMetadata = currentMetadata(),
+    ): String {
+        val redactedErrors = errorLogs.map { log ->
+            RedactedErrorSummary(
+                timeMillis = log.timeMillis,
+                module = log.module.name,
+                operation = log.operation,
+                target = log.target?.let { VehicleLibraryValidator.redactFeedbackNote(it, 160) },
+                message = VehicleLibraryValidator.redactFeedbackNote(log.message, 400),
+                suggestion = VehicleLibraryValidator.redactFeedbackNote(log.suggestion, 400),
+                errorClass = log.errorClass,
+            )
+        }
+        return json.encodeToString(
+            UnifiedRedactedLogReport(
+                metadata = metadata,
+                trialEntries = trialEntries.map { VehicleLibraryValidator.redactFeedbackNote(it, 500) },
+                structuredEntries = filter(filter),
+                errorLogs = redactedErrors,
+            ),
+        )
+    }
+
+    fun exportAllRedactedTxt(
+        trialEntries: List<String>,
+        errorLogs: List<DiagnosticLog>,
+        filter: StructuredLogFilter = StructuredLogFilter(),
+        metadata: ReportMetadata = currentMetadata(),
+    ): String {
+        val captureTime = metadata.capturedAtMillis?.let {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(it))
+        } ?: "未采集"
+        val structured = filter(filter)
+        return buildString {
+            appendLine("[CarADB 统一诊断日志 · 脱敏版]")
+            appendLine("应用版本=${metadata.appVersion} (Build ${metadata.versionCode}) | Commit=${metadata.gitCommit} | 会话ID=${metadata.sessionId ?: "none"}")
+            appendLine("缓存命中=${metadata.cacheHits} hits / ${metadata.cacheMisses} misses / ${metadata.cacheInvalidations} invalidations | 采集时间=$captureTime")
+            appendLine("统计：实车测试=${trialEntries.size} 条 | 结构化诊断=${structured.size} 条 | 最近错误=${errorLogs.size} 条")
+            appendLine()
+            appendLine("=== 1. 实车测试记录 (${trialEntries.size} 条) ===")
+            if (trialEntries.isEmpty()) {
+                appendLine("暂无实车测试记录")
+            } else {
+                trialEntries.forEach { appendLine(VehicleLibraryValidator.redactFeedbackNote(it, 500)) }
+            }
+            appendLine()
+            appendLine("=== 2. 结构化诊断日志 (${structured.size} 条) ===")
+            if (structured.isEmpty()) {
+                appendLine("暂无结构化诊断日志")
+            } else {
+                structured.forEach { e ->
+                    appendLine(
+                        "${e.startedAtMillis} | sid=${e.sessionId} | profile=${e.vehicleProfile ?: "GENERIC"} | " +
+                            "${e.category.name}/${e.level.name} | ${e.operation} | ${e.status} (${e.durationMs}ms)" +
+                            (e.reason?.let { " | $it" } ?: ""),
+                    )
+                }
+            }
+            appendLine()
+            appendLine("=== 3. 最近错误日志 (${errorLogs.size} 条) ===")
+            appendLine(DiagnosticFormatter.formatRedacted(errorLogs))
         }.trim()
     }
 

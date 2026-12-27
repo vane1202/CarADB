@@ -106,6 +106,22 @@ internal object TrialLog {
 
     fun filename() = "CarADB-" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) + ".txt"
 
+    suspend fun readAllEntries(): List<String> {
+        if (!BuildConfig.DEBUG || !::app.isInitialized) return emptyList()
+        return withContext(dispatcher) {
+            db.rawQuery("SELECT entry FROM events ORDER BY id", null).use { rows ->
+                buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+            }
+        }
+    }
+
+    suspend fun verifyPersistedCount(): Int {
+        if (!BuildConfig.DEBUG || !::app.isInitialized) return 0
+        return withContext(dispatcher) {
+            db.compileStatement("SELECT COUNT(*) FROM events").use { it.simpleQueryForLong().toInt() }
+        }
+    }
+
     /** Clears persisted field-test logs behind queued writes without touching keys, configs, or exported files. */
     suspend fun clear(): Int {
         clearEpoch++
