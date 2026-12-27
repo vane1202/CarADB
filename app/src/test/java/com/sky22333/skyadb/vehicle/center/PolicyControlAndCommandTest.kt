@@ -152,4 +152,34 @@ class PolicyControlAndCommandTest {
         assertTrue(AnimationTransactionEngine.isAllowedPreset("1"))
         assertFalse(AnimationTransactionEngine.isAllowedPreset("5.0"))
     }
+
+    @Test
+    fun targetNavigationPreviewPreservesUnlistedPackagesAndOtherSegments() {
+        val raw = "immersive.status=com.oem.status:immersive.navigation=com.unlisted.nav,com.autonavi.amapauto"
+        val snap = PolicyControlSnapshot(
+            sessionId = "s1",
+            deviceKey = "Great_Wall|Motors-CQ9056|g6sa",
+            rawValue = raw,
+            keyPresence = PolicyKeyPresence.PRESENT,
+            parsed = PolicyControlEngine.parse(raw, PolicyKeyPresence.PRESENT),
+            capturedAtMillis = 1_000L,
+        )
+        val operable = setOf("com.autonavi.amapauto", "cn.kuwo.kwmusiccar")
+        val protections = mapOf(
+            "com.autonavi.amapauto" to VehicleAppProtection.KNOWN_OPTIONAL,
+            "cn.kuwo.kwmusiccar" to VehicleAppProtection.KNOWN_OPTIONAL,
+        )
+        // Turn off com.autonavi.amapauto and turn on cn.kuwo.kwmusiccar; com.unlisted.nav & immersive.status must be preserved.
+        val preview = PolicyControlEngine.previewTargetNavigationPackages(
+            snapshot = snap,
+            selectedOperablePackages = setOf("cn.kuwo.kwmusiccar"),
+            operablePackages = operable,
+            appProtections = protections,
+        )
+        assertTrue(preview.canApply)
+        assertEquals(
+            "immersive.status=com.oem.status:immersive.navigation=com.unlisted.nav,cn.kuwo.kwmusiccar",
+            preview.afterRaw,
+        )
+    }
 }

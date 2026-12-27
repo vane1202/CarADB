@@ -267,6 +267,121 @@ object PolicyControlEngine {
         }
     }
 
+    fun extractNavigationPackages(parsed: ParsedPolicyControl): Set<String> {
+        if (parsed !is ParsedPolicyControl.Structured) return emptySet()
+        return parsed.segments
+            .firstOrNull { it.mode == "immersive.navigation" }
+            ?.filters
+            ?.filter { CommandRegistry.isValidAndroidPackage(it) }
+            ?.toSet()
+            .orEmpty()
+    }
+
+    fun extractAllPackages(parsed: ParsedPolicyControl): Set<String> {
+        if (parsed !is ParsedPolicyControl.Structured) return emptySet()
+        return parsed.segments
+            .flatMap { it.filters }
+            .filter { CommandRegistry.isValidAndroidPackage(it) }
+            .toSet()
+    }
+
+    /**
+     * Builds a preview for the target operable package set [selectedOperablePackages] while strictly
+     * preserving any unlisted packages in `immersive.navigation` and any other policy segments.
+     */
+    fun previewTargetNavigationPackages(
+        snapshot: PolicyControlSnapshot,
+        selectedOperablePackages: Set<String>,
+        operablePackages: Set<String>,
+        appProtections: Map<String, VehicleAppProtection>,
+    ): PolicyWritePreview {
+        val validSelected = selectedOperablePackages.map(String::trim).filter(String::isNotEmpty).toSet()
+        for (pkg in validSelected) {
+            if (!CommandRegistry.isValidAndroidPackage(pkg)) {
+                return PolicyWritePreview(
+                    canApply = false,
+                    targetPackage = pkg,
+                    beforeRaw = snapshot.rawValue,
+                    afterRaw = null,
+                    blockReason = "包含非法包名或通配符：$pkg",
+                )
+            }
+            if (appProtections[pkg] != VehicleAppProtection.KNOWN_OPTIONAL) {
+                return PolicyWritePreview(
+                    canApply = false,
+                    targetPackage = pkg,
+                    beforeRaw = snapshot.rawValue,
+                    afterRaw = null,
+                    blockReason = "$pkg 属于受保护或依赖不明组件，已阻断写入。",
+                )
+            }
+        }
+        return when (val parsed = snapshot.parsed) {
+            is ParsedPolicyControl.Unparseable -> PolicyWritePreview(
+                canApply = false,
+                targetPackage = validSelected.joinToString(",").ifEmpty { "policy_control" },
+                beforeRaw = snapshot.rawValue,
+                afterRaw = null,
+                blockReason = "当前策略不可安全解析（${parsed.reason}），已阻断写入以防覆盖原厂规则。",
+            )
+            ParsedPolicyControl.KeyMissing,
+            ParsedPolicyControl.Empty,
+            ParsedPolicyControl.LiteralNull -> {
+                if (validSelected.isEmpty()) {
+                    PolicyWritePreview(
+                        canApply = false,
+                        targetPackage = "policy_control",
+                        beforeRaw = snapshot.rawValue,
+                        afterRaw = null,
+                        blockReason = "当前策略与待提交选择均为空，无需写入。",
+                    )
+                } else {
+                    PolicyWritePreview(
+                        canApply = true,
+                        targetPackage = validSelected.sorted().joinToString(","),
+                        beforeRaw = snapshot.rawValue,
+                        afterRaw = "immersive.navigation=${validSelected.sorted().joinToString(",")}",
+                    )
+                }
+            }
+            is ParsedPolicyControl.Structured -> {
+                if (parsed.hasWildcardOrExclusion) {
+                    return PolicyWritePreview(
+                        canApply = false,
+                        targetPackage = validSelected.joinToString(",").ifEmpty { "policy_control" },
+                        beforeRaw = snapshot.rawValue,
+                        afterRaw = null,
+                        blockReason = "当前策略含通配范围或排除项，已阻断修改。",
+                    )
+                }
+                val existingNav = parsed.segments.firstOrNull { it.mode == "immersive.navigation" }
+                val unlistedNav = existingNav?.filters?.filterNot { it in operablePackages }.orEmpty()
+                val mergedNav = (unlistedNav + validSelected.sorted()).distinct()
+                val updatedSegments = buildList {
+                    parsed.segments.forEach { seg ->
+                        if (seg.mode == "immersive.navigation") {
+                            if (mergedNav.isNotEmpty()) add(seg.copy(filters = mergedNav))
+                        } else {
+                            add(seg)
+                        }
+                    }
+                    if (existingNav == null && mergedNav.isNotEmpty()) {
+                        add(PolicySegment("immersive.navigation", mergedNav))
+                    }
+                }
+                val afterRaw = if (updatedSegments.isEmpty()) "null" else {
+                    updatedSegments.joinToString(":") { "${it.mode}=${it.filters.joinToString(",")}" }
+                }
+                PolicyWritePreview(
+                    canApply = true,
+                    targetPackage = validSelected.sorted().joinToString(",").ifEmpty { "清空可操作全屏项" },
+                    beforeRaw = snapshot.rawValue,
+                    afterRaw = afterRaw,
+                )
+            }
+        }
+    }
+
     fun planRollback(
         originalSnapshot: PolicyControlSnapshot,
         expectedAppliedRaw: String?,

@@ -127,8 +127,14 @@ internal object TrialLog {
     suspend fun export(destination: Uri? = null): String = withContext(dispatcher) {
         val name = filename()
         val resolver = app.contentResolver
+        val cache = com.sky22333.skyadb.vehicle.VehicleCacheTelemetry.metrics.value
+        val sessionId = ReportContextTracker.currentSessionId() ?: "none"
+        val captureTime = cache.lastCapturedAtMillis?.let {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(it))
+        } ?: "未采集"
         val report = buildString {
-            appendLine("SkyADB · CarADB V0.1.1 | 实车测试记录 | 脱敏版")
+            appendLine("CarADB ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE} · ${BuildConfig.GIT_COMMIT}) | 实车测试记录 | 脱敏版")
+            appendLine("会话ID=$sessionId | 缓存命中=${cache.hits} hits/${cache.misses} misses/${cache.invalidations} invalidations | 数据采集时间=$captureTime")
             appendLine("本地时间按记录顺序排列，最多保留最近 $LIMIT 条。每次进程启动另起一段。")
             appendLine("profile=H6 表示三项身份匹配且 SDK 27。H6_UNVERIFIED 表示固件未验证。")
             appendLine("GENERIC 表示通用设备。DENIED=拒绝，TIMEOUT=超时，UNAVAILABLE=未提供。")

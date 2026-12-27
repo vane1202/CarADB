@@ -1,10 +1,16 @@
 package com.sky22333.skyadb.usb
 
-import com.sky22333.skyadb.diagnostics.TrialEvent
-import com.sky22333.skyadb.diagnostics.TrialLog
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import com.sky22333.skyadb.BuildConfig
+import com.sky22333.skyadb.diagnostics.LogCategory
+import com.sky22333.skyadb.diagnostics.LogLevel
+import com.sky22333.skyadb.diagnostics.ReportContextTracker
+import com.sky22333.skyadb.diagnostics.StructuredLogEntry
+import com.sky22333.skyadb.diagnostics.StructuredLogStore
+import com.sky22333.skyadb.diagnostics.TrialEvent
+import com.sky22333.skyadb.diagnostics.TrialLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +28,7 @@ class UsbOtgHost(context: Context) {
     private val state = MutableStateFlow<List<UsbOtgAttachment>>(emptyList())
     private val totalDeviceCount = MutableStateFlow(0)
     private var lastLoggedAdbCount: Int? = null
+    private var lastLoggedSignature: List<UsbOtgAttachment>? = null
     private var suppressedZeroScans: Int = 0
 
     val attachments: StateFlow<List<UsbOtgAttachment>> = state.asStateFlow()
@@ -30,20 +37,45 @@ class UsbOtgHost(context: Context) {
     fun refresh() {
         val rawDevices = usbManager.deviceList.values
         totalDeviceCount.value = rawDevices.size
-        state.value = rawDevices
+        val nextAttachments = rawDevices
             .mapNotNull(::toAttachment)
             .sortedBy { it.deviceName }
-        val adbCount = state.value.count { it.mode == UsbOtgMode.Adb }
+        state.value = nextAttachments
+
+        val adbCount = nextAttachments.count { it.mode == UsbOtgMode.Adb }
+        // Deduplicate repeated USB enumeration scans when device list, mode, and permission state have not changed.
+        if (lastLoggedSignature == nextAttachments) {
+            return
+        }
         if (adbCount == 0 && lastLoggedAdbCount == 0) {
             suppressedZeroScans++
+            lastLoggedSignature = nextAttachments
             return
         }
         if (suppressedZeroScans > 0 && adbCount > 0) {
             TrialLog.record(TrialEvent.SCAN, count = 0)
             suppressedZeroScans = 0
         }
+        lastLoggedSignature = nextAttachments
         lastLoggedAdbCount = adbCount
         TrialLog.record(TrialEvent.SCAN, count = adbCount)
+
+        val now = System.currentTimeMillis()
+        StructuredLogStore.record(
+            StructuredLogEntry(
+                id = "usb-scan-$now",
+                sessionId = ReportContextTracker.currentSessionId() ?: "usb-host",
+                category = LogCategory.USB,
+                level = LogLevel.INFO,
+                operation = "USB_ENUMERATION",
+                startedAtMillis = now,
+                endedAtMillis = now,
+                durationMs = 0L,
+                status = "CHANGED",
+                reason = "adbCount=$adbCount, total=${rawDevices.size}, modes=${nextAttachments.joinToString(",") { "${it.mode.name}:perm=${it.hasPermission}" }.ifEmpty { "none" }}",
+                clientVersion = BuildConfig.VERSION_NAME,
+            ),
+        )
     }
 
     fun getDevice(deviceName: String): UsbDevice? = usbManager.deviceList[deviceName]

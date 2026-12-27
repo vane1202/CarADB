@@ -14,6 +14,7 @@ import com.sky22333.skyadb.i18n.appString
 import com.sky22333.skyadb.model.AdbDevice
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.ConnectionState
+import com.sky22333.skyadb.model.DeviceInfo
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.repository.AdbRepository
 import com.sky22333.skyadb.usb.UsbConnectionPhase
@@ -22,6 +23,11 @@ import com.sky22333.skyadb.usb.UsbOtgActions
 import com.sky22333.skyadb.usb.UsbOtgAttachment
 import com.sky22333.skyadb.usb.UsbOtgMode
 import com.sky22333.skyadb.usb.UsbPermissionEvent
+import com.sky22333.skyadb.vehicle.VehicleProfile
+import com.sky22333.skyadb.vehicle.VehicleSnapshot
+import com.sky22333.skyadb.vehicle.library.ConnectedDeviceIdentity
+import com.sky22333.skyadb.vehicle.library.VehicleLibraryMatcher
+import com.sky22333.skyadb.vehicle.library.VehicleLibraryRepository
 import kotlinx.coroutines.delay
 import com.sky22333.skyadb.validation.NetworkInputValidator
 import kotlinx.coroutines.Job
@@ -29,6 +35,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+enum class HomeConnectionPhase {
+    DISCONNECTED,
+    CONNECTING,
+    CONNECTED,
+    AUTH_FAILED,
+    LOST_OR_DISCONNECTED,
+}
 
 data class HomeUiState(
     val endpoint: String = "",
@@ -42,6 +56,16 @@ data class HomeUiState(
     val connectingUsbDeviceName: String? = null,
     val usbPhase: UsbConnectionPhase = UsbConnectionPhase.DISCONNECTED,
     val usbSessionId: Long = 0L,
+    val connectionPhase: HomeConnectionPhase = HomeConnectionPhase.DISCONNECTED,
+    val connectedDevice: AdbDevice? = null,
+    val deviceInfo: DeviceInfo = DeviceInfo(),
+    val vehicleSnapshot: VehicleSnapshot? = null,
+    val connectDurationMillis: Long? = null,
+    val vehicleSessionId: Long? = null,
+    val sessionKind: AdbSessionKind = AdbSessionKind.None,
+    val matchedProfileId: String? = null,
+    val matchedProfileTitle: String? = null,
+    val statusDetail: String? = null,
 )
 
 class HomeViewModel(
@@ -49,6 +73,7 @@ class HomeViewModel(
     private val settingsStore: AppSettingsStore = AppServices.settingsStore,
     private val usbActions: UsbOtgActions = AppServices.usbOtgActions,
     private val attachments: StateFlow<List<UsbOtgAttachment>> = AppServices.usbOtgHost.attachments,
+    private val vehicleLibraryRepository: VehicleLibraryRepository = AppServices.vehicleLibraryRepository,
 ) : ViewModel() {
     private val state = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = state.asStateFlow()
@@ -58,16 +83,55 @@ class HomeViewModel(
     private var permissionAttempt: UsbDiagnostics? = null
     private val usbStateMachine = UsbConnectionStateMachine()
 
+    private var hadActiveConnection = false
+
     init {
         viewModelScope.launch {
+            vehicleLibraryRepository.loadIfNeeded()
+        }
+        viewModelScope.launch {
             adbRepository.recentDevices.collect { devices ->
+                val activeDevice = devices.firstOrNull { it.connectionState == ConnectionState.Connected }
+                val isConnected = activeDevice != null || adbRepository.sessionKind() != AdbSessionKind.None
+                if (isConnected) hadActiveConnection = true
+                val offlineDevice = devices.firstOrNull { it.connectionState == ConnectionState.Offline }
+                val nextPhase = when {
+                    isConnected -> HomeConnectionPhase.CONNECTED
+                    state.value.connectionPhase == HomeConnectionPhase.CONNECTING -> HomeConnectionPhase.CONNECTING
+                    state.value.connectionPhase == HomeConnectionPhase.AUTH_FAILED -> HomeConnectionPhase.AUTH_FAILED
+                    offlineDevice != null || (hadActiveConnection && !isConnected) -> HomeConnectionPhase.LOST_OR_DISCONNECTED
+                    else -> HomeConnectionPhase.DISCONNECTED
+                }
                 state.value =
                     state.value.copy(
                         recentDevices = devices,
-                        canDisconnect =
-                            devices.any { it.connectionState == ConnectionState.Connected } ||
-                                adbRepository.sessionKind() != AdbSessionKind.None,
+                        canDisconnect = isConnected,
+                        connectedDevice = activeDevice,
+                        sessionKind = adbRepository.sessionKind(),
+                        connectionPhase = nextPhase,
                     )
+            }
+        }
+        viewModelScope.launch {
+            adbRepository.selectedDeviceInfo.collect { info ->
+                state.value = state.value.copy(deviceInfo = info)
+                updateMatchedProfile()
+            }
+        }
+        viewModelScope.launch {
+            adbRepository.currentVehicleSnapshot.collect { snap ->
+                state.value = state.value.copy(vehicleSnapshot = snap)
+                updateMatchedProfile()
+            }
+        }
+        viewModelScope.launch {
+            adbRepository.lastConnectDurationMillis.collect { duration ->
+                state.value = state.value.copy(connectDurationMillis = duration)
+            }
+        }
+        viewModelScope.launch {
+            adbRepository.vehicleSessionId.collect { sid ->
+                state.value = state.value.copy(vehicleSessionId = sid)
             }
         }
         viewModelScope.launch {
@@ -104,6 +168,8 @@ class HomeViewModel(
                             state.value.copy(
                                 connectingUsbDeviceName = null,
                                 usbPhase = usbStateMachine.current.phase,
+                                connectionPhase = HomeConnectionPhase.AUTH_FAILED,
+                                statusDetail = appString(R.string.home_usb_permission_denied),
                                 connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                                 operationStatus =
                                     OperationStatus.Failed(
@@ -154,7 +220,16 @@ class HomeViewModel(
             state.value =
                 state.value.copy(
                     canDisconnect = false,
+                    connectedDevice = null,
+                    vehicleSnapshot = null,
+                    connectDurationMillis = null,
+                    vehicleSessionId = null,
+                    sessionKind = AdbSessionKind.None,
+                    matchedProfileId = null,
+                    matchedProfileTitle = null,
                     connectingUsbDeviceName = null,
+                    connectionPhase = HomeConnectionPhase.LOST_OR_DISCONNECTED,
+                    statusDetail = appString(R.string.home_disconnected),
                     operationStatus =
                         OperationStatus.Success(appString(R.string.home_disconnected)),
                 )
@@ -184,6 +259,8 @@ class HomeViewModel(
                 connectingUsbDeviceName = null,
                 endpointError = validation.error,
                 connectEnabled = false,
+                connectionPhase = HomeConnectionPhase.CONNECTING,
+                statusDetail = appString(R.string.home_connecting, validation.host, validation.port.toString()),
                 operationStatus =
                     OperationStatus.Running(
                         appString(R.string.home_connecting, validation.host, validation.port.toString())
@@ -198,6 +275,8 @@ class HomeViewModel(
                         state.value.copy(
                             connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                             canDisconnect = true,
+                            connectionPhase = HomeConnectionPhase.CONNECTED,
+                            statusDetail = null,
                             operationStatus =
                                 OperationStatus.Success(
                                     appString(R.string.home_connect_success, result.data)
@@ -205,9 +284,12 @@ class HomeViewModel(
                         )
                 }
                 is AdbOperationResult.Failure -> {
+                    val isAuthErr = result.message.contains("授权") || result.message.contains("权限") || result.cause is SecurityException
                     state.value =
                         state.value.copy(
                             connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
+                            connectionPhase = if (isAuthErr) HomeConnectionPhase.AUTH_FAILED else HomeConnectionPhase.DISCONNECTED,
+                            statusDetail = result.message,
                             operationStatus =
                                 OperationStatus.Failed(result.message, result.suggestion),
                         )
@@ -310,6 +392,8 @@ class HomeViewModel(
                 connectingUsbDeviceName = deviceName,
                 usbPhase = usbStateMachine.current.phase,
                 usbSessionId = sessionId,
+                connectionPhase = HomeConnectionPhase.CONNECTING,
+                statusDetail = appString(R.string.home_usb_otg_connecting, modeLabel),
                 connectEnabled = false,
                 operationStatus =
                     OperationStatus.Running(appString(R.string.home_usb_otg_connecting, modeLabel)),
@@ -324,6 +408,8 @@ class HomeViewModel(
                         state.value.copy(
                             connectingUsbDeviceName = null,
                             usbPhase = usbStateMachine.current.phase,
+                            connectionPhase = HomeConnectionPhase.CONNECTED,
+                            statusDetail = null,
                             connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                             canDisconnect = true,
                             operationStatus =
@@ -335,16 +421,54 @@ class HomeViewModel(
                 is AdbOperationResult.Failure -> {
                     if (usbStateMachine.current.sessionId != sessionId) return@launch
                     usbStateMachine.markError(sessionId, result.message)
+                    val isAuthErr = result.message.contains("授权") || result.message.contains("权限") || result.cause is SecurityException
                     state.value =
                         state.value.copy(
                             connectingUsbDeviceName = null,
                             usbPhase = usbStateMachine.current.phase,
+                            connectionPhase = if (isAuthErr) HomeConnectionPhase.AUTH_FAILED else HomeConnectionPhase.DISCONNECTED,
+                            statusDetail = result.message,
                             connectEnabled = validateForm(state.value.endpoint, state.value.defaultPort).isValid,
                             operationStatus =
                                 OperationStatus.Failed(result.message, result.suggestion),
                         )
                 }
             }
+        }
+    }
+
+    private fun updateMatchedProfile() {
+        val current = state.value
+        val snap = current.vehicleSnapshot
+        val info = current.deviceInfo
+        val profiles = vehicleLibraryRepository.catalog.value.profiles
+        if (profiles.isEmpty()) {
+            if (snap?.profile == VehicleProfile.H6) {
+                state.value = current.copy(
+                    matchedProfileId = "CA-0001",
+                    matchedProfileTitle = "哈弗 H6（2018-2020 二代车机）",
+                )
+            }
+            return
+        }
+        val identity = ConnectedDeviceIdentity(
+            manufacturer = snap?.manufacturer ?: info.manufacturer,
+            model = snap?.model ?: info.model,
+            device = snap?.device ?: info.device,
+            androidVersion = snap?.androidVersion ?: info.androidVersion,
+            sdk = snap?.sdk ?: info.sdk.toIntOrNull(),
+        )
+        val matched = VehicleLibraryMatcher.matchBest(identity, profiles)
+        if (matched != null) {
+            state.value = current.copy(
+                matchedProfileId = matched.profile.id,
+                matchedProfileTitle = matched.profile.displayTitle,
+            )
+        } else if (snap?.profile == VehicleProfile.H6) {
+            state.value = current.copy(
+                matchedProfileId = "CA-0001",
+                matchedProfileTitle = "哈弗 H6（2018-2020 二代车机）",
+            )
         }
     }
 

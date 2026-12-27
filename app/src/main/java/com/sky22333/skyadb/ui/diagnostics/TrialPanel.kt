@@ -20,15 +20,53 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sky22333.skyadb.BuildConfig
 import com.sky22333.skyadb.R
+import com.sky22333.skyadb.diagnostics.StructuredLogStore
 import com.sky22333.skyadb.diagnostics.TrialLog
 import com.sky22333.skyadb.ui.components.Button
+import com.sky22333.skyadb.ui.components.CarAdbCard
 import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.SectionHeader
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
+
+@Composable
+internal fun TrialSummaryCard(onViewDiagnosticsClick: () -> Unit) {
+    val state by TrialLog.status.collectAsState()
+    val colors = CarAdbTheme.colors
+    val statusText = when {
+        !BuildConfig.DEBUG -> "仅 Debug 构建记录实车调试事件"
+        state.failed -> "记录写入异常（时间线可能不完整）"
+        state.count > 0 -> "实车记录正常"
+        else -> "等待采集连接与诊断事件"
+    }
+    CarAdbCard {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "实车日志 · ${state.count} 条",
+                    style = MiuixTheme.textStyles.subtitle,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                )
+                Text(
+                    text = statusText,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (state.failed) colors.danger else colors.text2,
+                )
+            }
+            FlatButton(onClick = onViewDiagnosticsClick, primary = true) {
+                Text("查看日志")
+            }
+        }
+    }
+}
 
 @Composable
 internal fun TrialPanel(details: Boolean = false) {
@@ -47,7 +85,13 @@ internal fun TrialPanel(details: Boolean = false) {
             try {
                 val name = TrialLog.export(uri)
                 if (thenClear) {
-                    TrialLog.clear()
+                    val deleted = TrialLog.clear()
+                    StructuredLogStore.recordAudit(
+                        operation = "MANUAL_LOG_CLEAR_TRIAL",
+                        clearedCount = deleted,
+                        backedUp = true,
+                        success = true,
+                    )
                     message = resources.getString(R.string.trial_exported_and_cleared, name)
                 } else {
                     message = if (uri == null) resources.getString(R.string.trial_saved, name)
@@ -56,6 +100,14 @@ internal fun TrialPanel(details: Boolean = false) {
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+                if (thenClear) {
+                    StructuredLogStore.recordAudit(
+                        operation = "MANUAL_LOG_CLEAR_TRIAL",
+                        clearedCount = 0,
+                        backedUp = false,
+                        success = false,
+                    )
+                }
                 message = resources.getString(R.string.trial_error)
             } finally {
                 busy = false
@@ -69,10 +121,22 @@ internal fun TrialPanel(details: Boolean = false) {
         scope.launch {
             try {
                 val deleted = TrialLog.clear()
+                StructuredLogStore.recordAudit(
+                    operation = "MANUAL_LOG_CLEAR_TRIAL",
+                    clearedCount = deleted,
+                    backedUp = false,
+                    success = true,
+                )
                 message = resources.getString(R.string.trial_cleared_count, deleted)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
+                StructuredLogStore.recordAudit(
+                    operation = "MANUAL_LOG_CLEAR_TRIAL",
+                    clearedCount = 0,
+                    backedUp = false,
+                    success = false,
+                )
                 message = resources.getString(R.string.trial_clear_error)
             } finally {
                 busy = false

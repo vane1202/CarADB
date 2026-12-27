@@ -1,7 +1,13 @@
 package com.sky22333.skyadb.repository
 
+import com.sky22333.skyadb.diagnostics.LogCategory
+import com.sky22333.skyadb.diagnostics.LogLevel
+import com.sky22333.skyadb.diagnostics.ReportContextTracker
+import com.sky22333.skyadb.diagnostics.StructuredLogEntry
+import com.sky22333.skyadb.diagnostics.StructuredLogStore
 import com.sky22333.skyadb.diagnostics.TrialEvent
 import com.sky22333.skyadb.diagnostics.TrialLog
+import com.sky22333.skyadb.BuildConfig
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.adb.FastbootOtgManager
@@ -28,6 +34,7 @@ import com.sky22333.skyadb.usb.UsbOtgMode
 import com.sky22333.skyadb.vehicle.VehicleReader
 import com.sky22333.skyadb.vehicle.VehicleRepository
 import com.sky22333.skyadb.vehicle.VehicleSnapshot
+import com.sky22333.skyadb.vehicle.VehicleStaticCache
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -47,6 +54,10 @@ import kotlinx.coroutines.withContext
 interface AdbRepository : VehicleRepository {
     val recentDevices: Flow<List<AdbDevice>>
     val selectedDeviceInfo: Flow<DeviceInfo>
+    val lastConnectDurationMillis: kotlinx.coroutines.flow.StateFlow<Long?>
+        get() = MutableStateFlow(null)
+    val currentVehicleSnapshot: kotlinx.coroutines.flow.StateFlow<VehicleSnapshot?>
+        get() = MutableStateFlow(null)
 
     suspend fun connect(host: String, port: Int): AdbOperationResult<String>
 
@@ -125,10 +136,17 @@ class DefaultAdbRepository(
     private val connectionMutex = Mutex()
     private val recentDeviceState = MutableStateFlow(emptyList<AdbDevice>())
     private val deviceInfoState = MutableStateFlow(DeviceInfo())
+    private val connectDurationState = MutableStateFlow<Long?>(null)
+    private val vehicleSnapshotState = MutableStateFlow<VehicleSnapshot?>(null)
     private val vehicleSession = MutableStateFlow<Long?>(null)
     private var generation = 0L
     override val vehicleSessionId = vehicleSession.asStateFlow()
+    override val lastConnectDurationMillis = connectDurationState.asStateFlow()
+    override val currentVehicleSnapshot = vehicleSnapshotState.asStateFlow()
     private var connectedAt = 0L
+    private val vehicleStaticCache = VehicleStaticCache()
+    private var lastIdentifiedSessionId: Long? = null
+    private var lastIdentifiedSignature: String? = null
     internal val trialSession = if (com.sky22333.skyadb.BuildConfig.DEBUG) {
         com.sky22333.skyadb.vehicle.VehicleSession(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), this) {
             sessionKind() == AdbSessionKind.UsbAdb
@@ -181,9 +199,11 @@ class DefaultAdbRepository(
                     connectTimeoutMillis = settings.connectionTimeoutSeconds * 1_000,
                     socketTimeoutMillis = settings.commandTimeoutSeconds * 1_000,
                 )
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
             TrialLog.record(if (result is AdbOperationResult.Success) TrialEvent.WIFI_OK else TrialEvent.WIFI_FAIL,
-                millis = (System.nanoTime() - started) / 1_000_000)
+                millis = elapsedMs)
             if (result is AdbOperationResult.Success) {
+                connectDurationState.value = elapsedMs
                 persistConnectedDevice(
                     AdbDevice(
                         id = "$host:$port",
@@ -245,7 +265,9 @@ class DefaultAdbRepository(
             if (result is AdbOperationResult.Success) {
                 when (mode) {
                     UsbOtgMode.Adb -> {
-                        TrialLog.record(TrialEvent.CONNECTED, millis = (System.nanoTime() - started) / 1_000_000)
+                        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+                        connectDurationState.value = elapsedMs
+                        TrialLog.record(TrialEvent.CONNECTED, millis = elapsedMs)
                         persistConnectedDevice(
                             AdbDevice(
                                 id = "usb-otg:$deviceName",
@@ -390,9 +412,25 @@ class DefaultAdbRepository(
             }
             throw CancellationException("ADB transport closed")
         }
-        VehicleReader.read(info, onResult = { field, elapsed, error ->
-            TrialLog.record(TrialEvent.RESULT, millis = elapsed, field = field, error = error)
-        }) { query ->
+        val snapshot = VehicleReader.readOptimized(
+            info = info,
+            cache = vehicleStaticCache,
+            forceRefresh = false,
+            includeDisabledPackages = true,
+            onResult = { field, elapsed, error ->
+                TrialLog.record(TrialEvent.RESULT, millis = elapsed, field = field, error = error)
+            },
+            mergedDisplayQuery = { mergedCmd ->
+                requireLiveTransport()
+                val res = kadbManager.shell(mergedCmd, timeoutMillis = 5_000, expectedSession = token)
+                requireLiveTransport()
+                if (res is AdbOperationResult.Success && res.data.exitCode == 0 && res.data.output.isNotBlank()) {
+                    res.data.output
+                } else {
+                    null
+                }
+            },
+        ) { query ->
             requireLiveTransport()
             TrialLog.record(TrialEvent.QUERY, field = query)
             val result = kadbManager.shell(query.command, timeoutMillis = 5_000, expectedSession = token)
@@ -408,6 +446,34 @@ class DefaultAdbRepository(
                 }
             }
         }.also { checkSession() }
+        vehicleSnapshotState.value = snapshot
+
+        val idSignature = "${snapshot.profile.name}|${snapshot.sdk}|${snapshot.physicalSize}|${snapshot.physicalDensity}"
+        if (lastIdentifiedSessionId != sessionId || lastIdentifiedSignature != idSignature) {
+            lastIdentifiedSessionId = sessionId
+            lastIdentifiedSignature = idSignature
+            val now = System.currentTimeMillis()
+            StructuredLogStore.record(
+                StructuredLogEntry(
+                    id = "veh-id-$sessionId-$now",
+                    sessionId = "s-$sessionId",
+                    profileId = if (snapshot.profile.name == "H6") "CA-0001" else null,
+                    vehicleProfile = snapshot.profile.name,
+                    category = LogCategory.VEHICLE,
+                    level = if (snapshot.errors.isEmpty()) LogLevel.INFO else LogLevel.WARN,
+                    operation = "VEHICLE_IDENTIFIED",
+                    startedAtMillis = snapshot.capturedAtMillis - snapshot.elapsedMillis,
+                    endedAtMillis = snapshot.capturedAtMillis,
+                    durationMs = snapshot.elapsedMillis,
+                    status = if (snapshot.errors.isEmpty()) "OK" else "PARTIAL",
+                    reason = "errors=${snapshot.errors.size}, reused=${snapshot.fromDeviceInfo.size}",
+                    clientVersion = BuildConfig.VERSION_NAME,
+                    targetAndroid = snapshot.androidVersion,
+                    targetSdk = snapshot.sdk,
+                ),
+            )
+        }
+        snapshot
     }
 
     override suspend fun refreshDeviceInfo(): AdbOperationResult<DeviceInfo> =
@@ -446,9 +512,16 @@ class DefaultAdbRepository(
                 suggestion = appString(R.string.repo_fastboot_no_shell_suggestion),
             )
         }
-        return kadbManager
+        val res = kadbManager
             .shell(command, timeoutMillis = timeoutMillis)
             .logFailure(DiagnosticModule.Shell, "执行 Shell", command.take(80))
+        if (res is AdbOperationResult.Success && res.data.exitCode == 0) {
+            val lower = command.lowercase()
+            if ("wm size" in lower || "wm density" in lower || "pm enable" in lower || "pm disable" in lower) {
+                vehicleStaticCache.bumpConfigVersion("shell_config_change")
+            }
+        }
+        return res
     }
 
     override suspend fun install(
@@ -457,6 +530,7 @@ class DefaultAdbRepository(
     ): AdbOperationResult<Unit> {
         return kadbManager
             .install(apkFile, onProgress)
+            .also { if (it is AdbOperationResult.Success) vehicleStaticCache.bumpConfigVersion("apk_installed") }
             .logFailure(DiagnosticModule.Install, "安装 APK", apkFile.name)
     }
 
@@ -484,6 +558,7 @@ class DefaultAdbRepository(
     ): AdbOperationResult<Unit> {
         return kadbManager
             .setAppEnabled(packageName, enabled)
+            .also { if (it is AdbOperationResult.Success) vehicleStaticCache.bumpConfigVersion("app_enabled_changed") }
             .logFailure(DiagnosticModule.Apps, if (enabled) "启用应用" else "冻结应用", packageName)
     }
 
@@ -499,6 +574,7 @@ class DefaultAdbRepository(
     override suspend fun uninstall(packageName: String): AdbOperationResult<Unit> {
         return kadbManager
             .uninstall(packageName)
+            .also { if (it is AdbOperationResult.Success) vehicleStaticCache.bumpConfigVersion("apk_uninstalled") }
             .logFailure(DiagnosticModule.Apps, "卸载应用", packageName)
     }
 
@@ -584,6 +660,8 @@ class DefaultAdbRepository(
             }
         recentDeviceState.value = next
         deviceInfoState.value = DeviceInfo()
+        connectDurationState.value = null
+        vehicleSnapshotState.value = null
     }
 
     override fun sessionKind(): AdbSessionKind = kadbManager.sessionKind()
@@ -607,7 +685,9 @@ class DefaultAdbRepository(
             val infoResult = refreshDeviceInfoLocked()
             // A vendor may reject a general info query while the ADB transport is healthy.
             if (infoResult is AdbOperationResult.Success || kadbManager.isConnected()) {
-                vehicleSession.value = ++generation
+                val sid = ++generation
+                vehicleSession.value = sid
+                ReportContextTracker.updateSessionId("s-$sid")
             }
             if (infoResult is AdbOperationResult.Success) {
                 val deviceName =

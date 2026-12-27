@@ -3,10 +3,15 @@ package com.sky22333.skyadb.ui.vehicle.center
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sky22333.skyadb.AppServices
+import com.sky22333.skyadb.BuildConfig
 import com.sky22333.skyadb.command.CommandRegistry
 import com.sky22333.skyadb.command.CommandRisk
 import com.sky22333.skyadb.command.OperationJournalEntry
 import com.sky22333.skyadb.command.VerificationStatus
+import com.sky22333.skyadb.diagnostics.LogCategory
+import com.sky22333.skyadb.diagnostics.LogLevel
+import com.sky22333.skyadb.diagnostics.StructuredLogEntry
+import com.sky22333.skyadb.diagnostics.StructuredLogStore
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.repository.AdbRepository
@@ -42,10 +47,12 @@ data class VehicleCenterUiState(
     val appQuery: String = "",
     val controlledWriteMode: Boolean = false,
     val parkedConfirmed: Boolean = false,
+    val activeFullscreenPackages: Set<String> = emptySet(),
     val selectedFullscreenPackages: Set<String> = emptySet(),
     val largeFiles: List<LargeFileEntry> = emptyList(),
     val scanningLargeFiles: Boolean = false,
     val policyPreview: PolicyWritePreview? = null,
+    val policyBackupSnapshot: PolicyControlSnapshot? = null,
     val appliedPolicyOriginal: PolicyControlSnapshot? = null,
     val appliedPolicyExpectedRaw: String? = null,
     val policyVerification: PolicyVerificationResult? = null,
@@ -141,17 +148,54 @@ class VehicleCenterViewModel(
         state.value = state.value.copy(selectedFullscreenPackages = next)
     }
 
+    fun setFullscreenPackage(packageName: String, enabled: Boolean) {
+        val current = state.value.selectedFullscreenPackages
+        val next = if (enabled) current + packageName else current - packageName
+        state.value = state.value.copy(selectedFullscreenPackages = next)
+    }
+
     fun previewBatchNavigationPolicy() {
         val snap = state.value.snapshot ?: return
         val protections = snap.classifiedApps.associate { it.packageName to it.protection }
-        val preview = PolicyControlEngine.previewBatchNavigationPackages(
+        val operable = snap.classifiedApps
+            .filter { it.protection == VehicleAppProtection.KNOWN_OPTIONAL }
+            .map { it.packageName }
+            .toSet()
+        val preview = PolicyControlEngine.previewTargetNavigationPackages(
             snapshot = snap.policySnapshot,
-            selectedPackages = state.value.selectedFullscreenPackages,
+            selectedOperablePackages = state.value.selectedFullscreenPackages,
+            operablePackages = operable,
             appProtections = protections,
         )
         state.value = state.value.copy(
             policyPreview = preview,
             errorMessage = if (!preview.canApply) preview.blockReason else null,
+        )
+    }
+
+    fun backupCurrentPolicy() {
+        val policySnap = state.value.snapshot?.policySnapshot ?: return
+        val now = System.currentTimeMillis()
+        StructuredLogStore.record(
+            StructuredLogEntry(
+                id = "policy-backup-$now",
+                sessionId = state.value.sessionId ?: "local",
+                vehicleProfile = policySnap.deviceKey,
+                category = LogCategory.POLICY,
+                level = LogLevel.INFO,
+                operation = "POLICY_BACKUP",
+                startedAtMillis = now,
+                endedAtMillis = now,
+                durationMs = 0L,
+                status = "SUCCESS",
+                reason = "keyPresence=${policySnap.keyPresence.name}",
+                clientVersion = BuildConfig.VERSION_NAME,
+            ),
+        )
+        state.value = state.value.copy(
+            policyBackupSnapshot = policySnap,
+            actionMessage = "已备份当前 policy_control 快照（${policySnap.rawValue ?: "未设置"}）。",
+            errorMessage = null,
         )
     }
 
@@ -195,11 +239,29 @@ class VehicleCenterViewModel(
         if (!currentState.controlledWriteMode || !currentState.parkedConfirmed || !preview.canApply) return
 
         viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
+            val startNanos = System.nanoTime()
             // Re-read live policy_control before writing to prevent overwriting external modifications.
             val liveRaw = readShell("settings get global policy_control")?.trim()
             val liveList = readShell("settings list global")
             val livePresence = PolicyControlEngine.hasPolicyControlKey(liveList)
             if (liveRaw != snap.policySnapshot.rawValue) {
+                StructuredLogStore.record(
+                    StructuredLogEntry(
+                        id = "policy-write-$startedAt",
+                        sessionId = sessionId,
+                        vehicleProfile = snap.policySnapshot.deviceKey,
+                        category = LogCategory.POLICY,
+                        level = LogLevel.WARN,
+                        operation = "POLICY_WRITE",
+                        startedAtMillis = startedAt,
+                        endedAtMillis = System.currentTimeMillis(),
+                        durationMs = (System.nanoTime() - startNanos) / 1_000_000,
+                        status = "ABORTED_CONFLICT",
+                        reason = "external policy_control modification detected before write",
+                        clientVersion = BuildConfig.VERSION_NAME,
+                    ),
+                )
                 state.value = state.value.copy(
                     policyPreview = null,
                     errorMessage = "检测到预览期间 policy_control 已被外部修改，已中止写入，请刷新后重新预览。",
@@ -212,6 +274,41 @@ class VehicleCenterViewModel(
             val writeOk = writeRes is AdbOperationResult.Success && exitCode == 0
             val readback = if (writeOk) readShell("settings get global policy_control")?.trim() else null
             val readbackMatched = writeOk && readback == targetValue
+            val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000
+            val endedAt = System.currentTimeMillis()
+
+            StructuredLogStore.record(
+                StructuredLogEntry(
+                    id = "policy-write-$startedAt",
+                    sessionId = sessionId,
+                    vehicleProfile = snap.policySnapshot.deviceKey,
+                    category = LogCategory.POLICY,
+                    level = if (writeOk) LogLevel.INFO else LogLevel.ERROR,
+                    operation = "POLICY_WRITE",
+                    startedAtMillis = startedAt,
+                    endedAtMillis = endedAt,
+                    durationMs = elapsedMs,
+                    status = if (writeOk) "SUCCESS" else "FAILED",
+                    reason = "cmd=DISP-06, exit=$exitCode, keyPresence=${livePresence.name}",
+                    clientVersion = BuildConfig.VERSION_NAME,
+                ),
+            )
+            StructuredLogStore.record(
+                StructuredLogEntry(
+                    id = "policy-readback-$endedAt",
+                    sessionId = sessionId,
+                    vehicleProfile = snap.policySnapshot.deviceKey,
+                    category = LogCategory.POLICY,
+                    level = if (readbackMatched) LogLevel.INFO else LogLevel.ERROR,
+                    operation = "POLICY_READBACK",
+                    startedAtMillis = startedAt,
+                    endedAtMillis = endedAt,
+                    durationMs = elapsedMs,
+                    status = if (readbackMatched) "MATCHED" else "MISMATCH",
+                    reason = "writeOk=$writeOk, readbackMatched=$readbackMatched",
+                    clientVersion = BuildConfig.VERSION_NAME,
+                ),
+            )
 
             val verification = PolicyVerificationResult(
                 writeSuccess = writeOk,
@@ -247,6 +344,7 @@ class VehicleCenterViewModel(
 
             state.value = state.value.copy(
                 policyPreview = null,
+                policyBackupSnapshot = if (writeOk && currentState.policyBackupSnapshot == null) snap.policySnapshot else currentState.policyBackupSnapshot,
                 appliedPolicyOriginal = if (writeOk) snap.policySnapshot else currentState.appliedPolicyOriginal,
                 appliedPolicyExpectedRaw = if (writeOk) targetValue else currentState.appliedPolicyExpectedRaw,
                 policyVerification = verification,
@@ -268,6 +366,8 @@ class VehicleCenterViewModel(
         }
 
         viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
+            val startNanos = System.nanoTime()
             val liveRaw = readShell("settings get global policy_control")?.trim()
             val livePresence = PolicyControlEngine.hasPolicyControlKey(readShell("settings list global"))
             val plan = PolicyControlEngine.planRollback(
@@ -277,6 +377,22 @@ class VehicleCenterViewModel(
                 liveKeyPresence = livePresence,
             )
             if (!plan.canRollback) {
+                StructuredLogStore.record(
+                    StructuredLogEntry(
+                        id = "policy-restore-$startedAt",
+                        sessionId = sessionId,
+                        vehicleProfile = original.deviceKey,
+                        category = LogCategory.POLICY,
+                        level = LogLevel.WARN,
+                        operation = "POLICY_RESTORE",
+                        startedAtMillis = startedAt,
+                        endedAtMillis = System.currentTimeMillis(),
+                        durationMs = (System.nanoTime() - startNanos) / 1_000_000,
+                        status = "BLOCKED_CONFLICT",
+                        reason = plan.conflictReason,
+                        clientVersion = BuildConfig.VERSION_NAME,
+                    ),
+                )
                 state.value = state.value.copy(errorMessage = plan.conflictReason)
                 return@launch
             }
@@ -286,7 +402,25 @@ class VehicleCenterViewModel(
                 "settings put global policy_control ${plan.restoreValue}"
             }
             val res = adbRepository.runShell(cmd, timeoutMillis = 4_000)
-            val ok = res is AdbOperationResult.Success && res.data.exitCode == 0
+            val exitCode = (res as? AdbOperationResult.Success)?.data?.exitCode
+            val ok = res is AdbOperationResult.Success && exitCode == 0
+            val readback = readShell("settings get global policy_control")?.trim()
+            StructuredLogStore.record(
+                StructuredLogEntry(
+                    id = "policy-restore-$startedAt",
+                    sessionId = sessionId,
+                    vehicleProfile = original.deviceKey,
+                    category = LogCategory.POLICY,
+                    level = if (ok) LogLevel.INFO else LogLevel.ERROR,
+                    operation = "POLICY_RESTORE",
+                    startedAtMillis = startedAt,
+                    endedAtMillis = System.currentTimeMillis(),
+                    durationMs = (System.nanoTime() - startNanos) / 1_000_000,
+                    status = if (ok) "SUCCESS" else "FAILED",
+                    reason = "cmd=${plan.commandId}, exit=$exitCode, readbackPresent=${readback != null}",
+                    clientVersion = BuildConfig.VERSION_NAME,
+                ),
+            )
             appendJournal(
                 OperationJournalEntry(
                     id = "disp-rb-${System.currentTimeMillis()}",
@@ -298,8 +432,8 @@ class VehicleCenterViewModel(
                     targetSummary = "policy_control",
                     previousValue = liveRaw,
                     expectedValue = plan.restoreValue ?: "<deleted>",
-                    actualValue = readShell("settings get global policy_control")?.trim(),
-                    exitCode = (res as? AdbOperationResult.Success)?.data?.exitCode,
+                    actualValue = readback,
+                    exitCode = exitCode,
                     verificationStatus = if (ok) VerificationStatus.PASSED else VerificationStatus.FAILED,
                 ),
             )
@@ -317,6 +451,23 @@ class VehicleCenterViewModel(
     fun confirmPolicyVisualVerified() {
         val current = state.value.policyVerification ?: return
         if (!current.writeSuccess) return
+        val now = System.currentTimeMillis()
+        StructuredLogStore.record(
+            StructuredLogEntry(
+                id = "policy-verify-$now",
+                sessionId = state.value.sessionId ?: "local",
+                vehicleProfile = state.value.snapshot?.policySnapshot?.deviceKey,
+                category = LogCategory.POLICY,
+                level = LogLevel.INFO,
+                operation = "POLICY_VISUAL_VERIFY",
+                startedAtMillis = now,
+                endedAtMillis = now,
+                durationMs = 0L,
+                status = "VERIFIED",
+                reason = "readbackMatched=${current.readbackMatched}, visualConfirmed=true",
+                clientVersion = BuildConfig.VERSION_NAME,
+            ),
+        )
         state.value = state.value.copy(
             policyVerification = current.copy(
                 visualConfirmed = true,
@@ -408,16 +559,60 @@ class VehicleCenterViewModel(
         if (!state.value.connected || state.value.loading) return
         probeJob?.cancel()
         probeJob = viewModelScope.launch {
+            val startedAt = System.currentTimeMillis()
+            val startNanos = System.nanoTime()
             state.value = state.value.copy(loading = true, errorMessage = null, actionMessage = null)
             try {
                 val profiles = libraryRepository.loadIfNeeded().profiles
                 val snapshot = prober.probe(sessionId = sessionId, libraryProfiles = profiles)
                 if (state.value.sessionId != sessionId || !state.value.connected) return@launch
-                state.value = state.value.copy(loading = false, snapshot = snapshot)
+                val activeNavPackages = PolicyControlEngine.extractNavigationPackages(snapshot.policySnapshot.parsed)
+                val operablePackages = snapshot.classifiedApps
+                    .filter { it.protection == VehicleAppProtection.KNOWN_OPTIONAL }
+                    .map { it.packageName }
+                    .toSet()
+                val activeOperable = activeNavPackages.intersect(operablePackages)
+                StructuredLogStore.record(
+                    StructuredLogEntry(
+                        id = "policy-read-$startedAt",
+                        sessionId = sessionId,
+                        vehicleProfile = snapshot.policySnapshot.deviceKey,
+                        category = LogCategory.POLICY,
+                        level = LogLevel.INFO,
+                        operation = "POLICY_READ",
+                        startedAtMillis = startedAt,
+                        endedAtMillis = System.currentTimeMillis(),
+                        durationMs = (System.nanoTime() - startNanos) / 1_000_000,
+                        status = "SUCCESS",
+                        reason = "keyPresence=${snapshot.policySnapshot.keyPresence.name}, rawPresent=${snapshot.policySnapshot.rawValue != null}",
+                        clientVersion = BuildConfig.VERSION_NAME,
+                    ),
+                )
+                state.value = state.value.copy(
+                    loading = false,
+                    snapshot = snapshot,
+                    activeFullscreenPackages = activeOperable,
+                    selectedFullscreenPackages = activeOperable,
+                )
             } catch (ce: CancellationException) {
                 state.value = state.value.copy(loading = false)
                 throw ce
             } catch (error: Exception) {
+                StructuredLogStore.record(
+                    StructuredLogEntry(
+                        id = "policy-read-$startedAt",
+                        sessionId = sessionId,
+                        category = LogCategory.POLICY,
+                        level = LogLevel.ERROR,
+                        operation = "POLICY_READ",
+                        startedAtMillis = startedAt,
+                        endedAtMillis = System.currentTimeMillis(),
+                        durationMs = (System.nanoTime() - startNanos) / 1_000_000,
+                        status = "FAILED",
+                        reason = "error=${error.message.orEmpty().take(100)}",
+                        clientVersion = BuildConfig.VERSION_NAME,
+                    ),
+                )
                 state.value = state.value.copy(
                     loading = false,
                     errorMessage = error.message ?: "车机中心探测失败",

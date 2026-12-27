@@ -16,8 +16,9 @@ object VehicleReader {
     internal fun isDenied(text: String): Boolean = denial.containsMatchIn(text)
 
     /**
-     * Optimized read path for TASK-04: reuses [VehicleStaticCache] for static device fields
-     * (never across different [deviceKey]s and never for dynamic memory/storage/policy),
+     * Optimized read path: reuses [VehicleStaticCache] for static device fields
+     * (never across different [deviceKey]s/firmware/config and never for dynamic memory/storage/policy),
+     * optionally merges `wm size` + `wm density` into a single shell call via [mergedDisplayQuery],
      * and allows deferring slow DISABLED_PACKAGES query unless [includeDisabledPackages] is true.
      */
     suspend fun readOptimized(
@@ -26,19 +27,32 @@ object VehicleReader {
         forceRefresh: Boolean = false,
         includeDisabledPackages: Boolean = true,
         onResult: (VehicleQuery, Long, VehicleError?) -> Unit = { _, _, _ -> },
+        mergedDisplayQuery: (suspend (String) -> String?)? = null,
         query: suspend (VehicleQuery) -> String,
     ): VehicleSnapshot {
-        val deviceKey = listOfNotNull(
-            info?.manufacturer?.takeIf(String::isNotBlank),
-            info?.model?.takeIf(String::isNotBlank),
-            info?.device?.takeIf(String::isNotBlank),
-            info?.sdk?.takeIf(String::isNotBlank),
-        ).joinToString("|").takeIf { it.isNotBlank() }
+        val deviceKey = VehicleStaticCache.buildDeviceKey(info)
 
         if (forceRefresh && deviceKey != null) {
-            cache?.invalidate(deviceKey)
+            cache?.invalidate(deviceKey, reason = "force_refresh")
         }
         val cached = if (!forceRefresh && deviceKey != null) cache?.get(deviceKey) else null
+        if (deviceKey != null && cache != null) {
+            if (cached != null) {
+                VehicleCacheTelemetry.recordHit(cached.cachedAtMillis)
+            } else {
+                VehicleCacheTelemetry.recordMiss()
+            }
+        }
+
+        var mergedDisplay: VehicleBatchQuery.DisplayBatchResult? = null
+        val needDisplayMerge = mergedDisplayQuery != null &&
+            (cached == null || cached.physicalSize == null || cached.physicalDensity == null)
+        if (needDisplayMerge) {
+            mergedDisplay = runCatching {
+                mergedDisplayQuery?.invoke(VehicleBatchQuery.mergedDisplayCommand)
+                    ?.let(VehicleBatchQuery::parseDisplayMerged)
+            }.getOrNull()
+        }
 
         val snapshot = read(info = info, onResult = onResult) { q ->
             when {
@@ -54,14 +68,20 @@ object VehicleReader {
                     append("Physical density: ").append(cached.physicalDensity)
                     cached.overrideDensity?.let { append("\nOverride density: ").append(it) }
                 }
+                cached != null && q == VehicleQuery.DISABLED_PACKAGES && cached.disabledPackageCount != null ->
+                    List(cached.disabledPackageCount) { "package:cached.pkg.$it" }.joinToString("\n")
+                q == VehicleQuery.SIZE && mergedDisplay?.sizeOutput != null -> mergedDisplay.sizeOutput
+                q == VehicleQuery.DENSITY && mergedDisplay?.densityOutput != null -> mergedDisplay.densityOutput
                 else -> query(q)
             }
         }
 
+        VehicleCacheTelemetry.recordCaptureTime(snapshot.capturedAtMillis)
         if (deviceKey != null && cache != null) {
             cache.put(
                 VehicleStaticCache.Entry(
                     deviceKey = deviceKey,
+                    configVersion = cache.currentConfigVersion(),
                     abiList = snapshot.abiList,
                     boardPlatform = snapshot.boardPlatform,
                     hardware = snapshot.hardware,
@@ -70,7 +90,11 @@ object VehicleReader {
                     overrideSize = snapshot.overrideSize,
                     physicalDensity = snapshot.physicalDensity,
                     overrideDensity = snapshot.overrideDensity,
-                    disabledPackageCount = snapshot.disabledPackageCount,
+                    disabledPackageCount = if (includeDisabledPackages) {
+                        snapshot.disabledPackageCount
+                    } else {
+                        cached?.disabledPackageCount
+                    },
                     cachedAtMillis = snapshot.capturedAtMillis,
                 ),
             )

@@ -126,6 +126,7 @@ private fun DiagnosticLogContent(
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
                 var levelFilter by remember { mutableStateOf<LogLevel?>(null) }
+                var backedUpBeforeClear by remember { mutableStateOf(false) }
                 val filtered = remember(structuredEntries, levelFilter) {
                     StructuredLogStore.filter(StructuredLogFilter(level = levelFilter))
                 }
@@ -144,6 +145,7 @@ private fun DiagnosticLogContent(
                         FlatButton(
                             onClick = {
                                 val json = StructuredLogStore.exportRedactedJson(StructuredLogFilter(level = levelFilter))
+                                backedUpBeforeClear = true
                                 scope.launch {
                                     clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-json-log", json)))
                                     Toast.makeText(context, "已复制脱敏 JSON 日志", Toast.LENGTH_SHORT).show()
@@ -154,6 +156,7 @@ private fun DiagnosticLogContent(
                         FlatButton(
                             onClick = {
                                 val txt = StructuredLogStore.exportRedactedTxt(StructuredLogFilter(level = levelFilter))
+                                backedUpBeforeClear = true
                                 scope.launch {
                                     clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-txt-log", txt)))
                                     Toast.makeText(context, "已复制脱敏 TXT 日志", Toast.LENGTH_SHORT).show()
@@ -163,8 +166,9 @@ private fun DiagnosticLogContent(
                         ) { Text("复制脱敏 TXT") }
                         FlatButton(
                             onClick = {
-                                StructuredLogStore.clear()
-                                Toast.makeText(context, "已清空结构化日志", Toast.LENGTH_SHORT).show()
+                                val cleared = StructuredLogStore.clearWithAudit(backedUp = backedUpBeforeClear)
+                                backedUpBeforeClear = false
+                                Toast.makeText(context, "已清空 $cleared 条结构化日志（已记录审计事件）", Toast.LENGTH_SHORT).show()
                             },
                             enabled = structuredEntries.isNotEmpty(),
                         ) { Text("清空", color = CarAdbTheme.colors.danger) }

@@ -1,6 +1,13 @@
 package com.sky22333.skyadb.ui.vehicle.center
 
+import android.content.ClipData
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,24 +19,41 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sky22333.skyadb.R
+import com.sky22333.skyadb.command.CommandRisk
+import com.sky22333.skyadb.ui.components.CarAdbCard
+import com.sky22333.skyadb.ui.components.CarAdbRiskBadge
 import com.sky22333.skyadb.ui.components.EmptyState
 import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.FlatTabRow
+import com.sky22333.skyadb.ui.components.PackageAppIcon
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import com.sky22333.skyadb.vehicle.center.AnimationScaleSnapshot
 import com.sky22333.skyadb.vehicle.center.AnimationTransactionEngine
 import com.sky22333.skyadb.vehicle.center.ClassifiedVehicleApp
@@ -38,34 +62,47 @@ import com.sky22333.skyadb.vehicle.center.ExtendedHardwareDiagnostics
 import com.sky22333.skyadb.vehicle.center.FirmwareCapabilityProbe
 import com.sky22333.skyadb.vehicle.center.LargeFileEntry
 import com.sky22333.skyadb.vehicle.center.LauncherDisplayDiagnostics
+import com.sky22333.skyadb.vehicle.center.ParsedPolicyControl
 import com.sky22333.skyadb.vehicle.center.PermissionHelperStatus
 import com.sky22333.skyadb.vehicle.center.PermissionPosture
-import com.sky22333.skyadb.vehicle.center.PolicyVerificationResult
-import com.sky22333.skyadb.vehicle.center.PolicyWritePreview
+import com.sky22333.skyadb.vehicle.center.PolicyControlEngine
+import com.sky22333.skyadb.vehicle.center.PolicyKeyPresence
 import com.sky22333.skyadb.vehicle.center.VehicleAppFilter
 import com.sky22333.skyadb.vehicle.center.VehicleAppProtection
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.SwitchDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun VehicleCenterScreen(
     bottomPadding: Dp = 0.dp,
+    initialTab: Int = 0,
     onBackClick: () -> Unit,
     onOpenVehicleLibrary: (String) -> Unit = {},
     viewModel: VehicleCenterViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(initialTab) {
+        if (initialTab in 0..2) {
+            viewModel.selectTab(initialTab)
+        }
+    }
 
     VehicleCenterContent(
         bottomPadding = bottomPadding,
@@ -86,8 +123,9 @@ fun VehicleCenterScreen(
         onConfirmPolicyVisualVerified = viewModel::confirmPolicyVisualVerified,
         onApplyAnimationPreset = viewModel::applyAnimationPreset,
         onRollbackAnimation = viewModel::rollbackAnimationPreset,
-        onToggleFullscreenPackage = viewModel::toggleFullscreenPackage,
+        onSetFullscreenPackage = viewModel::setFullscreenPackage,
         onPreviewBatchFullscreen = viewModel::previewBatchNavigationPolicy,
+        onBackupPolicy = viewModel::backupCurrentPolicy,
         onScanLargeFiles = viewModel::scanLargeFiles,
     )
 }
@@ -113,8 +151,9 @@ internal fun VehicleCenterContent(
     onConfirmPolicyVisualVerified: () -> Unit = {},
     onApplyAnimationPreset: (String) -> Unit = {},
     onRollbackAnimation: () -> Unit = {},
-    onToggleFullscreenPackage: (String) -> Unit = {},
+    onSetFullscreenPackage: (String, Boolean) -> Unit = { _, _ -> },
     onPreviewBatchFullscreen: () -> Unit = {},
+    onBackupPolicy: () -> Unit = {},
     onScanLargeFiles: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -174,13 +213,14 @@ internal fun VehicleCenterContent(
         )
 
         val snapshot = uiState.snapshot
+        val showFullscreenFooter = snapshot != null && uiState.selectedTab == 1
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(
                 start = AppDimens.ScreenPadding,
                 top = 8.dp,
                 end = AppDimens.ScreenPadding,
-                bottom = AppDimens.ScreenPadding + bottomPadding,
+                bottom = AppDimens.ScreenPadding + if (showFullscreenFooter) 8.dp else bottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -198,7 +238,7 @@ internal fun VehicleCenterContent(
                     Text(
                         text = uiState.actionMessage,
                         style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.primary,
+                        color = CarAdbTheme.colors.accentText,
                     )
                 }
             }
@@ -233,6 +273,16 @@ internal fun VehicleCenterContent(
                     DisplayDiagnosticsCard(diagnostics = snapshot.displayDiagnostics)
                 }
                 item {
+                    AnimationOptimizationCard(
+                        uiState = uiState,
+                        animation = snapshot.animationSnapshot,
+                        onToggleControlledMode = onToggleControlledMode,
+                        onToggleParked = onToggleParked,
+                        onApplyAnimationPreset = onApplyAnimationPreset,
+                        onRollbackAnimation = onRollbackAnimation,
+                    )
+                }
+                item {
                     LauncherDisplayDiagnosticsCard(diagnostics = snapshot.launcherDiagnostics)
                 }
                 item {
@@ -245,60 +295,54 @@ internal fun VehicleCenterContent(
                     )
                 }
             } else if (uiState.selectedTab == 1) {
+                val optionalApps = snapshot.classifiedApps.filter { it.protection == VehicleAppProtection.KNOWN_OPTIONAL }
+                val protectedApps = snapshot.classifiedApps.filter { it.protection != VehicleAppProtection.KNOWN_OPTIONAL }
+                val operableSet = optionalApps.map { it.packageName }.toSet()
+                val allPolicyPackages = PolicyControlEngine.extractAllPackages(snapshot.policySnapshot.parsed)
+                val unlistedPackages = (allPolicyPackages - operableSet).sorted()
+
                 item {
-                    ControlledFullscreenAndAnimationCard(
+                    PolicySummaryCard(
                         uiState = uiState,
-                        animation = snapshot.animationSnapshot,
-                        onToggleControlledMode = onToggleControlledMode,
-                        onToggleParked = onToggleParked,
-                        onDismissPolicyPreview = onDismissPolicyPreview,
-                        onApplyPolicyPreview = onApplyPolicyPreview,
-                        onRollbackPolicy = onRollbackPolicy,
+                        onBackupPolicy = onBackupPolicy,
                         onConfirmPolicyVisualVerified = onConfirmPolicyVisualVerified,
-                        onApplyAnimationPreset = onApplyAnimationPreset,
-                        onRollbackAnimation = onRollbackAnimation,
                     )
                 }
-                val optionalApps = snapshot.classifiedApps.filter { it.protection == VehicleAppProtection.KNOWN_OPTIONAL }
-                item {
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionHeader(
-                                title = "普通第三方应用批量全屏（已选 ${uiState.selectedFullscreenPackages.size} 项）",
-                                description = "仅展示已确认非核心第三方应用；核心保护与未知包已自动屏蔽。",
-                            )
-                            if (optionalApps.isEmpty()) {
-                                Text("当前未检测到已知可选第三方应用。", style = MiuixTheme.textStyles.footnote1)
-                            } else {
-                                optionalApps.forEach { app ->
-                                    val selected = app.packageName in uiState.selectedFullscreenPackages
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                            Text(app.appName.ifBlank { app.packageName }, style = MiuixTheme.textStyles.body2)
-                                            Text(app.packageName, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                        }
-                                        FlatButton(
-                                            onClick = { onToggleFullscreenPackage(app.packageName) },
-                                            primary = selected,
-                                        ) {
-                                            Text(if (selected) "已勾选" else "勾选")
-                                        }
-                                    }
-                                }
-                                FlatButton(
-                                    onClick = onPreviewBatchFullscreen,
-                                    enabled = uiState.controlledWriteMode && uiState.parkedConfirmed && uiState.selectedFullscreenPackages.isNotEmpty(),
-                                    primary = true,
-                                ) {
-                                    Text("生成批量全屏预览")
-                                }
-                            }
-                        }
+
+                if (unlistedPackages.isNotEmpty() || snapshot.policySnapshot.parsed is ParsedPolicyControl.Unparseable) {
+                    item {
+                        UnlistedPolicyPackagesCard(
+                            unlistedPackages = unlistedPackages,
+                            parsed = snapshot.policySnapshot.parsed,
+                        )
                     }
+                }
+
+                item {
+                    FullscreenStatsRow(
+                        selectedCount = uiState.selectedFullscreenPackages.size,
+                        optionalCount = optionalApps.size,
+                        protectedCount = protectedApps.size,
+                    )
+                }
+
+                item {
+                    OperableFullscreenAppsCard(
+                        optionalApps = optionalApps,
+                        activePackages = uiState.activeFullscreenPackages,
+                        selectedPackages = uiState.selectedFullscreenPackages,
+                        onSetFullscreenPackage = onSetFullscreenPackage,
+                    )
+                }
+
+                if (protectedApps.isNotEmpty()) {
+                    item {
+                        ProtectedCoreAppsCard(protectedApps = protectedApps)
+                    }
+                }
+
+                item {
+                    SoftwareManagerPlanCard()
                 }
             } else {
                 item {
@@ -347,6 +391,30 @@ internal fun VehicleCenterContent(
                 }
             }
         }
+
+        if (showFullscreenFooter) {
+            FullscreenBottomActionBar(
+                bottomPadding = bottomPadding,
+                canRollback = uiState.appliedPolicyOriginal != null,
+                canPreview = uiState.selectedFullscreenPackages != uiState.activeFullscreenPackages ||
+                    uiState.selectedFullscreenPackages.isNotEmpty(),
+                onRollbackPolicy = onRollbackPolicy,
+                onPreviewClick = onPreviewBatchFullscreen,
+            )
+        }
+    }
+
+    uiState.policyPreview?.let { preview ->
+        PolicyConfirmDialog(
+            preview = preview,
+            controlledWriteMode = uiState.controlledWriteMode,
+            parkedConfirmed = uiState.parkedConfirmed,
+            hasBackup = uiState.policyBackupSnapshot != null || uiState.snapshot?.policySnapshot != null,
+            onToggleControlledMode = onToggleControlledMode,
+            onToggleParked = onToggleParked,
+            onConfirmWrite = onApplyPolicyPreview,
+            onDismiss = onDismissPolicyPreview,
+        )
     }
 }
 
@@ -614,93 +682,581 @@ private fun PermissionHelpersCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ControlledFullscreenAndAnimationCard(
+private fun PolicySummaryCard(
     uiState: VehicleCenterUiState,
-    animation: AnimationScaleSnapshot,
-    onToggleControlledMode: () -> Unit,
-    onToggleParked: () -> Unit,
-    onDismissPolicyPreview: () -> Unit,
-    onApplyPolicyPreview: () -> Unit,
-    onRollbackPolicy: () -> Unit,
+    onBackupPolicy: () -> Unit,
     onConfirmPolicyVisualVerified: () -> Unit,
-    onApplyAnimationPreset: (String) -> Unit,
-    onRollbackAnimation: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeader(
-                title = "受控全屏与动画管理（默认只读）",
-                description = "需先开启受控验证并确认车辆处于停车状态，方可在「应用用途与保护」中对已知可选应用发起单包导航沉浸预览与回滚。",
-            )
-            FlowRow(
+    val colors = CarAdbTheme.colors
+    val policySnap = uiState.snapshot?.policySnapshot ?: return
+    val rawText = policySnap.rawValue
+    var rawExpanded by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val presenceLabel = when (policySnap.keyPresence) {
+        PolicyKeyPresence.PRESENT -> "键存在"
+        PolicyKeyPresence.MISSING -> "原键缺失"
+        PolicyKeyPresence.UNKNOWN -> "读取受限/未知"
+    }
+    val visualStatusLabel = when {
+        uiState.policyRestored -> "已恢复原值"
+        uiState.policyVerification == null -> "未写入"
+        uiState.policyVerification.visualConfirmed -> "实车验证通过"
+        uiState.policyVerification.writeSuccess -> "待实车视觉验证"
+        else -> "写入未生效"
+    }
+
+    CarAdbCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "当前全屏策略（policy_control）",
+                    style = MiuixTheme.textStyles.subtitle,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                CarAdbRiskBadge(level = CommandRisk.R2)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatusPill(label = "读取：$presenceLabel", fg = colors.info, bg = colors.infoContainer)
+                StatusPill(
+                    label = "验证：$visualStatusLabel",
+                    fg = if (uiState.policyVerification?.visualConfirmed == true) colors.success else colors.warning,
+                    bg = if (uiState.policyVerification?.visualConfirmed == true) colors.successContainer else colors.warningContainer,
+                )
+            }
+
+            // Collapsible raw policy_control string
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(AppDimens.ControlRadius))
+                    .background(colors.surface2)
+                    .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FlatButton(onClick = onToggleControlledMode, primary = uiState.controlledWriteMode) {
-                    Text(if (uiState.controlledWriteMode) "已启用受控验证" else "启用受控验证")
-                }
-                if (uiState.controlledWriteMode) {
-                    FlatButton(onClick = onToggleParked, primary = uiState.parkedConfirmed) {
-                        Text(if (uiState.parkedConfirmed) "已确认停车" else "确认当前已停车")
-                    }
-                }
-                if (uiState.appliedPolicyOriginal != null) {
-                    FlatButton(onClick = onRollbackPolicy, primary = true) {
-                        Text("恢复 policy_control 原值")
-                    }
-                }
-            }
-            Text(
-                text = "当前系统策略：${uiState.snapshot?.policySnapshot?.rawValue ?: "未设置 (null)"}",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            uiState.policyPreview?.let { preview ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("用户待应用策略（${preview.targetPackage}）：${preview.afterRaw ?: "已阻断"}", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold)
-                    Text("写入前原值：${preview.beforeRaw ?: "未设置"}", style = MiuixTheme.textStyles.footnote1)
-                    Text(preview.disclaimer, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.error)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (preview.canApply && uiState.controlledWriteMode && uiState.parkedConfirmed) {
-                            FlatButton(onClick = onApplyPolicyPreview, primary = true) {
-                                Text("确认写入（含写前重读）")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (rawText.isNullOrBlank()) {
+                            "原始策略：未设置 (null)"
+                        } else {
+                            "原始策略字符串（已折叠，共 ${rawText.length} 字符）"
+                        },
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colors.text2,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!rawText.isNullOrBlank()) {
+                            FlatButton(onClick = { rawExpanded = !rawExpanded }) {
+                                Text(if (rawExpanded) "收起" else "展开")
                             }
                         }
-                        FlatButton(onClick = onDismissPolicyPreview) {
-                            Text("取消")
+                        FlatButton(
+                            onClick = {
+                                val textToCopy = rawText ?: "null"
+                                scope.launch {
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("policy_control", textToCopy)))
+                                    Toast.makeText(context, "已复制 policy_control 原始值", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        ) {
+                            Text("复制")
                         }
                     }
                 }
+                if (rawExpanded && !rawText.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.code)
+                            .padding(10.dp),
+                    ) {
+                        Text(
+                            text = rawText,
+                            color = colors.codeText,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
             }
-            if (uiState.policyRestored) {
-                Text("状态：已恢复原值", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
-            }
-            uiState.policyVerification?.let { ver ->
-                val writeStatus = if (ver.writeSuccess) "写入成功" else "写入失败"
-                val visualStatus = if (ver.visualConfirmed) "实车验证通过" else "待实车视觉验证"
+
+            // Backup & Verification actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "状态：$writeStatus · 回读一致=${ver.readbackMatched} · $visualStatus",
+                    text = if (uiState.policyBackupSnapshot != null) {
+                        "已保留快照备份（${formatDiagTime(uiState.policyBackupSnapshot.capturedAtMillis)}）"
+                    } else {
+                        "写入前将自动备份原值，也可手动立即备份"
+                    },
                     style = MiuixTheme.textStyles.footnote1,
-                    color = if (ver.writeSuccess) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error,
+                    color = colors.text2,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
-                Text(ver.summary, style = MiuixTheme.textStyles.footnote1)
+                FlatButton(onClick = onBackupPolicy) {
+                    Text("备份当前策略")
+                }
+            }
+
+            uiState.policyVerification?.let { ver ->
+                Text(
+                    text = "回读校验：${if (ver.readbackMatched) "一致" else "不一致"} · ${ver.summary}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (ver.readbackMatched) colors.accentText else colors.danger,
+                )
                 if (ver.writeSuccess && !ver.visualConfirmed) {
                     FlatButton(onClick = onConfirmPolicyVisualVerified, primary = true) {
                         Text("确认实车视觉生效")
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StatusPill(label: String, fg: androidx.compose.ui.graphics.Color, bg: androidx.compose.ui.graphics.Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(AppDimens.PillRadius))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+@Composable
+private fun UnlistedPolicyPackagesCard(
+    unlistedPackages: List<String>,
+    parsed: ParsedPolicyControl,
+) {
+    val colors = CarAdbTheme.colors
+    CarAdbCard(borderColor = colors.warning.copy(alpha = 0.45f)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionHeader(
+                title = "系统策略只读保留项",
+                description = "以下策略或包名不在本页可操作第三方应用列表中，预览与写入时将只读保留，绝不静默忽略或覆盖。",
+            )
+            if (parsed is ParsedPolicyControl.Unparseable) {
+                Text(
+                    text = "• 当前策略不可安全解析：${parsed.reason}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.danger,
+                )
+            }
+            unlistedPackages.forEach { pkg ->
+                Text(
+                    text = "• $pkg（系统策略中已存在，只读保留）",
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontFamily = FontFamily.Monospace,
+                    color = colors.text2,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenStatsRow(
+    selectedCount: Int,
+    optionalCount: Int,
+    protectedCount: Int,
+) {
+    val colors = CarAdbTheme.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusPill(label = "已选 $selectedCount", fg = colors.accentText, bg = colors.accentContainer)
+        StatusPill(label = "第三方应用 $optionalCount", fg = colors.text, bg = colors.surface2)
+        StatusPill(label = "已排除原厂 $protectedCount", fg = colors.text2, bg = colors.surface2)
+    }
+}
+
+@Composable
+private fun OperableFullscreenAppsCard(
+    optionalApps: List<ClassifiedVehicleApp>,
+    activePackages: Set<String>,
+    selectedPackages: Set<String>,
+    onSetFullscreenPackage: (String, Boolean) -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    CarAdbCard {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SectionHeader(
+                title = "第三方应用全屏开关",
+                description = "区分当前系统已生效策略与用户待提交变更，禁止全应用通配沉浸。",
+            )
+            if (optionalApps.isEmpty()) {
+                Text(
+                    text = "当前未检测到已知可操作第三方应用。",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.text2,
+                )
+            } else {
+                optionalApps.forEachIndexed { index, app ->
+                    if (index > 0) HorizontalDivider(color = colors.border, thickness = 1.dp)
+                    val isActive = app.packageName in activePackages
+                    val isSelected = app.packageName in selectedPackages
+                    val displayTitle = app.appName.takeIf { it.isNotBlank() && it != app.packageName }
+                        ?: "未知名称应用"
+                    val stateLabel = when {
+                        isActive && isSelected -> "已生效" to colors.accentText
+                        !isActive && isSelected -> "待启用" to colors.info
+                        isActive && !isSelected -> "待移除" to colors.warning
+                        else -> null
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PackageAppIcon(
+                            packageName = app.packageName,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.surface2),
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = displayTitle,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                stateLabel?.let { (label, fg) ->
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = fg,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = app.packageName,
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontFamily = FontFamily.Monospace,
+                                color = colors.text2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Switch(
+                            checked = isSelected,
+                            onCheckedChange = { checked -> onSetFullscreenPackage(app.packageName, checked) },
+                            colors = SwitchDefaults.switchColors(
+                                checkedThumbColor = colors.onAccent,
+                                checkedTrackColor = colors.accent,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProtectedCoreAppsCard(protectedApps: List<ClassifiedVehicleApp>) {
+    val colors = CarAdbTheme.colors
+    CarAdbCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeader(
+                title = "原厂受保护应用（禁止修改）",
+                description = "涉及倒车影像、空调、仪表及未知系统组件，已强制锁定只读。",
+            )
+            protectedApps.take(12).forEachIndexed { index, app ->
+                if (index > 0) HorizontalDivider(color = colors.border, thickness = 1.dp)
+                val displayTitle = app.appName.takeIf { it.isNotBlank() && it != app.packageName }
+                    ?: "系统或未命名组件"
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PackageAppIcon(
+                        packageName = app.packageName,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface2),
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = displayTitle,
+                            style = MiuixTheme.textStyles.body2,
+                            color = colors.text2,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = app.packageName,
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontFamily = FontFamily.Monospace,
+                            color = colors.text3,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    StatusPill(label = "原厂保护", fg = colors.warning, bg = colors.warningContainer)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoftwareManagerPlanCard() {
+    val colors = CarAdbTheme.colors
+    var showPlanDialog by remember { mutableStateOf(false) }
+    CarAdbCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showPlanDialog = true },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "软件管家公签版技术方案",
+                    style = MiuixTheme.textStyles.subtitle,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "预留入口 · 实车未完成验证前禁止自动安装或绕过签名机制",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.text2,
+                )
+            }
+            StatusPill(label = "待验证", fg = colors.warning, bg = colors.warningContainer)
+        }
+    }
+
+    WindowDialog(
+        show = showPlanDialog,
+        onDismissRequest = { showPlanDialog = false },
+        title = "软件管家公签版技术方案（待验证）",
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                text = "待研究方案：软件管家公签版（未实测验证，不自动安装、不绕过厂商签名机制）。",
+                text = "1. 当前处于技术方案预留阶段，尚未在 H6 CA-0001 及目标车机完成实车验证。\n" +
+                    "2. 严格遵守安全边界：不自动下发安装包、不绕过厂商系统签名与白名单校验。\n" +
+                    "3. 后续实测通过并归档后，再开放受控验证入口。",
+                style = MiuixTheme.textStyles.body2,
+            )
+            FlatButton(onClick = { showPlanDialog = false }, primary = true, modifier = Modifier.fillMaxWidth()) {
+                Text("我知道了")
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullscreenBottomActionBar(
+    bottomPadding: Dp,
+    canRollback: Boolean,
+    canPreview: Boolean,
+    onRollbackPolicy: () -> Unit,
+    onPreviewClick: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface),
+    ) {
+        HorizontalDivider(color = colors.border, thickness = 1.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = AppDimens.ScreenPadding,
+                    end = AppDimens.ScreenPadding,
+                    top = 10.dp,
+                    bottom = 10.dp + bottomPadding,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FlatButton(
+                onClick = onRollbackPolicy,
+                enabled = canRollback,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("恢复原值")
+            }
+            FlatButton(
+                onClick = onPreviewClick,
+                enabled = canPreview,
+                primary = true,
+                modifier = Modifier.weight(1.3f),
+            ) {
+                Text("预览并确认")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PolicyConfirmDialog(
+    preview: com.sky22333.skyadb.vehicle.center.PolicyWritePreview,
+    controlledWriteMode: Boolean,
+    parkedConfirmed: Boolean,
+    hasBackup: Boolean,
+    onToggleControlledMode: () -> Unit,
+    onToggleParked: () -> Unit,
+    onConfirmWrite: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    WindowDialog(
+        show = true,
+        onDismissRequest = onDismiss,
+        title = "全屏策略预览与安全确认",
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            CarAdbRiskBadge(level = CommandRisk.R2)
+            Text(
+                text = if (hasBackup) "备份状态：写入前已就绪（支持一键恢复原值）" else "备份状态：未备份",
                 style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = colors.accentText,
             )
             Text(
-                text = "动画缩放原值：window=${animation.windowScale ?: "--"} · transition=${animation.transitionScale ?: "--"} · animator=${animation.animatorScale ?: "--"}",
+                text = "写入前原值：${preview.beforeRaw ?: "未设置 (null)"}",
+                style = MiuixTheme.textStyles.footnote1,
+                fontFamily = FontFamily.Monospace,
+            )
+            Text(
+                text = "写入后目标：${preview.afterRaw ?: "已阻断（${preview.blockReason ?: "不可写入"}）"}",
+                style = MiuixTheme.textStyles.footnote1,
+                fontFamily = FontFamily.Monospace,
+                color = if (preview.canApply) colors.text else colors.danger,
+            )
+            Text(
+                text = preview.disclaimer,
+                style = MiuixTheme.textStyles.footnote1,
+                color = colors.warning,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surface2)
+                    .clickable(onClick = onToggleControlledMode)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("启用受控系统写入模式", style = MiuixTheme.textStyles.footnote1, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = controlledWriteMode,
+                    onCheckedChange = { onToggleControlledMode() },
+                    colors = SwitchDefaults.switchColors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surface2)
+                    .clickable(enabled = controlledWriteMode, onClick = onToggleParked)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("确认当前车辆已安全停放", style = MiuixTheme.textStyles.footnote1, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = parkedConfirmed,
+                    onCheckedChange = { if (controlledWriteMode) onToggleParked() },
+                    enabled = controlledWriteMode,
+                    colors = SwitchDefaults.switchColors(checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlatButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    Text("取消")
+                }
+                FlatButton(
+                    onClick = onConfirmWrite,
+                    enabled = preview.canApply && controlledWriteMode && parkedConfirmed,
+                    primary = true,
+                    modifier = Modifier.weight(1.3f),
+                ) {
+                    Text("确认写入并校验")
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AnimationOptimizationCard(
+    uiState: VehicleCenterUiState,
+    animation: AnimationScaleSnapshot,
+    onToggleControlledMode: () -> Unit,
+    onToggleParked: () -> Unit,
+    onApplyAnimationPreset: (String) -> Unit,
+    onRollbackAnimation: () -> Unit,
+) {
+    CarAdbCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader(
+                title = "系统优化 · 动画缩放管理",
+                description = "已从全屏管理独立拆分；调整窗口/过渡/动画缩放需先确认安全停放。",
+            )
+            Text(
+                text = "当前动画缩放：window=${animation.windowScale ?: "--"} · transition=${animation.transitionScale ?: "--"} · animator=${animation.animatorScale ?: "--"}",
                 style = MiuixTheme.textStyles.footnote1,
             )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlatButton(onClick = onToggleControlledMode, primary = uiState.controlledWriteMode) {
+                    Text(if (uiState.controlledWriteMode) "已启用受控写入" else "启用受控写入")
+                }
+                if (uiState.controlledWriteMode) {
+                    FlatButton(onClick = onToggleParked, primary = uiState.parkedConfirmed) {
+                        Text(if (uiState.parkedConfirmed) "已确认停车" else "确认当前已停车")
+                    }
+                }
+            }
             if (uiState.controlledWriteMode && uiState.parkedConfirmed) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AnimationTransactionEngine.allowedPresets.forEach { preset ->

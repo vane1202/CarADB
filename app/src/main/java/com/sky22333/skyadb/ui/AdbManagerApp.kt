@@ -16,8 +16,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,22 +31,30 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -78,10 +92,11 @@ import com.sky22333.skyadb.ui.shell.ShellScreen
 import com.sky22333.skyadb.ui.vehicle.CarLaunchersScreen
 import com.sky22333.skyadb.ui.vehicle.VehicleLibraryScreen
 import kotlinx.serialization.Serializable
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.GridView
 import top.yukonga.miuix.kmp.icon.extended.Messages
@@ -142,6 +157,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
     var pairingPort by rememberSaveable { mutableStateOf("") }
     var pendingVehicleLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
     var vehicleLibraryDetailOpen by rememberSaveable { mutableStateOf(false) }
+    var vehicleCenterInitialTab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(current, selectedTab) {
         focusManager.clearFocus(force = true)
@@ -177,7 +193,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
         !(selectedTab == AppDestination.VehicleLibrary.route && vehicleLibraryDetailOpen)
     TabBackHandler(interceptTabBack) { selectTab(AppDestination.Home.route) }
 
-    val bottomNavigationHeight = 54.dp
+    val bottomNavigationHeight = 60.dp
     Scaffold(
         modifier = Modifier.focusRequester(pageFocusRequester).focusable(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -188,21 +204,10 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                 enter = fadeIn(tween(120)),
                 exit = fadeOut(tween(120)),
             ) {
-                NavigationBar(
-                    color = MiuixTheme.colorScheme.background,
-                    showDivider = false,
-                    mode = NavigationBarDisplayMode.IconOnly,
-                ) {
-                    bottomDestinations.forEach { destination ->
-                        NavigationBarItem(
-                            modifier = Modifier.height(bottomNavigationHeight),
-                            selected = selectedTab == destination.route,
-                            onClick = { selectTab(destination.route) },
-                            icon = destination.icon,
-                            label = stringResource(destination.labelRes),
-                        )
-                    }
-                }
+                CarAdbBottomNavigationBar(
+                    selectedRoute = selectedTab,
+                    onSelect = ::selectTab,
+                )
             }
         },
     ) { _ ->
@@ -259,6 +264,18 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     bottomPadding = 0.dp,
                                     onPairingClick = { navigate(AppDestination.Pairing.route) },
                                     onDiscoveryClick = { navigate(AppDestination.Discovery.route) },
+                                    onVehicleCenterClick = {
+                                        vehicleCenterInitialTab = 0
+                                        navigate(VehicleCenterRoute)
+                                    },
+                                    onPerformanceClick = { navigate(PerformanceRoute) },
+                                    onAppsClick = { navigate(AppDestination.Apps.route) },
+                                    onFullscreenClick = {
+                                        vehicleCenterInitialTab = 1
+                                        navigate(VehicleCenterRoute)
+                                    },
+                                    onShellClick = { navigate(AppDestination.Shell.route) },
+                                    onDiagnosticsClick = { navigate(DiagnosticsRoute) },
                                     discoveredHost = homeHost,
                                     discoveredPort = homePort,
                                     onDiscoveredEndpointConsumed = { homeHost = ""; homePort = "" },
@@ -276,7 +293,10 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     onMirrorClick = { navigate(MirrorRoute) },
                                     onLogsClick = { navigate(LogsRoute) },
                                     onPerformanceClick = { navigate(PerformanceRoute) },
-                                    onVehicleCenterClick = { navigate(VehicleCenterRoute) },
+                                    onVehicleCenterClick = {
+                                        vehicleCenterInitialTab = 0
+                                        navigate(VehicleCenterRoute)
+                                    },
                                     onOpenVehicleLibrary = { profileId ->
                                         pendingVehicleLibraryId = profileId
                                         selectTab(AppDestination.VehicleLibrary.route)
@@ -346,6 +366,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                     PerformanceRoute -> PerformanceScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     VehicleCenterRoute -> VehicleCenterScreen(
                         bottomPadding = 0.dp,
+                        initialTab = vehicleCenterInitialTab,
                         onBackClick = ::back,
                         onOpenVehicleLibrary = { profileId ->
                             pendingVehicleLibraryId = profileId
@@ -359,6 +380,69 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                 }
             }
         }
+        }
+    }
+}
+
+@Composable
+private fun CarAdbBottomNavigationBar(
+    selectedRoute: String,
+    onSelect: (String) -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface)
+            .navigationBarsPadding(),
+    ) {
+        HorizontalDivider(color = colors.border, thickness = 1.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            bottomDestinations.forEach { destination ->
+                val selected = selectedRoute == destination.route
+                val itemColor = if (selected) colors.accentText else colors.text2
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSelect(destination.route) },
+                        )
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) colors.accentContainer else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = destination.icon,
+                            contentDescription = stringResource(destination.labelRes),
+                            tint = if (selected) colors.accent else colors.text2,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(destination.labelRes),
+                        color = itemColor,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

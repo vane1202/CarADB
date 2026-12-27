@@ -1,6 +1,11 @@
 package com.sky22333.skyadb.diagnostics
 
+import com.sky22333.skyadb.BuildConfig
+import com.sky22333.skyadb.vehicle.VehicleCacheTelemetry
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryValidator
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +27,9 @@ enum class LogCategory {
     USB,
     HEARTBEAT,
     COMMAND,
+    AI,
+    POLICY,
+    AUDIT,
 }
 
 @Serializable
@@ -43,6 +51,35 @@ data class StructuredLogEntry(
     val targetSdk: Int? = null,
 )
 
+@Serializable
+data class ReportMetadata(
+    val appVersion: String = BuildConfig.VERSION_NAME,
+    val versionCode: Int = BuildConfig.VERSION_CODE,
+    val gitCommit: String = BuildConfig.GIT_COMMIT,
+    val sessionId: String? = null,
+    val cacheHits: Long = 0L,
+    val cacheMisses: Long = 0L,
+    val cacheInvalidations: Long = 0L,
+    val capturedAtMillis: Long? = null,
+)
+
+@Serializable
+data class RedactedLogReport(
+    val metadata: ReportMetadata,
+    val entries: List<StructuredLogEntry>,
+)
+
+object ReportContextTracker {
+    @Volatile
+    private var activeSessionId: String? = null
+
+    fun updateSessionId(sessionId: String?) {
+        activeSessionId = sessionId
+    }
+
+    fun currentSessionId(): String? = activeSessionId
+}
+
 data class StructuredLogFilter(
     val vehicleProfile: String? = null,
     val sessionId: String? = null,
@@ -55,11 +92,53 @@ object StructuredLogStore {
     private val entriesState = MutableStateFlow<List<StructuredLogEntry>>(emptyList())
     val entries: StateFlow<List<StructuredLogEntry>> = entriesState.asStateFlow()
 
+    fun currentMetadata(sessionIdOverride: String? = null): ReportMetadata {
+        val cache = VehicleCacheTelemetry.metrics.value
+        val resolvedSession = sessionIdOverride
+            ?: ReportContextTracker.currentSessionId()
+            ?: entriesState.value.firstOrNull()?.sessionId
+        return ReportMetadata(
+            appVersion = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            gitCommit = BuildConfig.GIT_COMMIT,
+            sessionId = resolvedSession,
+            cacheHits = cache.hits,
+            cacheMisses = cache.misses,
+            cacheInvalidations = cache.invalidations,
+            capturedAtMillis = cache.lastCapturedAtMillis,
+        )
+    }
+
     fun record(entry: StructuredLogEntry) {
         val sanitized = entry.copy(
             reason = entry.reason?.let { VehicleLibraryValidator.redactFeedbackNote(it, 200) },
         )
         entriesState.value = (listOf(sanitized) + entriesState.value).take(MAX_ENTRIES)
+    }
+
+    fun recordAudit(
+        operation: String,
+        clearedCount: Int,
+        backedUp: Boolean,
+        success: Boolean,
+        sessionId: String? = null,
+    ) {
+        val now = System.currentTimeMillis()
+        record(
+            StructuredLogEntry(
+                id = "audit-$now",
+                sessionId = sessionId ?: ReportContextTracker.currentSessionId() ?: "local",
+                category = LogCategory.AUDIT,
+                level = if (success) LogLevel.INFO else LogLevel.ERROR,
+                operation = operation,
+                startedAtMillis = now,
+                endedAtMillis = now,
+                durationMs = 0L,
+                status = if (success) "SUCCESS" else "FAILED",
+                reason = "cleared=$clearedCount, backedUp=$backedUp, result=${if (success) "OK" else "ERROR"}",
+                clientVersion = BuildConfig.VERSION_NAME,
+            ),
+        )
     }
 
     fun filter(filter: StructuredLogFilter): List<StructuredLogEntry> {
@@ -70,14 +149,25 @@ object StructuredLogStore {
         }
     }
 
-    fun exportRedactedJson(filter: StructuredLogFilter = StructuredLogFilter()): String {
-        return json.encodeToString(filter(filter))
+    fun exportRedactedJson(
+        filter: StructuredLogFilter = StructuredLogFilter(),
+        metadata: ReportMetadata = currentMetadata(),
+    ): String {
+        return json.encodeToString(RedactedLogReport(metadata = metadata, entries = filter(filter)))
     }
 
-    fun exportRedactedTxt(filter: StructuredLogFilter = StructuredLogFilter()): String {
+    fun exportRedactedTxt(
+        filter: StructuredLogFilter = StructuredLogFilter(),
+        metadata: ReportMetadata = currentMetadata(),
+    ): String {
         val list = filter(filter)
+        val captureTime = metadata.capturedAtMillis?.let {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(it))
+        } ?: "未采集"
         return buildString {
             appendLine("[CarADB 结构化诊断日志 · 脱敏版] 共 ${list.size} 条")
+            appendLine("应用版本=${metadata.appVersion} (Build ${metadata.versionCode}) | Commit=${metadata.gitCommit} | 会话ID=${metadata.sessionId ?: "none"}")
+            appendLine("缓存命中=${metadata.cacheHits} hits / ${metadata.cacheMisses} misses / ${metadata.cacheInvalidations} invalidations | 采集时间=$captureTime")
             list.forEach { e ->
                 appendLine(
                     "${e.startedAtMillis} | sid=${e.sessionId} | profile=${e.vehicleProfile ?: "GENERIC"} | " +
@@ -90,5 +180,21 @@ object StructuredLogStore {
 
     fun clear() {
         entriesState.value = emptyList()
+    }
+
+    fun clearWithAudit(
+        backedUp: Boolean = false,
+        sessionId: String? = null,
+    ): Int {
+        val clearedCount = entriesState.value.size
+        entriesState.value = emptyList()
+        recordAudit(
+            operation = "MANUAL_LOG_CLEAR_STRUCTURED",
+            clearedCount = clearedCount,
+            backedUp = backedUp,
+            success = true,
+            sessionId = sessionId,
+        )
+        return clearedCount
     }
 }
