@@ -31,11 +31,15 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -90,7 +94,24 @@ fun DeviceScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val vehicleState by viewModel.vehicleState.collectAsStateWithLifecycle()
+    val heartbeat by viewModel.heartbeatMetrics.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
     var fastbootPanel by rememberSaveable { mutableStateOf<FastbootPanel?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.setForeground(true)
+                Lifecycle.Event.ON_STOP -> viewModel.setForeground(false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.setForeground(false)
+        }
+    }
 
     DeviceContent(
         bottomPadding = bottomPadding,
@@ -114,6 +135,9 @@ fun DeviceScreen(
         onVehicleRefresh = viewModel::refreshVehicle,
         onOpenVehicleLibrary = onOpenVehicleLibrary,
     )
+    if (heartbeat.sessionId > 0L && uiState.connectionState == ConnectionState.Connected) {
+        // Heartbeat state is tracked by DeviceViewModel and paused automatically on ON_STOP.
+    }
     FastbootActions(panel = fastbootPanel, currentSlot = uiState.fastbootSummary?.values?.get("current-slot"), onClosed = { fastbootPanel = null }, onRefresh = viewModel::refreshDeviceInfo)
 }
 

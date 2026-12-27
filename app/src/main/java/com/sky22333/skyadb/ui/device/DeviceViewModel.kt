@@ -6,6 +6,8 @@ import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.i18n.appString
+import com.sky22333.skyadb.diagnostics.AdbHeartbeatMonitor
+import com.sky22333.skyadb.diagnostics.HeartbeatMetrics
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.DeviceInfo
@@ -41,6 +43,18 @@ class DeviceViewModel(
         ?: VehicleSession(viewModelScope, adbRepository)
     val vehicleState = vehicle.uiState
 
+    private val heartbeatMonitor = AdbHeartbeatMonitor(
+        scope = viewModelScope,
+        ping = {
+            val res = adbRepository.runShell("echo __caradb_hb__", timeoutMillis = 3_000)
+            res is AdbOperationResult.Success && res.data.exitCode == 0
+        },
+        isShellBusy = { state.value.refreshing },
+    )
+    val heartbeatMetrics: StateFlow<HeartbeatMetrics> = heartbeatMonitor.metrics
+
+    fun setForeground(foreground: Boolean) = heartbeatMonitor.setForeground(foreground)
+
     fun refreshVehicle() = vehicle.refresh()
 
     init {
@@ -61,7 +75,11 @@ class DeviceViewModel(
                         sessionKind = adbRepository.sessionKind(),
                         rebootStatus = if (state.value.connectionState != ConnectionState.Connected && !state.value.rebooting) OperationStatus.Idle else state.value.rebootStatus,
                     )
+                    if (adbRepository.sessionKind() != AdbSessionKind.UsbFastboot) {
+                        heartbeatMonitor.onSessionStarted(vehicleState.value.sessionId ?: System.currentTimeMillis())
+                    }
                 } else {
+                    heartbeatMonitor.onUserDisconnected()
                     state.value = state.value.copy(
                         deviceName = appString(R.string.device_no_device_selected),
                         deviceId = null,

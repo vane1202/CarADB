@@ -15,6 +15,69 @@ object VehicleReader {
 
     internal fun isDenied(text: String): Boolean = denial.containsMatchIn(text)
 
+    /**
+     * Optimized read path for TASK-04: reuses [VehicleStaticCache] for static device fields
+     * (never across different [deviceKey]s and never for dynamic memory/storage/policy),
+     * and allows deferring slow DISABLED_PACKAGES query unless [includeDisabledPackages] is true.
+     */
+    suspend fun readOptimized(
+        info: DeviceInfo?,
+        cache: VehicleStaticCache?,
+        forceRefresh: Boolean = false,
+        includeDisabledPackages: Boolean = true,
+        onResult: (VehicleQuery, Long, VehicleError?) -> Unit = { _, _, _ -> },
+        query: suspend (VehicleQuery) -> String,
+    ): VehicleSnapshot {
+        val deviceKey = listOfNotNull(
+            info?.manufacturer?.takeIf(String::isNotBlank),
+            info?.model?.takeIf(String::isNotBlank),
+            info?.device?.takeIf(String::isNotBlank),
+            info?.sdk?.takeIf(String::isNotBlank),
+        ).joinToString("|").takeIf { it.isNotBlank() }
+
+        if (forceRefresh && deviceKey != null) {
+            cache?.invalidate(deviceKey)
+        }
+        val cached = if (!forceRefresh && deviceKey != null) cache?.get(deviceKey) else null
+
+        val snapshot = read(info = info, onResult = onResult) { q ->
+            when {
+                q == VehicleQuery.DISABLED_PACKAGES && !includeDisabledPackages -> ""
+                cached != null && q == VehicleQuery.ABI_LIST && cached.abiList != null -> cached.abiList
+                cached != null && q == VehicleQuery.BOARD_PLATFORM && cached.boardPlatform != null -> cached.boardPlatform
+                cached != null && q == VehicleQuery.HARDWARE && cached.hardware != null -> cached.hardware
+                cached != null && q == VehicleQuery.SIZE && cached.physicalSize != null -> buildString {
+                    append("Physical size: ").append(cached.physicalSize)
+                    cached.overrideSize?.let { append("\nOverride size: ").append(it) }
+                }
+                cached != null && q == VehicleQuery.DENSITY && cached.physicalDensity != null -> buildString {
+                    append("Physical density: ").append(cached.physicalDensity)
+                    cached.overrideDensity?.let { append("\nOverride density: ").append(it) }
+                }
+                else -> query(q)
+            }
+        }
+
+        if (deviceKey != null && cache != null) {
+            cache.put(
+                VehicleStaticCache.Entry(
+                    deviceKey = deviceKey,
+                    abiList = snapshot.abiList,
+                    boardPlatform = snapshot.boardPlatform,
+                    hardware = snapshot.hardware,
+                    presentCores = snapshot.presentCores,
+                    physicalSize = snapshot.physicalSize,
+                    overrideSize = snapshot.overrideSize,
+                    physicalDensity = snapshot.physicalDensity,
+                    overrideDensity = snapshot.overrideDensity,
+                    disabledPackageCount = snapshot.disabledPackageCount,
+                    cachedAtMillis = snapshot.capturedAtMillis,
+                ),
+            )
+        }
+        return if (includeDisabledPackages) snapshot else snapshot.copy(disabledPackageCount = null)
+    }
+
     /** The caller supplies the current session's read-only adapter. No shell text comes from the UI. */
     suspend fun read(
         info: DeviceInfo?,

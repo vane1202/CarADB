@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,7 +24,10 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -38,7 +42,11 @@ import com.sky22333.skyadb.R
 import com.sky22333.skyadb.diagnostics.DiagnosticFormatter
 import com.sky22333.skyadb.diagnostics.DiagnosticLog
 import com.sky22333.skyadb.diagnostics.DiagnosticModule
+import com.sky22333.skyadb.diagnostics.LogLevel
+import com.sky22333.skyadb.diagnostics.StructuredLogFilter
+import com.sky22333.skyadb.diagnostics.StructuredLogStore
 import com.sky22333.skyadb.ui.components.EmptyState
+import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import com.sky22333.skyadb.ui.theme.AppDimens
@@ -110,6 +118,49 @@ private fun DiagnosticLogContent(
             verticalArrangement = Arrangement.spacedBy(AppDimens.SectionGap),
         ) {
             item { TrialPanel(details = true) }
+            item {
+                val structuredEntries by StructuredLogStore.entries.collectAsState()
+                val clipboard = LocalClipboard.current
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                var levelFilter by remember { mutableStateOf<LogLevel?>(null) }
+                val filtered = remember(structuredEntries, levelFilter) {
+                    StructuredLogStore.filter(StructuredLogFilter(level = levelFilter))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(
+                        title = "结构化诊断日志（${filtered.size} 条）",
+                        description = "支持按级别筛选与脱敏 JSON / TXT 导出（已排除密钥、IP、VIN 等敏感标识）。",
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlatButton(onClick = { levelFilter = null }, primary = levelFilter == null) { Text("全部") }
+                        FlatButton(onClick = { levelFilter = LogLevel.INFO }, primary = levelFilter == LogLevel.INFO) { Text("INFO") }
+                        FlatButton(onClick = { levelFilter = LogLevel.ERROR }, primary = levelFilter == LogLevel.ERROR) { Text("ERROR") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlatButton(
+                            onClick = {
+                                val json = StructuredLogStore.exportRedactedJson(StructuredLogFilter(level = levelFilter))
+                                scope.launch {
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-json-log", json)))
+                                    Toast.makeText(context, "已复制脱敏 JSON 日志", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            enabled = filtered.isNotEmpty(),
+                        ) { Text("复制 JSON") }
+                        FlatButton(
+                            onClick = {
+                                val txt = StructuredLogStore.exportRedactedTxt(StructuredLogFilter(level = levelFilter))
+                                scope.launch {
+                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-txt-log", txt)))
+                                    Toast.makeText(context, "已复制脱敏 TXT 日志", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            enabled = filtered.isNotEmpty(),
+                        ) { Text("复制脱敏 TXT") }
+                    }
+                }
+            }
             item {
                 SectionHeader(
                     title = stringResource(R.string.diagnostics_recent_errors_title),
