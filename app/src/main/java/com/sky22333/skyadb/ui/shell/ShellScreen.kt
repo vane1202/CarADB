@@ -47,8 +47,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sky22333.skyadb.R
+import com.sky22333.skyadb.ai.AiDiagnosticRouter
 import com.sky22333.skyadb.model.OperationStatus
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
+import com.sky22333.skyadb.ui.components.CarAdbCommandBlock
+import com.sky22333.skyadb.ui.components.CommandExecutionVisualState
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import com.sky22333.skyadb.ui.theme.AppDimens
@@ -142,7 +145,14 @@ private fun ShellContent(
                     onExecuteClick = onExecuteClick,
                 )
             }
-            item { ShellOutputSection(output = uiState.output, onCopy = { onCopy(uiState.output) }) }
+            item {
+                ShellOutputSection(
+                    command = uiState.command,
+                    output = uiState.output,
+                    status = uiState.operationStatus,
+                    onCopy = { onCopy(uiState.output) },
+                )
+            }
             item {
                 ShellHistorySection(
                     history = uiState.history,
@@ -192,7 +202,12 @@ private fun ShellCommandSection(
 }
 
 @Composable
-private fun ShellOutputSection(output: String, onCopy: () -> Unit) {
+private fun ShellOutputSection(
+    command: String,
+    output: String,
+    status: OperationStatus,
+    onCopy: () -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,15 +226,23 @@ private fun ShellOutputSection(output: String, onCopy: () -> Unit) {
         if (output.isBlank()) {
             Text(stringResource(R.string.shell_no_output), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.footnote1)
         } else {
-            Text(
-                text = output,
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .heightIn(min = 160.dp, max = 360.dp)
-                        .verticalScroll(rememberScrollState())
-                        .horizontalScroll(rememberScrollState()),
-                fontFamily = FontFamily.Monospace,
-                style = MiuixTheme.textStyles.body2,
+            val risk = AiDiagnosticRouter.classifyShellRisk(command.ifBlank { "shell" }).risk
+            val visualState = when (status) {
+                is OperationStatus.Running -> CommandExecutionVisualState.RUNNING
+                is OperationStatus.Failed -> if (status.text.contains("超时", ignoreCase = true) || status.text.contains("timeout", ignoreCase = true)) {
+                    CommandExecutionVisualState.TIMEOUT
+                } else {
+                    CommandExecutionVisualState.DENIED
+                }
+                else -> CommandExecutionVisualState.SUCCESS
+            }
+            CarAdbCommandBlock(
+                command = command.ifBlank { "adb shell" },
+                riskLevel = risk,
+                executionState = visualState,
+                outputLines = output.lines(),
+                isErrorOutput = status is OperationStatus.Failed,
+                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
             )
         }
     }

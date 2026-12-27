@@ -41,10 +41,13 @@ import com.sky22333.skyadb.performance.ProcessEntry
 import com.sky22333.skyadb.performance.ProcessSnapshot
 import com.sky22333.skyadb.performance.StorageSnapshot
 import com.sky22333.skyadb.ui.components.AppIcons
+import com.sky22333.skyadb.ui.components.CarAdbCard
 import com.sky22333.skyadb.ui.components.EmptyState
 import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
+import androidx.compose.ui.text.font.FontFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -183,7 +186,7 @@ internal fun PerformanceContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+                CarAdbCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val statusText = when {
                             uiState.isPausedInBackground -> stringResource(R.string.perf_polling_paused_bg)
@@ -276,14 +279,17 @@ internal fun PerformanceContent(
 
 @Composable
 private fun CpuCard(cpu: CpuUsageSnapshot) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+    val dsColors = CarAdbTheme.colors
+    CarAdbCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionHeader(title = stringResource(R.string.perf_cpu_title))
             if (cpu.usagePercent != null) {
                 Text(
                     text = String.format(Locale.US, "%.1f%%", cpu.usagePercent),
+                    color = dsColors.accentText,
+                    fontFamily = FontFamily.Monospace,
                     style = MiuixTheme.textStyles.title3,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                 )
                 LinearProgressIndicator(
                     progress = (cpu.usagePercent / 100.0).toFloat().coerceIn(0f, 1f),
@@ -308,7 +314,7 @@ private fun CpuCard(cpu: CpuUsageSnapshot) {
 @Composable
 private fun MemoryCard(memory: MemorySnapshot) {
     val notProvided = stringResource(R.string.perf_not_provided)
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+    CarAdbCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionHeader(title = stringResource(R.string.perf_mem_title))
             val total = memory.totalKiB

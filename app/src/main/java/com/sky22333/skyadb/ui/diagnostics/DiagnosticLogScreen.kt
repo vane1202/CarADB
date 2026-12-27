@@ -45,11 +45,13 @@ import com.sky22333.skyadb.diagnostics.DiagnosticModule
 import com.sky22333.skyadb.diagnostics.LogLevel
 import com.sky22333.skyadb.diagnostics.StructuredLogFilter
 import com.sky22333.skyadb.diagnostics.StructuredLogStore
+import com.sky22333.skyadb.ui.components.CarAdbCard
 import com.sky22333.skyadb.ui.components.EmptyState
 import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -127,7 +129,8 @@ private fun DiagnosticLogContent(
                 val filtered = remember(structuredEntries, levelFilter) {
                     StructuredLogStore.filter(StructuredLogFilter(level = levelFilter))
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                CarAdbCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(
                         title = "结构化诊断日志（${filtered.size} 条）",
                         description = "支持按级别筛选与脱敏 JSON / TXT 导出（已排除密钥、IP、VIN 等敏感标识）。",
@@ -159,6 +162,7 @@ private fun DiagnosticLogContent(
                             enabled = filtered.isNotEmpty(),
                         ) { Text("复制脱敏 TXT") }
                     }
+                    }
                 }
             }
             item {
@@ -185,43 +189,46 @@ private fun DiagnosticLogContent(
 
 @Composable
 private fun DiagnosticLogRow(log: DiagnosticLog) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = "${stringResource(log.module.labelRes)} · ${log.operation}",
-            style = MiuixTheme.textStyles.subtitle,
-        )
-        log.target?.let {
+    val dsColors = CarAdbTheme.colors
+    CarAdbCard(borderColor = dsColors.danger.copy(alpha = 0.30f)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
-                text = it,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                text = "${stringResource(log.module.labelRes)} · ${log.operation}",
+                style = MiuixTheme.textStyles.subtitle,
+            )
+            log.target?.let {
+                Text(
+                    text = it,
+                    color = dsColors.text2,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+            Text(
+                text = log.message,
+                color = dsColors.danger,
+                style = MiuixTheme.textStyles.body2,
+            )
+            Text(
+                text = log.suggestion,
+                color = dsColors.text2,
+                style = MiuixTheme.textStyles.footnote1,
+            )
+            log.errorMessage?.takeIf { it.isNotBlank() }?.let {
+                Text(
+                    text = it,
+                    color = dsColors.text3,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+            Text(
+                text = DiagnosticFormatter.formatTime(log.timeMillis),
+                color = dsColors.text3,
+                style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
             )
         }
-        Text(
-            text = log.message,
-            color = MiuixTheme.colorScheme.error,
-            style = MiuixTheme.textStyles.body2,
-        )
-        Text(
-            text = log.suggestion,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            style = MiuixTheme.textStyles.footnote1,
-        )
-        log.errorMessage?.takeIf { it.isNotBlank() }?.let {
-            Text(
-                text = it,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
-            )
-        }
-        Text(
-            text = DiagnosticFormatter.formatTime(log.timeMillis),
-            color = MiuixTheme.colorScheme.outline,
-            style = MiuixTheme.textStyles.footnote2,
-        )
     }
 }
 

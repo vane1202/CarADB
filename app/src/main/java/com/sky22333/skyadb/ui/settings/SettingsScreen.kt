@@ -54,13 +54,20 @@ import com.sky22333.skyadb.i18n.AppLanguage
 import com.sky22333.skyadb.scrcpy.MirrorQualityPreset
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.BuildConfig
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.discovery.ScanRangeParser
 import com.sky22333.skyadb.validation.NetworkInputValidator
 import com.sky22333.skyadb.ui.components.Button
+import com.sky22333.skyadb.ui.components.CarAdbCard
+import com.sky22333.skyadb.ui.components.CarAdbLogoMark
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.window.WindowDialog
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 
 @Composable
 fun SettingsScreen(
@@ -116,6 +123,31 @@ private fun SettingsContent(
                 bottom = AppDimens.ScreenPadding + bottomPadding,
             ),
         ) {
+            item {
+                val dsColors = CarAdbTheme.colors
+                CarAdbCard(modifier = Modifier.padding(bottom = AppDimens.SectionGap)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        CarAdbLogoMark(size = 36.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "CarADB",
+                                color = dsColors.text,
+                                style = MiuixTheme.textStyles.title3,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                color = dsColors.text3,
+                                fontFamily = FontFamily.Monospace,
+                                style = MiuixTheme.textStyles.footnote1,
+                            )
+                        }
+                    }
+                }
+            }
             items(SettingField.entries.size) { index ->
                 val field = SettingField.entries[index]
                 ArrowPreference(

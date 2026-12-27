@@ -67,6 +67,7 @@ import com.sky22333.skyadb.ui.components.AppIcons
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.components.PopupAnchor
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.swmansion.enriched.markdown.compose.EnrichedMarkdownText
 import com.swmansion.enriched.markdown.compose.markdownStyle
@@ -165,9 +166,10 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                                     EnrichedMarkdownText(markdown = renderText, style = markdownStyle, onLinkClick = { link -> runCatching { uriHandler.openUri(link) } })
                                 }
                                 "user" -> {
+                                    val dsColors = CarAdbTheme.colors
                                     Column(
-                                        modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(18.dp))
-                                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
+                                        modifier = Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp))
+                                            .background(dsColors.brand)
                                             .padding(horizontal = 14.dp, vertical = 10.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
@@ -176,12 +178,12 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                                                 items(message.attachments, key = { it.id }) { attachment ->
                                                     Row(modifier = Modifier.widthIn(max = 200.dp), verticalAlignment = Alignment.CenterVertically) {
                                                         AttachmentThumbnail(android.net.Uri.parse(attachment.uri), attachment.name)
-                                                        Text(attachment.name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.footnote1)
+                                                        Text(attachment.name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = dsColors.onBrand.copy(alpha = 0.8f), style = MiuixTheme.textStyles.footnote1)
                                                     }
                                                 }
                                             }
-                                        } else if (message.attachmentName.isNotBlank()) Text(message.attachmentName, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, style = MiuixTheme.textStyles.footnote1)
-                                        if (message.text.isNotBlank()) Text(message.text)
+                                        } else if (message.attachmentName.isNotBlank()) Text(message.attachmentName, maxLines = 2, overflow = TextOverflow.Ellipsis, color = dsColors.onBrand.copy(alpha = 0.8f), style = MiuixTheme.textStyles.footnote1)
+                                        if (message.text.isNotBlank()) Text(message.text, color = dsColors.onBrand)
                                     }
                                 }
                                 else -> Text(message.text)

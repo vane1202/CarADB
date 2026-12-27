@@ -11,28 +11,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sky22333.skyadb.model.ConnectionState
-import com.sky22333.skyadb.ui.theme.Success
-import com.sky22333.skyadb.ui.theme.Warning
+import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 
 @Composable
 fun AppStatusBadge(
     state: ConnectionState,
     modifier: Modifier = Modifier,
 ) {
-    val color = when (state) {
-        ConnectionState.Connected -> Success
-        ConnectionState.Offline -> Warning
-        ConnectionState.Disconnected -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val colors = CarAdbTheme.colors
+    val (fg, bg) = when (state) {
+        ConnectionState.Connected -> colors.success to colors.successContainer
+        ConnectionState.Offline -> colors.warning to colors.warningContainer
+        ConnectionState.Disconnected -> colors.text3 to colors.surface2
     }
 
     Box(
         modifier = modifier
-            .background(color = color.copy(alpha = 0.12f), shape = RoundedCornerShape(999.dp))
+            .background(color = bg, shape = RoundedCornerShape(AppDimens.PillRadius))
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
         Text(
             text = stringResource(state.labelRes),
-            color = color,
+            color = fg,
             style = MiuixTheme.textStyles.footnote1,
         )
     }

@@ -42,6 +42,7 @@ import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.ui.components.AppStatusBadge
 import com.sky22333.skyadb.ui.components.AppIcons
+import com.sky22333.skyadb.ui.components.CarAdbLogoMark
 import com.sky22333.skyadb.ui.components.FlatButton
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
 import com.sky22333.skyadb.ui.components.EmptyState
@@ -78,6 +79,12 @@ fun HomeScreen(
         TopAppBar(
             title = stringResource(R.string.home_title),
             color = MiuixTheme.colorScheme.background,
+            navigationIcon = {
+                CarAdbLogoMark(
+                    size = 28.dp,
+                    modifier = Modifier.padding(start = 16.dp),
+                )
+            },
             actions = {
                 IconButton(onClick = onPairingClick) {
                     Icon(AppIcons.Wifi, contentDescription = stringResource(R.string.action_wireless_pairing))
