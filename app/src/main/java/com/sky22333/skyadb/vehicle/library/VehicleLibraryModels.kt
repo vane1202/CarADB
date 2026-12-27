@@ -65,6 +65,32 @@ data class VehicleSourceRef(
 )
 
 @Serializable
+enum class VehicleSolutionStatus {
+    @SerialName("verified_success")
+    VERIFIED_SUCCESS,
+
+    @SerialName("verified_failed")
+    VERIFIED_FAILED,
+
+    @SerialName("pending")
+    PENDING,
+
+    @SerialName("not_applicable")
+    NOT_APPLICABLE,
+
+    @SerialName("historical")
+    HISTORICAL,
+}
+
+@Serializable
+data class VehicleSolutionItem(
+    val title: String = "",
+    val status: VehicleSolutionStatus = VehicleSolutionStatus.PENDING,
+    val verifiedDate: String? = null,
+    val note: String = "",
+)
+
+@Serializable
 data class VehicleLibraryProfile(
     val schemaVersion: Int = 1,
     val contentVersion: String = "",
@@ -104,6 +130,10 @@ data class VehicleLibraryProfile(
     val capabilities: List<VehicleCapability> = emptyList(),
     val readOnlyQueryCommands: List<String> = emptyList(),
     val sources: List<VehicleSourceRef> = emptyList(),
+    val generationNote: String? = null,
+    val solutionItems: List<VehicleSolutionItem> = emptyList(),
+    val faultRecords: List<String> = emptyList(),
+    val recoveryPlan: String? = null,
 )
 
 sealed interface VehicleGuideBlock {

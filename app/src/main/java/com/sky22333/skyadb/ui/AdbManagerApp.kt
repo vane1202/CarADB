@@ -75,6 +75,7 @@ import com.sky22333.skyadb.ui.remote.RemoteControlScreen
 import com.sky22333.skyadb.ui.screenshot.ScreenshotScreen
 import com.sky22333.skyadb.ui.settings.SettingsScreen
 import com.sky22333.skyadb.ui.shell.ShellScreen
+import com.sky22333.skyadb.ui.vehicle.CarLaunchersScreen
 import com.sky22333.skyadb.ui.vehicle.VehicleLibraryScreen
 import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.basic.NavigationBar
@@ -290,6 +291,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                         vehicleLibraryDetailOpen = false
                                         selectTab(AppDestination.Home.route)
                                     },
+                                    onOpenLaunchersClick = { navigate(CarLaunchersRoute) },
                                 )
                                 AppDestination.Settings.route -> SettingsScreen(
                                     bottomPadding = 0.dp,
@@ -351,6 +353,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                             while (stack.size > 1) stack.removeAt(stack.lastIndex)
                         },
                     )
+                    CarLaunchersRoute -> CarLaunchersScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     DiagnosticsRoute -> DiagnosticLogScreen(bottomPadding = 0.dp, onBackClick = ::back)
                 }
                 }
@@ -405,4 +408,5 @@ private const val MirrorRoute = "mirror"
 private const val LogsRoute = "logs"
 private const val PerformanceRoute = "performance"
 private const val VehicleCenterRoute = "vehicle-center"
+private const val CarLaunchersRoute = "car-launchers"
 private const val DiagnosticsRoute = "diagnostics"

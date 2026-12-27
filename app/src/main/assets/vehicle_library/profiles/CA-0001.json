@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "contentVersion": "2026-12-26.3",
+  "contentVersion": "2026-12-26.4",
   "id": "CA-0001",
   "brand": "哈弗",
   "brandEn": "Haval",
@@ -244,5 +244,43 @@
       "date": "2026-12-25",
       "licenseNote": "第三方开源仓库，点击后通过外部浏览器打开；本应用不内置该工具。"
     }
-  ]
+  ],
+  "generationNote": "本档案仅针对 2021 款哈弗 H6 国潮版（Android 8.1.0 / SDK 27），不得与三代 H6（Android 9，简洛桌面适配）混用技术方案。",
+  "solutionItems": [
+    {
+      "title": "USB ADB 连接与 11 项只读信息采集",
+      "status": "verified_success",
+      "verifiedDate": "2026-12-26",
+      "note": "最快连接 103 ms，最长记录连接 27 分 37 秒，6 核 / 1920x720 / 160 dpi / /data 5954664 KiB。"
+    },
+    {
+      "title": "嘟嘟桌面 → 工程模式调试入口",
+      "status": "verified_success",
+      "verifiedDate": "2026-12-26",
+      "note": "车主实车确认已通过 U 盘安装嘟嘟桌面并可进入工程模式。"
+    },
+    {
+      "title": "单应用沉浸导航（policy_control）",
+      "status": "pending",
+      "verifiedDate": null,
+      "note": "教程报告有效，待使用受控验证模式上车实测写回与视觉边界。"
+    },
+    {
+      "title": "三代 H6（Android 9）简洛桌面方案",
+      "status": "not_applicable",
+      "verifiedDate": null,
+      "note": "代际与车机平台不同，不适用于国潮版 Android 8.1。"
+    },
+    {
+      "title": "早期 Android 9 假设与 12 包批量冻结",
+      "status": "historical",
+      "verifiedDate": null,
+      "note": "历史文档已废弃，禁止默认批量冻结。"
+    }
+  ],
+  "faultRecords": [
+    "QQ 音乐主界面正常但设置弹窗左侧显示不完整（根因待查，禁止盲目全局沉浸）。",
+    "握手中途拔线曾导致单次连接取消，重插后恢复正常。"
+  ],
+  "recoveryPlan": "断开 ADB 会话，按已验证流程关闭调试并恢复 USB 正常模式，核验原厂导航、语音、空调与倒车影像正常。"
 }

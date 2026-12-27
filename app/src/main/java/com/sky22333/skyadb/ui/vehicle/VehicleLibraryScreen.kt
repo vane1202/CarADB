@@ -71,6 +71,7 @@ fun VehicleLibraryScreen(
     onInitialProfileConsumed: () -> Unit = {},
     onNarrowDetailVisibleChanged: (Boolean) -> Unit = {},
     onGoConnectClick: () -> Unit = {},
+    onOpenLaunchersClick: () -> Unit = {},
     viewModel: VehicleLibraryViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -108,6 +109,7 @@ fun VehicleLibraryScreen(
         onResetSteps = viewModel::resetStepChecks,
         onAddFieldRecord = viewModel::addFieldRecord,
         onDeleteFieldRecord = viewModel::deleteFieldRecord,
+        onOpenLaunchersClick = onOpenLaunchersClick,
     )
 }
 
@@ -130,6 +132,7 @@ internal fun VehicleLibraryContent(
     onResetSteps: (VehicleLibraryProfile) -> Unit,
     onAddFieldRecord: (String, String, CapabilityStatus, String, String) -> Unit,
     onDeleteFieldRecord: (String) -> Unit,
+    onOpenLaunchersClick: () -> Unit = {},
 ) {
     BoxWithConstraints(
         modifier = Modifier
@@ -170,7 +173,14 @@ internal fun VehicleLibraryContent(
                 },
                 actions = {
                     if (!showNarrowDetail) {
-                        Box(modifier = Modifier.padding(end = 12.dp)) {
+                        Row(
+                            modifier = Modifier.padding(end = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FlatButton(onClick = onOpenLaunchersClick) {
+                                Text("桌面资源")
+                            }
                             StatusTag(
                                 text = stringResource(R.string.vl_offline_badge),
                                 color = Success,
