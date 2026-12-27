@@ -30,12 +30,18 @@ import com.sky22333.skyadb.ui.components.FlatTabRow
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.vehicle.center.AnimationScaleSnapshot
+import com.sky22333.skyadb.vehicle.center.AnimationTransactionEngine
 import com.sky22333.skyadb.vehicle.center.ClassifiedVehicleApp
 import com.sky22333.skyadb.vehicle.center.DisplayPolicyDiagnostics
+import com.sky22333.skyadb.vehicle.center.ExtendedHardwareDiagnostics
 import com.sky22333.skyadb.vehicle.center.FirmwareCapabilityProbe
+import com.sky22333.skyadb.vehicle.center.LargeFileEntry
 import com.sky22333.skyadb.vehicle.center.LauncherDisplayDiagnostics
 import com.sky22333.skyadb.vehicle.center.PermissionHelperStatus
 import com.sky22333.skyadb.vehicle.center.PermissionPosture
+import com.sky22333.skyadb.vehicle.center.PolicyVerificationResult
+import com.sky22333.skyadb.vehicle.center.PolicyWritePreview
 import com.sky22333.skyadb.vehicle.center.VehicleAppFilter
 import com.sky22333.skyadb.vehicle.center.VehicleAppProtection
 import java.text.SimpleDateFormat
@@ -71,6 +77,17 @@ fun VehicleCenterScreen(
         onAppQueryChange = viewModel::setAppQuery,
         onLaunchHelper = viewModel::launchVerifiedHelper,
         onOpenVehicleLibrary = onOpenVehicleLibrary,
+        onToggleControlledMode = viewModel::toggleControlledWriteMode,
+        onToggleParked = viewModel::toggleParkedConfirmed,
+        onPreviewNavigationPolicy = viewModel::previewNavigationPolicy,
+        onDismissPolicyPreview = viewModel::dismissPolicyPreview,
+        onApplyPolicyPreview = viewModel::applyPreviewedPolicy,
+        onRollbackPolicy = viewModel::rollbackPolicy,
+        onApplyAnimationPreset = viewModel::applyAnimationPreset,
+        onRollbackAnimation = viewModel::rollbackAnimationPreset,
+        onToggleFullscreenPackage = viewModel::toggleFullscreenPackage,
+        onPreviewBatchFullscreen = viewModel::previewBatchNavigationPolicy,
+        onScanLargeFiles = viewModel::scanLargeFiles,
     )
 }
 
@@ -86,6 +103,17 @@ internal fun VehicleCenterContent(
     onAppQueryChange: (String) -> Unit,
     onLaunchHelper: (String) -> Unit,
     onOpenVehicleLibrary: (String) -> Unit,
+    onToggleControlledMode: () -> Unit = {},
+    onToggleParked: () -> Unit = {},
+    onPreviewNavigationPolicy: (ClassifiedVehicleApp) -> Unit = {},
+    onDismissPolicyPreview: () -> Unit = {},
+    onApplyPolicyPreview: () -> Unit = {},
+    onRollbackPolicy: () -> Unit = {},
+    onApplyAnimationPreset: (String) -> Unit = {},
+    onRollbackAnimation: () -> Unit = {},
+    onToggleFullscreenPackage: (String) -> Unit = {},
+    onPreviewBatchFullscreen: () -> Unit = {},
+    onScanLargeFiles: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -131,6 +159,7 @@ internal fun VehicleCenterContent(
 
         val tabs = listOf(
             stringResource(R.string.vc_tab_overview),
+            stringResource(R.string.vc_tab_fullscreen),
             stringResource(R.string.vc_tab_apps),
         )
         FlatTabRow(
@@ -191,6 +220,14 @@ internal fun VehicleCenterContent(
                     )
                 }
                 item {
+                    ExtendedHardwareCard(
+                        hardware = snapshot.extendedHardware,
+                        largeFiles = uiState.largeFiles,
+                        scanning = uiState.scanningLargeFiles,
+                        onScanLargeFiles = onScanLargeFiles,
+                    )
+                }
+                item {
                     DisplayDiagnosticsCard(diagnostics = snapshot.displayDiagnostics)
                 }
                 item {
@@ -204,6 +241,61 @@ internal fun VehicleCenterContent(
                         helpers = snapshot.permissionHelpers,
                         onLaunchHelper = onLaunchHelper,
                     )
+                }
+            } else if (uiState.selectedTab == 1) {
+                item {
+                    ControlledFullscreenAndAnimationCard(
+                        uiState = uiState,
+                        animation = snapshot.animationSnapshot,
+                        onToggleControlledMode = onToggleControlledMode,
+                        onToggleParked = onToggleParked,
+                        onDismissPolicyPreview = onDismissPolicyPreview,
+                        onApplyPolicyPreview = onApplyPolicyPreview,
+                        onRollbackPolicy = onRollbackPolicy,
+                        onApplyAnimationPreset = onApplyAnimationPreset,
+                        onRollbackAnimation = onRollbackAnimation,
+                    )
+                }
+                val optionalApps = snapshot.classifiedApps.filter { it.protection == VehicleAppProtection.KNOWN_OPTIONAL }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionHeader(
+                                title = "普通第三方应用批量全屏（已选 ${uiState.selectedFullscreenPackages.size} 项）",
+                                description = "仅展示已确认非核心第三方应用；核心保护与未知包已自动屏蔽。",
+                            )
+                            if (optionalApps.isEmpty()) {
+                                Text("当前未检测到已知可选第三方应用。", style = MiuixTheme.textStyles.footnote1)
+                            } else {
+                                optionalApps.forEach { app ->
+                                    val selected = app.packageName in uiState.selectedFullscreenPackages
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                            Text(app.appName.ifBlank { app.packageName }, style = MiuixTheme.textStyles.body2)
+                                            Text(app.packageName, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                        }
+                                        FlatButton(
+                                            onClick = { onToggleFullscreenPackage(app.packageName) },
+                                            primary = selected,
+                                        ) {
+                                            Text(if (selected) "已勾选" else "勾选")
+                                        }
+                                    }
+                                }
+                                FlatButton(
+                                    onClick = onPreviewBatchFullscreen,
+                                    enabled = uiState.controlledWriteMode && uiState.parkedConfirmed && uiState.selectedFullscreenPackages.isNotEmpty(),
+                                    primary = true,
+                                ) {
+                                    Text("生成批量全屏预览")
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 item {
@@ -242,7 +334,13 @@ internal fun VehicleCenterContent(
                     }
                 }
                 items(items = uiState.filteredApps, key = { it.packageName }) { app ->
-                    ClassifiedAppCard(app = app)
+                    ClassifiedAppCard(
+                        app = app,
+                        canPreviewFullscreen = uiState.controlledWriteMode &&
+                            uiState.parkedConfirmed &&
+                            app.protection == VehicleAppProtection.KNOWN_OPTIONAL,
+                        onPreviewFullscreen = { onPreviewNavigationPolicy(app) },
+                    )
                 }
             }
         }
@@ -297,6 +395,50 @@ private fun FirmwareProbeCard(
                     style = MiuixTheme.textStyles.footnote1,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ExtendedHardwareCard(
+    hardware: ExtendedHardwareDiagnostics,
+    largeFiles: List<LargeFileEntry>,
+    scanning: Boolean,
+    onScanLargeFiles: () -> Unit,
+) {
+    val timeText = formatDiagTime(hardware.sampledAtMillis)
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SectionHeader(title = stringResource(R.string.vc_hw_title))
+            Text(
+                text = "在线核心：${hardware.onlineCores ?: "不支持"} · CPU0 频率：${hardware.cpu0FreqKhz?.let { "${it / 1000} MHz" } ?: "不支持/权限不足"}",
+                style = MiuixTheme.textStyles.footnote1,
+            )
+            Text(
+                text = "温度：${hardware.thermalCelsius?.let { String.format(Locale.US, "%.1f°C", it) } ?: "不支持"} · 运行时长：${hardware.uptimeFormatted ?: "未提供"}",
+                style = MiuixTheme.textStyles.footnote1,
+            )
+            Text(
+                text = "USB 状态：${hardware.usbSystemState ?: "未提供"} · 外部存储：${hardware.externalStorageLine ?: "未挂载/未提供"}",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            FlatButton(onClick = onScanLargeFiles, enabled = !scanning) {
+                Text(if (scanning) "正在扫描大文件…" else "按需扫描 /sdcard 大文件 (>50MB)")
+            }
+            largeFiles.forEach { file ->
+                Text(
+                    text = "• ${file.sizeLabel}  ${file.path}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(R.string.vc_sampled_at, timeText),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
         }
     }
 }
@@ -469,8 +611,97 @@ private fun PermissionHelpersCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ClassifiedAppCard(app: ClassifiedVehicleApp) {
+private fun ControlledFullscreenAndAnimationCard(
+    uiState: VehicleCenterUiState,
+    animation: AnimationScaleSnapshot,
+    onToggleControlledMode: () -> Unit,
+    onToggleParked: () -> Unit,
+    onDismissPolicyPreview: () -> Unit,
+    onApplyPolicyPreview: () -> Unit,
+    onRollbackPolicy: () -> Unit,
+    onApplyAnimationPreset: (String) -> Unit,
+    onRollbackAnimation: () -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader(
+                title = "受控全屏与动画管理（默认只读）",
+                description = "需先开启受控验证并确认车辆处于停车状态，方可在「应用用途与保护」中对已知可选应用发起单包导航沉浸预览与回滚。",
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlatButton(onClick = onToggleControlledMode, primary = uiState.controlledWriteMode) {
+                    Text(if (uiState.controlledWriteMode) "已启用受控验证" else "启用受控验证")
+                }
+                if (uiState.controlledWriteMode) {
+                    FlatButton(onClick = onToggleParked, primary = uiState.parkedConfirmed) {
+                        Text(if (uiState.parkedConfirmed) "已确认停车" else "确认当前已停车")
+                    }
+                }
+                if (uiState.appliedPolicyOriginal != null) {
+                    FlatButton(onClick = onRollbackPolicy, primary = true) {
+                        Text("恢复 policy_control 原值")
+                    }
+                }
+            }
+            uiState.policyPreview?.let { preview ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("差异预览：${preview.targetPackage}", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold)
+                    Text("修改前：${preview.beforeRaw ?: "未设置"}", style = MiuixTheme.textStyles.footnote1)
+                    Text("修改后：${preview.afterRaw ?: "已阻断"}", style = MiuixTheme.textStyles.footnote1)
+                    Text(preview.disclaimer, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.error)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (preview.canApply && uiState.controlledWriteMode && uiState.parkedConfirmed) {
+                            FlatButton(onClick = onApplyPolicyPreview, primary = true) {
+                                Text("确认写入（含写前重读）")
+                            }
+                        }
+                        FlatButton(onClick = onDismissPolicyPreview) {
+                            Text("取消")
+                        }
+                    }
+                }
+            }
+            uiState.policyVerification?.let { ver ->
+                Text(
+                    text = "验证状态：写入=${ver.writeSuccess} · 回读一致=${ver.readbackMatched} · 视觉确认=${ver.visualConfirmed}",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+                Text(ver.summary, style = MiuixTheme.textStyles.footnote1)
+            }
+            Text(
+                text = "动画缩放原值：window=${animation.windowScale ?: "--"} · transition=${animation.transitionScale ?: "--"} · animator=${animation.animatorScale ?: "--"}",
+                style = MiuixTheme.textStyles.footnote1,
+            )
+            if (uiState.controlledWriteMode && uiState.parkedConfirmed) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AnimationTransactionEngine.allowedPresets.forEach { preset ->
+                        FlatButton(onClick = { onApplyAnimationPreset(preset) }) {
+                            Text("动画设为 $preset")
+                        }
+                    }
+                    if (uiState.savedAnimationOriginal != null) {
+                        FlatButton(onClick = onRollbackAnimation, primary = true) {
+                            Text("恢复动画原值")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassifiedAppCard(
+    app: ClassifiedVehicleApp,
+    canPreviewFullscreen: Boolean = false,
+    onPreviewFullscreen: () -> Unit = {},
+) {
     val protectionLabel = when (app.protection) {
         VehicleAppProtection.PROTECTED_CORE -> stringResource(R.string.vc_badge_protected)
         VehicleAppProtection.KNOWN_OPTIONAL -> stringResource(R.string.vc_badge_optional)
@@ -511,6 +742,11 @@ private fun ClassifiedAppCard(app: ClassifiedVehicleApp) {
                 text = app.evidenceNote,
                 style = MiuixTheme.textStyles.footnote1,
             )
+            if (canPreviewFullscreen) {
+                FlatButton(onClick = onPreviewFullscreen) {
+                    Text("单应用导航沉浸预览")
+                }
+            }
         }
     }
 }

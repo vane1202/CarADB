@@ -14,10 +14,13 @@ class VehicleCenterProber(
     private val adbRepository: AdbRepository,
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
+    private val hardwareProber = HardwareExtendedProber(adbRepository, clockMillis)
     private val knownHelpers = listOf(
         "权限狗 (PermissionDog)" to "com.web1n.permissiondog",
         "AppOps" to "rikka.appops",
         "Shizuku" to "moe.shizuku.privileged.api",
+        "Scene5 (只读检测·不执行 up.sh)" to "com.omarea.vtools",
+        "小黑屋 (只读检测·不执行 demon.sh)" to "web1n.stopapp",
     )
 
     suspend fun probe(
@@ -129,22 +132,52 @@ class VehicleCenterProber(
             sampledAtMillis = diagTime,
         )
 
+        val windowAnim = readShellOutput("settings get global window_animation_scale")
+        val transitionAnim = readShellOutput("settings get global transition_animation_scale")
+        val animatorDuration = readShellOutput("settings get global animator_duration_scale")
+        val policyControlRaw = readShellOutput("settings get global policy_control")
+        val globalListRaw = readShellOutput("settings list global")
+        val keyPresence = PolicyControlEngine.hasPolicyControlKey(globalListRaw)
+        val parsedPolicy = PolicyControlEngine.parse(policyControlRaw, keyPresence)
+        val deviceKey = listOfNotNull(manufacturer, model, device).joinToString("|").ifBlank { "unknown" }
+
+        val policySnapshot = PolicyControlSnapshot(
+            sessionId = sessionId.orEmpty(),
+            deviceKey = deviceKey,
+            rawValue = policyControlRaw?.trim(),
+            keyPresence = keyPresence,
+            parsed = parsedPolicy,
+            capturedAtMillis = diagTime,
+        )
+
+        val animationSnapshot = AnimationScaleSnapshot(
+            windowScale = VehicleCenterParsers.parseSettingValue(windowAnim),
+            transitionScale = VehicleCenterParsers.parseSettingValue(transitionAnim),
+            animatorScale = VehicleCenterParsers.parseSettingValue(animatorDuration),
+            capturedAtMillis = diagTime,
+        )
+
         val displayDiagnostics = VehicleCenterParsers.buildDisplayDiagnostics(
-            windowAnim = readShellOutput("settings get global window_animation_scale"),
-            transitionAnim = readShellOutput("settings get global transition_animation_scale"),
-            animatorDuration = readShellOutput("settings get global animator_duration_scale"),
-            policyControl = readShellOutput("settings get global policy_control"),
+            windowAnim = windowAnim,
+            transitionAnim = transitionAnim,
+            animatorDuration = animatorDuration,
+            policyControl = policyControlRaw,
             wmSizeOutput = readShellOutput("wm size"),
             wmDensityOutput = readShellOutput("wm density"),
             sampledAtMillis = diagTime,
         )
 
+        val extendedHardware = hardwareProber.probe()
+
         VehicleCenterSnapshot(
             sessionId = sessionId,
             sampledAtMillis = clockMillis(),
             probe = probe,
+            extendedHardware = extendedHardware,
             permissionPosture = permissionPosture,
             launcherDiagnostics = launcherDiagnostics,
+            policySnapshot = policySnapshot,
+            animationSnapshot = animationSnapshot,
             classifiedApps = classifiedApps,
             permissionHelpers = permissionHelpers,
             displayDiagnostics = displayDiagnostics,

@@ -7,7 +7,9 @@
   <string name="vc_disconnected_desc">请先连接 ADB 会话以探测车型配置、应用保护清单与显示策略。</string>
   <string name="vc_probing">正在按只读白名单探测车型配置与显示策略…</string>
   <string name="vc_tab_overview">配置与诊断</string>
+  <string name="vc_tab_fullscreen">全屏管理</string>
   <string name="vc_tab_apps">应用用途与保护</string>
+  <string name="vc_hw_title">硬件深度诊断（CPU 频温 / 存储 / USB）</string>
   <string name="vc_probe_title">车型配置与固件能力探测</string>
   <string name="vc_matched_profile">命中档案：%1$s</string>
   <string name="vc_open_profile">打开档案</string>

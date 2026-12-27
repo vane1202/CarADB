@@ -7,7 +7,9 @@
   <string name="vc_disconnected_desc">Connect an ADB session to probe firmware capabilities, app protection, and display policy.</string>
   <string name="vc_probing">Probing vehicle capabilities and display policy…</string>
   <string name="vc_tab_overview">Profile &amp; Diagnostics</string>
+  <string name="vc_tab_fullscreen">Fullscreen</string>
   <string name="vc_tab_apps">Apps &amp; Protection</string>
+  <string name="vc_hw_title">Hardware Diagnostics (Freq / Thermal / Storage)</string>
   <string name="vc_probe_title">Firmware Capability Probe</string>
   <string name="vc_matched_profile">Matched: %1$s</string>
   <string name="vc_open_profile">Open Profile</string>
