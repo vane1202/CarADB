@@ -161,6 +161,13 @@ private fun DiagnosticLogContent(
                             },
                             enabled = filtered.isNotEmpty(),
                         ) { Text("复制脱敏 TXT") }
+                        FlatButton(
+                            onClick = {
+                                StructuredLogStore.clear()
+                                Toast.makeText(context, "已清空结构化日志", Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = structuredEntries.isNotEmpty(),
+                        ) { Text("清空", color = CarAdbTheme.colors.danger) }
                     }
                     }
                 }

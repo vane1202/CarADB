@@ -49,6 +49,7 @@ data class VehicleCenterUiState(
     val appliedPolicyOriginal: PolicyControlSnapshot? = null,
     val appliedPolicyExpectedRaw: String? = null,
     val policyVerification: PolicyVerificationResult? = null,
+    val policyRestored: Boolean = false,
     val savedAnimationOriginal: AnimationScaleSnapshot? = null,
     val journal: List<OperationJournalEntry> = emptyList(),
     val actionMessage: String? = null,
@@ -249,6 +250,7 @@ class VehicleCenterViewModel(
                 appliedPolicyOriginal = if (writeOk) snap.policySnapshot else currentState.appliedPolicyOriginal,
                 appliedPolicyExpectedRaw = if (writeOk) targetValue else currentState.appliedPolicyExpectedRaw,
                 policyVerification = verification,
+                policyRestored = false,
                 actionMessage = if (readbackMatched) "已写入并保存原值快照，可随时恢复。" else null,
                 errorMessage = if (!readbackMatched) verification.summary else null,
             )
@@ -304,11 +306,24 @@ class VehicleCenterViewModel(
             state.value = state.value.copy(
                 appliedPolicyOriginal = if (ok) null else original,
                 appliedPolicyExpectedRaw = if (ok) null else currentState.appliedPolicyExpectedRaw,
+                policyRestored = ok,
                 actionMessage = if (ok) "已按原始快照恢复 policy_control。" else null,
                 errorMessage = if (!ok) "policy_control 恢复失败，请检查权限。" else null,
             )
             refresh()
         }
+    }
+
+    fun confirmPolicyVisualVerified() {
+        val current = state.value.policyVerification ?: return
+        if (!current.writeSuccess) return
+        state.value = state.value.copy(
+            policyVerification = current.copy(
+                visualConfirmed = true,
+                summary = "已人工核实车机视觉全屏生效。",
+            ),
+            actionMessage = "已标记为实车视觉验证通过。",
+        )
     }
 
     fun applyAnimationPreset(preset: String) {

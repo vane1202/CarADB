@@ -1,5 +1,7 @@
 package com.sky22333.skyadb.ai
 
+import com.sky22333.skyadb.command.CommandRisk
+
 import ai.koog.agents.core.tools.ToolDescriptor
 import ai.koog.agents.core.tools.ToolParameterDescriptor
 import ai.koog.agents.core.tools.ToolParameterType
@@ -47,7 +49,15 @@ import io.ktor.client.engine.okhttp.OkHttp
 @Serializable enum class AiToolStatus { Running, Finished, Failed, Interrupted, Declined }
 @Serializable data class AiAttachment(val id: String = UUID.randomUUID().toString(), val uri: String, val name: String)
 @Serializable data class AiMessage(val id: String = UUID.randomUUID().toString(), val role: String, val text: String, val attachmentName: String = "", val toolStatus: AiToolStatus? = null, val attachments: List<AiAttachment> = emptyList())
-data class AiApproval(val title: String, val detail: String)
+data class AiApproval(
+    val title: String,
+    val detail: String,
+    val command: String? = null,
+    val risk: CommandRisk? = null,
+    val targetDevice: String? = null,
+    val scope: String? = null,
+    val recoveryPlan: String? = null,
+)
 data class AiConversationSummary(val id: String, val title: String)
 data class AiDownload(val file: java.io.File, val name: String, val size: Long)
 enum class AiRunPhase { Preparing, Waiting, Answering, Tool }
@@ -646,7 +656,16 @@ class AiViewModel internal constructor(private val store: AiConfigStore, private
             require(path.startsWith('/') && path.length <= 4096 && '\u0000' !in path) { "Invalid device path" }
         }
         if (call.name == "export_device_apk") require(packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) { "Invalid package name" }
-        if (!state.value.config.autoExecute && (call.name == "run_device_shell" || call.name == "upload_selected_file" || call.name == "upload_local_file" || call.name == "pull_device_file" || call.name == "export_device_apk" || (localTool && call.name !in setOf("agent_environments", "agent_discover", "usb_devices")))) {
+        val shellAssessment = if (call.name == "run_device_shell" || call.name == "agent_shell") {
+            AiDiagnosticRouter.classifyShellRisk(command)
+        } else {
+            null
+        }
+        if (shellAssessment?.blocked == true) {
+            throw IllegalStateException("高危命令已阻断：${shellAssessment.reason}")
+        }
+        val mustConfirmWrite = shellAssessment?.risk == CommandRisk.R2
+        if ((!state.value.config.autoExecute || mustConfirmWrite) && (call.name == "run_device_shell" || call.name == "upload_selected_file" || call.name == "upload_local_file" || call.name == "pull_device_file" || call.name == "export_device_apk" || (localTool && call.name !in setOf("agent_environments", "agent_discover", "usb_devices")))) {
             val description = when (call.name) {
                 "usb_connect" -> deviceId
                 "fastboot_command" -> "$fastbootDevice\n$command"
@@ -709,7 +728,30 @@ class AiViewModel internal constructor(private val store: AiConfigStore, private
                 else -> ""
             }
             val overwrite = if (call.name == "upload_selected_file" || call.name == "upload_local_file") "\n${appString(R.string.ai_upload_overwrite)}" else ""
-            state.update { it.copy(approval = AiApproval(title, "$description$file$device$disclosure$overwrite")) }
+            val targetSummary = if (!localTool && endpoint != null) endpoint else targetHandles.entries.joinToString(", ") { "${it.key}: ${it.value.endpoint}" }.ifBlank { environment.ifBlank { "本机" } }
+            val scopeSummary = when {
+                shellAssessment?.risk == CommandRisk.R2 -> "系统设置、应用或文件写入（需确认车辆已安全停放）"
+                shellAssessment != null -> "只读 Shell 诊断查询"
+                else -> "工具操作"
+            }
+            val recoverySummary = when {
+                shellAssessment?.risk == CommandRisk.R2 -> "写入前请确认可回滚；如涉及 policy_control 请在车机中心保留原值快照"
+                shellAssessment != null -> "只读操作，无需恢复"
+                else -> null
+            }
+            state.update {
+                it.copy(
+                    approval = AiApproval(
+                        title = title,
+                        detail = "$description$file$device$disclosure$overwrite",
+                        command = if (call.name == "run_device_shell" || call.name == "agent_shell" || call.name == "fastboot_command") command else null,
+                        risk = shellAssessment?.risk,
+                        targetDevice = targetSummary,
+                        scope = scopeSummary,
+                        recoveryPlan = recoverySummary,
+                    ),
+                )
+            }
             val approved = decision.await()
             approval = null
             state.update { it.copy(approval = null) }

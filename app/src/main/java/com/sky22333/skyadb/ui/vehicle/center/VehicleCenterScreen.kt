@@ -83,6 +83,7 @@ fun VehicleCenterScreen(
         onDismissPolicyPreview = viewModel::dismissPolicyPreview,
         onApplyPolicyPreview = viewModel::applyPreviewedPolicy,
         onRollbackPolicy = viewModel::rollbackPolicy,
+        onConfirmPolicyVisualVerified = viewModel::confirmPolicyVisualVerified,
         onApplyAnimationPreset = viewModel::applyAnimationPreset,
         onRollbackAnimation = viewModel::rollbackAnimationPreset,
         onToggleFullscreenPackage = viewModel::toggleFullscreenPackage,
@@ -109,6 +110,7 @@ internal fun VehicleCenterContent(
     onDismissPolicyPreview: () -> Unit = {},
     onApplyPolicyPreview: () -> Unit = {},
     onRollbackPolicy: () -> Unit = {},
+    onConfirmPolicyVisualVerified: () -> Unit = {},
     onApplyAnimationPreset: (String) -> Unit = {},
     onRollbackAnimation: () -> Unit = {},
     onToggleFullscreenPackage: (String) -> Unit = {},
@@ -252,6 +254,7 @@ internal fun VehicleCenterContent(
                         onDismissPolicyPreview = onDismissPolicyPreview,
                         onApplyPolicyPreview = onApplyPolicyPreview,
                         onRollbackPolicy = onRollbackPolicy,
+                        onConfirmPolicyVisualVerified = onConfirmPolicyVisualVerified,
                         onApplyAnimationPreset = onApplyAnimationPreset,
                         onRollbackAnimation = onRollbackAnimation,
                     )
@@ -621,6 +624,7 @@ private fun ControlledFullscreenAndAnimationCard(
     onDismissPolicyPreview: () -> Unit,
     onApplyPolicyPreview: () -> Unit,
     onRollbackPolicy: () -> Unit,
+    onConfirmPolicyVisualVerified: () -> Unit,
     onApplyAnimationPreset: (String) -> Unit,
     onRollbackAnimation: () -> Unit,
 ) {
@@ -648,11 +652,15 @@ private fun ControlledFullscreenAndAnimationCard(
                     }
                 }
             }
+            Text(
+                text = "当前系统策略：${uiState.snapshot?.policySnapshot?.rawValue ?: "未设置 (null)"}",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
             uiState.policyPreview?.let { preview ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("差异预览：${preview.targetPackage}", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold)
-                    Text("修改前：${preview.beforeRaw ?: "未设置"}", style = MiuixTheme.textStyles.footnote1)
-                    Text("修改后：${preview.afterRaw ?: "已阻断"}", style = MiuixTheme.textStyles.footnote1)
+                    Text("用户待应用策略（${preview.targetPackage}）：${preview.afterRaw ?: "已阻断"}", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold)
+                    Text("写入前原值：${preview.beforeRaw ?: "未设置"}", style = MiuixTheme.textStyles.footnote1)
                     Text(preview.disclaimer, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.error)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (preview.canApply && uiState.controlledWriteMode && uiState.parkedConfirmed) {
@@ -666,14 +674,29 @@ private fun ControlledFullscreenAndAnimationCard(
                     }
                 }
             }
+            if (uiState.policyRestored) {
+                Text("状态：已恢复原值", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
+            }
             uiState.policyVerification?.let { ver ->
+                val writeStatus = if (ver.writeSuccess) "写入成功" else "写入失败"
+                val visualStatus = if (ver.visualConfirmed) "实车验证通过" else "待实车视觉验证"
                 Text(
-                    text = "验证状态：写入=${ver.writeSuccess} · 回读一致=${ver.readbackMatched} · 视觉确认=${ver.visualConfirmed}",
+                    text = "状态：$writeStatus · 回读一致=${ver.readbackMatched} · $visualStatus",
                     style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.primary,
+                    color = if (ver.writeSuccess) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error,
                 )
                 Text(ver.summary, style = MiuixTheme.textStyles.footnote1)
+                if (ver.writeSuccess && !ver.visualConfirmed) {
+                    FlatButton(onClick = onConfirmPolicyVisualVerified, primary = true) {
+                        Text("确认实车视觉生效")
+                    }
+                }
             }
+            Text(
+                text = "待研究方案：软件管家公签版（未实测验证，不自动安装、不绕过厂商签名机制）。",
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
             Text(
                 text = "动画缩放原值：window=${animation.windowScale ?: "--"} · transition=${animation.transitionScale ?: "--"} · animator=${animation.animatorScale ?: "--"}",
                 style = MiuixTheme.textStyles.footnote1,

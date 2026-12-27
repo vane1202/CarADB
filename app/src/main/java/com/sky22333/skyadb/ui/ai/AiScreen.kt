@@ -1,6 +1,14 @@
 package com.sky22333.skyadb.ui.ai
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import android.content.ClipData
+import android.widget.Toast
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import com.sky22333.skyadb.ui.components.CarAdbRiskBadge
+import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -350,9 +358,74 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
         }
     }
     state.approval?.let { pending ->
+        val clipboard = LocalClipboard.current
+        val approvalContext = LocalContext.current
+        val approvalScope = rememberCoroutineScope()
+        val dsColors = CarAdbTheme.colors
+        var commandExpanded by remember(pending.command) { mutableStateOf(true) }
         WindowDialog(show = true, onDismissRequest = { viewModel.respond(false) }, title = stringResource(R.string.ai_approval), summary = pending.title) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(pending.detail, modifier = Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState()))
+                pending.risk?.let { risk ->
+                    CarAdbRiskBadge(level = risk)
+                }
+                pending.targetDevice?.takeIf { it.isNotBlank() }?.let { target ->
+                    Text("目标设备：$target", style = MiuixTheme.textStyles.footnote1, color = dsColors.text2)
+                }
+                pending.scope?.takeIf { it.isNotBlank() }?.let { scopeText ->
+                    Text("修改范围：$scopeText", style = MiuixTheme.textStyles.footnote1, color = dsColors.text2)
+                }
+                pending.recoveryPlan?.takeIf { it.isNotBlank() }?.let { recovery ->
+                    Text("恢复方案：$recovery", style = MiuixTheme.textStyles.footnote1, color = dsColors.accentText)
+                }
+                val fullCmd = pending.command
+                if (!fullCmd.isNullOrBlank()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(AppDimens.ControlRadius))
+                            .background(dsColors.code)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("完整命令", color = dsColors.accent, style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = if (commandExpanded) "收起" else "展开",
+                                    color = dsColors.text2,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    modifier = Modifier.clickable { commandExpanded = !commandExpanded },
+                                )
+                                Text(
+                                    text = "复制",
+                                    color = dsColors.accentText,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    modifier = Modifier.clickable {
+                                        approvalScope.launch {
+                                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-cmd", fullCmd)))
+                                            Toast.makeText(approvalContext, "已复制完整命令", Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                        if (commandExpanded) {
+                            Text(
+                                text = fullCmd,
+                                color = dsColors.codeText,
+                                fontFamily = FontFamily.Monospace,
+                                style = MiuixTheme.textStyles.footnote1,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
+                            )
+                        }
+                    }
+                } else {
+                    Text(pending.detail, modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { viewModel.respond(false) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ai_deny)) }
                     Button(onClick = { viewModel.respond(true) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ai_allow)) }
