@@ -68,6 +68,10 @@ class Phase4AiAndLaunchersTest {
         assertEquals(6, catalog.launchers.size)
         assertFalse(catalog.launchers.any { it.name.contains("NiSA", ignoreCase = true) })
         assertTrue(catalog.reserveNotes.contains("NiSA"))
+        catalog.launchers.forEach { item ->
+            assertTrue("Missing preview path for ${item.id}", item.previewAssetPath.isNotBlank())
+            assertTrue("Missing preview file for ${item.id}", File(root, item.previewAssetPath).isFile)
+        }
 
         val lightSorted = CarLauncherCatalogLoader.filterAndSort(catalog.launchers, targetSdk = 27, sortMode = LauncherSortMode.LIGHTWEIGHT)
         assertEquals("Kesh Car", lightSorted.first().name)

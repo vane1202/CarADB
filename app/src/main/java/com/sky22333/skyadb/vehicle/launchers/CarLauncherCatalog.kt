@@ -10,6 +10,7 @@ data class CarLauncherResource(
     val id: String = "",
     val name: String = "",
     val repo: String = "",
+    val previewAssetPath: String = "",
     val recommendOrder: Int = 0,
     val recommendTag: String = "",
     val minAndroid: String = "",
@@ -47,7 +48,13 @@ object CarLauncherCatalogLoader {
             .getOrElse { return CarLauncherCatalog() }
         return decoded.copy(
             launchers = decoded.launchers.map { item ->
+                val safePreview = item.previewAssetPath.takeIf {
+                    VehicleLibraryValidator.isSafeRelativeAssetPath(it, "launcher_previews/", ".png") ||
+                        VehicleLibraryValidator.isSafeRelativeAssetPath(it, "launcher_previews/", ".webp") ||
+                        VehicleLibraryValidator.isSafeRelativeAssetPath(it, "launcher_previews/", ".jpg")
+                }.orEmpty()
                 item.copy(
+                    previewAssetPath = safePreview,
                     homepageUrl = item.homepageUrl.takeIf(VehicleLibraryValidator::isSafeExternalHttpsUrl).orEmpty(),
                     releasesUrl = item.releasesUrl.takeIf(VehicleLibraryValidator::isSafeExternalHttpsUrl).orEmpty(),
                 )

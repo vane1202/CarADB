@@ -1,5 +1,7 @@
 package com.sky22333.skyadb.ui.vehicle
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -24,6 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -136,20 +142,34 @@ fun CarLaunchersScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val previewBitmap = remember(item.previewAssetPath) {
+                            loadLauncherPreviewBitmap(context, item.previewAssetPath)
+                        }
                         Box(
                             modifier = Modifier
                                 .weight(0.38f)
-                                .heightIn(min = 96.dp)
+                                .aspectRatio(16f / 10f)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.10f))
-                                .clickable { enlargedPreviewItem = item }
-                                .padding(10.dp),
+                                .clickable { enlargedPreviewItem = item },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(item.name, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Bold)
-                                Text(item.sizeLabel, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
-                                Text("点击放大预览", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            if (previewBitmap != null) {
+                                Image(
+                                    bitmap = previewBitmap,
+                                    contentDescription = item.name,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(item.name, style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Bold)
+                                    Text(item.sizeLabel, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
+                                }
                             }
                         }
                         Column(
@@ -210,12 +230,26 @@ fun CarLaunchersScreen(
     }
 
     enlargedPreviewItem?.let { item ->
+        val enlargedBitmap = remember(item.previewAssetPath) {
+            loadLauncherPreviewBitmap(context, item.previewAssetPath)
+        }
         WindowDialog(
             show = true,
             onDismissRequest = { enlargedPreviewItem = null },
             title = "${item.name} · 官方预览与来源",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (enlargedBitmap != null) {
+                    Image(
+                        bitmap = enlargedBitmap,
+                        contentDescription = item.name,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 280.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
                 Text("项目：${item.repo} (${item.license})", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.SemiBold)
                 Text(item.summary, style = MiuixTheme.textStyles.body2)
                 Text(item.screenshotSourceNote, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
@@ -227,4 +261,16 @@ fun CarLaunchersScreen(
             }
         }
     }
+}
+
+private fun loadLauncherPreviewBitmap(
+    context: android.content.Context,
+    relativePath: String,
+): ImageBitmap? {
+    if (relativePath.isBlank()) return null
+    return runCatching {
+        context.assets.open("vehicle_library/$relativePath").use { stream ->
+            BitmapFactory.decodeStream(stream)?.asImageBitmap()
+        }
+    }.getOrNull()
 }
