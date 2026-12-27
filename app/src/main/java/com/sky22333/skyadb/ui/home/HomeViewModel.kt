@@ -28,6 +28,7 @@ import com.sky22333.skyadb.vehicle.VehicleSnapshot
 import com.sky22333.skyadb.vehicle.library.ConnectedDeviceIdentity
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryMatcher
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryRepository
+import com.sky22333.skyadb.vehicle.library.VehicleMatchResult
 import kotlinx.coroutines.delay
 import com.sky22333.skyadb.validation.NetworkInputValidator
 import kotlinx.coroutines.Job
@@ -455,10 +456,14 @@ class HomeViewModel(
             manufacturer = snap?.manufacturer ?: info.manufacturer,
             model = snap?.model ?: info.model,
             device = snap?.device ?: info.device,
-            androidVersion = snap?.androidVersion ?: info.androidVersion,
+            brand = info.brand,
             sdk = snap?.sdk ?: info.sdk.toIntOrNull(),
         )
-        val matched = VehicleLibraryMatcher.matchBest(identity, profiles)
+        val matched = when (val res = VehicleLibraryMatcher.match(identity, profiles)) {
+            is VehicleMatchResult.Matched -> res.candidate
+            is VehicleMatchResult.PossibleMatches -> res.candidates.firstOrNull()
+            else -> null
+        }
         if (matched != null) {
             state.value = current.copy(
                 matchedProfileId = matched.profile.id,
