@@ -139,10 +139,15 @@ private fun SettingsContent(
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
+                                text = "App v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.GIT_COMMIT}",
                                 color = dsColors.text3,
                                 fontFamily = FontFamily.Monospace,
                                 style = MiuixTheme.textStyles.footnote1,
+                            )
+                            Text(
+                                text = "Design System 1.0",
+                                color = dsColors.accentText,
+                                style = MiuixTheme.textStyles.footnote2,
                             )
                         }
                     }

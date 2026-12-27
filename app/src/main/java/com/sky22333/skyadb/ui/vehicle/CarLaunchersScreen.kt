@@ -185,8 +185,13 @@ fun CarLaunchersScreen(
                                 Text(item.recommendTag, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.primary)
                             }
                             Text(
-                                text = "${item.minAndroid} (SDK ${item.minSdk}+) · ${item.license}",
+                                text = "${item.minAndroid} · ${item.license} · ★${item.stars}",
                                 style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Text(
+                                text = "状态：${item.compatibilityStatus} · 更新 ${item.updatedAt}",
+                                style = MiuixTheme.textStyles.footnote2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             Text(
@@ -209,9 +214,9 @@ fun CarLaunchersScreen(
             title = item.name,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("仓库：${item.repo}", style = MiuixTheme.textStyles.footnote1)
+                Text("仓库：${item.repo} · ★${item.stars} · 更新：${item.updatedAt}", style = MiuixTheme.textStyles.footnote1)
                 Text("最低版本：${item.minAndroid}（SDK ${item.minSdk}+） · 体积：${item.sizeLabel} · 协议：${item.license}", style = MiuixTheme.textStyles.footnote1)
-                Text("兼容性记录：${item.compatibilityNote}", style = MiuixTheme.textStyles.body2)
+                Text("兼容状态：${item.compatibilityStatus}（${item.compatibilityNote}）", style = MiuixTheme.textStyles.body2)
                 Text("来源与截图说明：${item.screenshotSourceNote}", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (item.homepageUrl.isNotBlank()) {

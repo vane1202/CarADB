@@ -50,6 +50,11 @@ android {
         targetSdk = 37
         versionCode = ciVersionCode ?: 10000
         versionName = ciVersionName ?: "1.0.0"
+        val gitCommit = providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.map { it.trim().ifBlank { "unknown" } }.getOrElse("unknown")
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
