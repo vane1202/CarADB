@@ -1,10 +1,12 @@
-# sky adb 项目文档
+# CarADB 项目技术文档
 
-本文档基于当前源码实际状态整理，用于说明 sky adb 的功能范围、项目结构、开发规范、维护规范和性能要求。后续开发应在功能或工程结构变化后同步更新本文档。
+本文档基于当前源码实际状态整理，用于说明 **CarADB** 的功能范围、项目结构、开发规范、安全边界、维护规范与性能要求。后续开发应在功能或工程结构变化后同步更新本文档。
+
+> **参考项目说明**：**CarADB** 为独立维护的新项目，其基础架构、Kadb/Fastboot 连接引擎、屏幕镜像、文件管理及通用 ADB 工具模块参考并衍生自开源项目 **[SkyADB](https://github.com/sky22333/skyadb)**（原名 `sky adb`）。在此基础上，CarADB 针对 Android 车机场景新增并演进了 USB 状态机、ADB 心跳与重连、车型技术库、第三方车机桌面资源库、内置硬件诊断引擎、可逆全屏策略管理、AI 诊断路由以及 CarADB Design System 1.0。
 
 ## 项目定位
 
-sky adb 是一款运行在 Android 手机上的支持简体中文和英文的 ADB 管理工具。它通过 WiFi ADB / Wireless Debugging 或 USB OTG 连接并管理目标 Android 设备，适用于手机、平板、电视、盒子等设备的日常维护。
+**CarADB** 是一款运行在 Android 手机/平板上的车机管理、ADB 调试与智能诊断工具，支持简体中文、繁体中文与英文。它通过 USB OTG 或 WiFi ADB 连接并管理目标车机与 Android 设备。
 
 项目采用单 Android App 模块。
 

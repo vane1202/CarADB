@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues are tracked as GitHub Issues in `vane1202/skyadb--` via `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues are tracked as GitHub Issues in `vane1202/CarADB` via `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
