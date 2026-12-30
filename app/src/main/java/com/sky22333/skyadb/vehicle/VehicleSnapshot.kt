@@ -60,6 +60,7 @@ data class VehicleSnapshot(
     val policyControl: String? = null,
     val capturedAtMillis: Long = 0,
     val elapsedMillis: Long = 0,
+    val sessionId: Long? = null,
     // Other fields come directly from their corresponding fixed query.
     val fromDeviceInfo: Set<VehicleQuery> = emptySet(),
     val errors: Map<VehicleQuery, VehicleError> = emptyMap(),

@@ -1,0 +1,271 @@
+{
+  "schemaVersion": 2,
+  "contentVersion": "2026-12-30.1",
+  "id": "CA-0004",
+  "brand": "吉利",
+  "brandEn": "Geely",
+  "model": "博越 L",
+  "year": "2023–2024",
+  "trim": "燃油版（银河 OS 2.0.0 适用批次）",
+  "displayTitle": "2023–2024 款吉利博越 L（燃油版 · 银河 OS 2.0.0）",
+  "aliases": [
+    "吉利",
+    "Geely",
+    "博越L",
+    "博越 L",
+    "2023款博越L",
+    "2024款博越L",
+    "银河OS",
+    "银河 OS 2.0.0",
+    "8155",
+    "13.2英寸竖屏"
+  ],
+  "platform": "吉利银河 OS 2.0.0（高通骁龙 8155）",
+  "applicableVersions": "2023–2024 款燃油版 · 银河 OS 2.0.0 及工程模式保留 ADB 模式的批次",
+  "androidRelease": "待实车 getprop 核实（银河 OS 定制 Android）",
+  "sdk": null,
+  "sdkNote": "官方常规界面不直接暴露原生 Android 版本号，确切版本与 SDK 需待 CarADB 实车只读查询确认",
+  "abi": "待实车核实",
+  "manufacturer": null,
+  "productModel": null,
+  "device": null,
+  "buildFingerprint": null,
+  "usbHintName": null,
+  "displayWidth": 1440,
+  "displayHeight": 1920,
+  "aspectRatio": "3:4（竖屏）",
+  "densityDpi": null,
+  "screenInches": "13.2",
+  "totalStorageLabel": "待实车确认",
+  "dataPartitionLabel": "待 CarADB 实车通过 df -k /data 核实",
+  "storageLabel": "整机容量与 /data 分区均待实车核实",
+  "cpu": "高通骁龙 8155 平台（实车核心数待核实）",
+  "ram": "待实车核实",
+  "firmwareIdentifiers": {
+    "车机系统": "银河 OS 2.0.0",
+    "主数据口": "前排中控下方左侧 USB 数据传输口",
+    "座舱芯片": "高通骁龙 8155"
+  },
+  "completeness": "actionable",
+  "missingGaps": [],
+  "usbEvidence": {
+    "status": "reported",
+    "versionStatus": "version_mismatch_risk",
+    "summary": "社区教程（2024-07）记录博越 L 2.0.0 可经前排左侧数据口 + 公对公数据线 + OTG 转接头连接，但依赖受保护工程模式中的「ADB 模式」且部分批次固件不含该选项；CarADB 尚未实车验证"
+  },
+  "wirelessEvidence": {
+    "status": "unknown",
+    "versionStatus": "obsolete_or_ota_restricted",
+    "summary": "社区无线方案多依赖恢复出厂间隙绕过，CarADB 不收录绕过步骤，无线状态标注为待验证"
+  },
+  "evidenceSummary": "社区参考（未经 CarADB 实车验证）：已核实 13.2 英寸竖屏（1440×1920）、高通 8155 与前排左侧 USB 数据传输口；依赖受保护工程模式中的「ADB 模式」，无该选项的固件批次不适用",
+  "accessSummaryBadge": "USB 社区参考 · 左侧数据口",
+  "wallpaperSummaryBadge": "动态壁纸：待验证",
+  "guidePath": "guides/CA-0004.md",
+  "lastUpdated": "2026-12-30",
+  "branchOptions": [],
+  "quickSteps": [
+    {
+      "id": "ca0004-step-1-version",
+      "stepNumber": 1,
+      "actor": "vehicle",
+      "title": "安全停车、确认授权并核对银河 OS 2.0.0 版本",
+      "menuPath": "车机：设置 → 系统 → 关于本机 / 版本信息",
+      "preconditions": "保持车辆安全停放（挂 P 档、拉电子手刹），已获车主明确授权。",
+      "action": "确认车辆为 2023–2024 款吉利博越 L 燃油版（13.2 英寸竖屏），记录当前银河 OS 版本号（是否处于 2.0.0 及对应批次）。",
+      "expectedResult": "确认车机系统与硬件规格符合本档案标注范围。",
+      "onFailure": "若为更高大版本或全新架构系统（如后续不同平台），勿直接套用本步骤。",
+      "stopConditions": "行驶中、未获车主授权或系统平台不一致时立即停止。",
+      "sourceRef": "布丁UI 博越L 2.0.0 教程（2024-07-11）与官方规格资料",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": false,
+      "stepContentVersion": "1"
+    },
+    {
+      "id": "ca0004-step-2-host",
+      "stepNumber": 2,
+      "actor": "phone_or_tablet",
+      "title": "准备 CarADB、公对公数据线与 OTG 转接头",
+      "menuPath": "手机/平板：系统 OTG / USB 主机设置",
+      "preconditions": "Android 手机或平板已安装 CarADB 且支持 USB Host（OTG）。",
+      "action": "按社区实测反馈准备公对公 USB 数据线与兼容 OTG 转接头（直接用普通手机数据线可能存在无法识别的问题），并关闭手机上其他 ADB 助手。",
+      "expectedResult": "OTG 开关已开启，数据线与转接头连接牢固。",
+      "onFailure": "若普通数据线无法识别，优先更换公对公数据线 + OTG 转接头组合。",
+      "stopConditions": "禁止使用纯充电线或将两个主动供电的主机接口强行直连。",
+      "sourceRef": "布丁UI 博越L 2.0.0 教程（2024-07-11）",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": false,
+      "stepContentVersion": "1"
+    },
+    {
+      "id": "ca0004-step-3-entry",
+      "stepNumber": 3,
+      "actor": "vehicle",
+      "title": "通过厂商授权途径确认工程模式入口",
+      "menuPath": "车机：厂商受保护工程模式 → 设置",
+      "preconditions": "博越 L 2.0.0 工程模式属于厂商受保护维护入口，且部分批次固件可能移除了 ADB 菜单。",
+      "action": "向吉利官方或授权服务点确认当前固件批次的合法维护入口；CarADB 不提供拨号工程暗码或绕过操作。",
+      "expectedResult": "仅在通过合法授权方式打开工程模式「设置」菜单后继续。",
+      "onFailure": "若工程模式「设置」中不存在「ADB 模式」，说明当前固件不适用本教程。",
+      "stopConditions": "无合法授权入口或固件不含 ADB 模式时立即停止，不尝试盲试代码或刷机。",
+      "sourceRef": "布丁UI 博越L 2.0.0 教程（2024-07-11）",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": true,
+      "authorizationNote": "受保护工程入口须由厂商或授权服务点确认；原教程亦明确说明无「ADB 模式」选项时不可使用该流程。",
+      "stepContentVersion": "1"
+    },
+    {
+      "id": "ca0004-step-4-adbmode",
+      "stepNumber": 4,
+      "actor": "vehicle",
+      "title": "在「设置」中开启「ADB 模式」并记录原值",
+      "menuPath": "车机：工程模式 → 设置 → ADB 模式",
+      "preconditions": "已进入合法工程模式「设置」页面，并记录原始关闭状态。",
+      "action": "开启「ADB 模式」；若此前连接后手机端未弹出授权提示，社区反馈可先关闭再重新开启「ADB 模式」以重新触发 USB 枚举。",
+      "expectedResult": "「ADB 模式」显示为已开启，车机侧准备就绪。",
+      "onFailure": "若开关灰显、无法保存或菜单缺失，停止操作并记录当前固件号。",
+      "stopConditions": "切勿修改其他未知系统调试项或恢复出厂设置。",
+      "sourceRef": "布丁UI 博越L 2.0.0 教程（2024-07-11）",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": true,
+      "authorizationNote": "请记录原始开关状态，诊断结束后务必关闭。",
+      "stepContentVersion": "1"
+    },
+    {
+      "id": "ca0004-step-5-connect",
+      "stepNumber": 5,
+      "actor": "both",
+      "title": "接入车机左侧数据传输口并在 CarADB 首页检查枚举",
+      "menuPath": "前排中控下方左侧数据传输 USB 口 ↔ 公对公数据线 + OTG → CarADB 首页",
+      "preconditions": "已确认左侧接口为主数据口（右侧或后排可能仅为充电口）。",
+      "action": "将转接头接手机、公对公数据线两端分别接转接头与车机**左侧数据传输口**；点击下方「前往连接车机」，在 CarADB 首页查看 USB OTG 卡片是否发现 USB ADB 接口。",
+      "expectedResult": "CarADB 首页枚举出 USB ADB 设备。",
+      "onFailure": "若无弹窗或未发现设备，核对是否插错右侧充电口，并在车机端将「ADB 模式」关闭后重开一次再刷新首页。",
+      "stopConditions": "核实左侧数据口与线材后仍多次枚举失败时停止。",
+      "sourceRef": "布丁UI 博越L 2.0.0 教程（2024-07-11）与新浪汽车/汽车之家接口规格",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": false,
+      "stepContentVersion": "1"
+    },
+    {
+      "id": "ca0004-step-6-auth",
+      "stepNumber": 6,
+      "actor": "both",
+      "title": "分别确认手机 USB 访问权限与车机端 ADB 授权",
+      "menuPath": "手机端「允许访问该 USB 设备」弹窗 → 车机端 ADB 授权弹窗（如有）",
+      "preconditions": "CarADB 首页已发现 USB ADB 设备并触发连接。",
+      "action": "1) 在手机端系统弹窗点击「确定」允许 CarADB 访问该 USB 设备；2) 若车机屏幕弹出 ADB 密钥授权框，核对后点击允许。",
+      "expectedResult": "CarADB 首页状态变为「已连接 · 就绪」。",
+      "onFailure": "若手机未弹出权限提示，可重开一次车机「ADB 模式」或拔插 OTG 端并关闭本机其他 ADB 工具。",
+      "stopConditions": "拒绝授权或连续握手超时时停止排查，导出脱敏诊断日志。",
+      "sourceRef": "布丁UI 博越L 2.0.0 教程（2024-07-11）与 Android 官方 ADB 文档",
+      "evidenceStatus": "reported",
+      "requiresAuthorization": true,
+      "authorizationNote": "手机 USB 权限与车机 ADB 授权需分别手动确认。",
+      "stepContentVersion": "1"
+    },
+    {
+      "id": "ca0004-step-7-verify",
+      "stepNumber": 7,
+      "actor": "caradb",
+      "title": "在 CarADB 核对本次会话只读采集结果",
+      "menuPath": "CarADB 设备详情 → 只读车机信息（或本页当前设备读取结果）",
+      "preconditions": "USB ADB 会话已成功建立。",
+      "action": "查看本次会话实际读取的设备标识、Android 版本、SDK、1440×1920 分辨率及 /data 容量，区分全部成功、部分读取与失败状态。",
+      "expectedResult": "获取真实基础参数并可记录到本机实测记录中。",
+      "onFailure": "部分字段受权限拒绝时以实际列表为准，不沿用旧缓存。",
+      "stopConditions": "默认仅执行只读白名单查询，不执行自动写入或修改系统配置。",
+      "sourceRef": "CarADB 只读诊断流程",
+      "evidenceStatus": "unknown",
+      "requiresAuthorization": false,
+      "stepContentVersion": "1"
+    }
+  ],
+  "recoveryGuide": {
+    "steps": [
+      "在 CarADB 首页点击「断开连接」，拔下车机左侧数据口线缆与 OTG 转接头。",
+      "回到车机工程模式「设置」，关闭临时开启的「ADB 模式」以恢复原厂 USB 数据读取。",
+      "在安全停车状态下核验原车导航、影像、语音、空调及左侧数据口 U 盘/手机互联功能正常。"
+    ],
+    "verificationStatus": "unknown",
+    "verificationNote": "退出与恢复步骤尚未经 CarADB 实车验收（待实测）。"
+  },
+  "wirelessGuide": null,
+  "troubleshootItems": [
+    {
+      "id": "charge_only",
+      "title": "博越 L 左右 USB 口区分与线材要求",
+      "symptom": "插入前排右侧接口或使用普通手机线时仅充电、无法枚举设备。",
+      "firstChecks": [
+        "确认插入的是前排中控下方**左侧数据传输口**，而非右侧/后排纯充电口。",
+        "确认使用公对公数据线 + OTG 转接头（社区明确反馈普通手机线容易识别失败）。"
+      ],
+      "nextSteps": [
+        "先用普通 U 盘插左侧口验证能否正常读取媒体，再接入 CarADB。",
+        "在车机端将「ADB 模式」关闭后重新打开，返回首页刷新。"
+      ],
+      "stopConditions": "确认接口与线材无误仍无枚举响应时停止反复插拔。",
+      "errorCategory": "UsbStage.Discovery",
+      "showRedactedLogEntry": true
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "usb_adb_readonly",
+      "name": "USB ADB / 只读查询",
+      "status": "reported",
+      "source": "布丁UI 博越L 2.0.0 教程（2024-07-11）",
+      "tool": "社区第三方工具（非 CarADB）",
+      "date": "2024-07-11",
+      "note": "社区记录左侧数据口 + 公对公数据线 + OTG 转接头在保留「ADB 模式」的 2.0.0 固件上可触发 USB 授权连接；尚未经 CarADB 实车验证。"
+    },
+    {
+      "id": "wireless_adb",
+      "name": "无线 ADB",
+      "status": "unknown",
+      "source": "暂无非绕过证据",
+      "tool": null,
+      "date": null,
+      "note": "不收录恢复出厂时间差绕过方案；待验证。"
+    }
+  ],
+  "readOnlyQueryCommands": [
+    "getprop ro.product.manufacturer",
+    "getprop ro.product.model",
+    "getprop ro.product.device",
+    "getprop ro.build.version.release",
+    "getprop ro.build.version.sdk",
+    "getprop ro.product.cpu.abilist",
+    "wm size",
+    "wm density",
+    "df -k /data",
+    "cat /proc/meminfo",
+    "settings get global policy_control"
+  ],
+  "sources": [
+    {
+      "type": "community_tutorial",
+      "title": "布丁UI：吉利博越 L 2.0.0 新系统教程（article/17）",
+      "url": "https://www.budingui.com/article/17",
+      "date": "2024-07-11",
+      "checkedDate": "2026-12-30",
+      "applicableFirmware": "博越 L 银河 OS 2.0.0 及保留 ADB 模式的批次",
+      "provenSteps": "步骤 2、4、5、6：左侧数据口、公对公线 + OTG、手机 USB 权限弹窗及重开 ADB 模式排查（已剔除工程拨号暗码）",
+      "isSingleSource": false,
+      "licenseNote": "社区公开图文来源，CarADB 不收录其受保护工程代码。"
+    },
+    {
+      "type": "official_spec_cross_check",
+      "title": "新浪汽车 / 汽车之家博越 L 13.2 英寸竖屏与接口配置资料",
+      "url": "https://developer.android.com/tools/adb?hl=zh-cn",
+      "date": null,
+      "checkedDate": "2026-12-30",
+      "applicableFirmware": "2023–2024 款博越 L（8155 / 银河 OS）",
+      "provenSteps": "13.2 英寸 1440×1920 竖屏规格、8155 平台与前排左侧主数据 USB 口交叉印证",
+      "isSingleSource": false,
+      "conflictNote": "不同批次博越 L 硬件底层与 MCU 版本存在差异，部分 2.0.0+ OTA 固件无「ADB 模式」选项。",
+      "licenseNote": "交叉复核记录，非 CarADB 实车验收报告。"
+    }
+  ],
+  "generationNote": "本档案仅适用 2023–2024 款吉利博越 L 燃油版（13.2 英寸竖屏 · 银河 OS 2.0.0），且须以实车工程模式中保留「ADB 模式」为前提。"
+}

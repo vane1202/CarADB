@@ -445,7 +445,7 @@ class DefaultAdbRepository(
                     output
                 }
             }
-        }.also { checkSession() }
+        }.also { checkSession() }.copy(sessionId = sessionId)
         vehicleSnapshotState.value = snapshot
 
         val idSignature = "${snapshot.profile.name}|${snapshot.sdk}|${snapshot.physicalSize}|${snapshot.physicalDensity}"
@@ -647,6 +647,7 @@ class DefaultAdbRepository(
         if (connectedAt != 0L) TrialLog.record(event, millis = (System.nanoTime() - connectedAt) / 1_000_000)
         connectedAt = 0L
         vehicleSession.value = null
+        vehicleSnapshotState.value = null
     }
 
     private suspend fun disconnectLocked() {

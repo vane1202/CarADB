@@ -99,13 +99,27 @@ class VehicleLibraryLoader(
                 ref.copy(
                     title = VehicleLibraryValidator.sanitizeText(ref.title),
                     url = safeUrl,
+                    applicableFirmware = ref.applicableFirmware?.let(VehicleLibraryValidator::sanitizeText),
+                    provenSteps = ref.provenSteps?.let(VehicleLibraryValidator::sanitizeText),
+                    conflictNote = ref.conflictNote?.let(VehicleLibraryValidator::sanitizeText),
                     licenseNote = ref.licenseNote?.let(VehicleLibraryValidator::sanitizeText),
                 )
             }
 
-            val sanitizedSteps = decoded.quickSteps
-                .sortedBy { it.stepNumber }
-                .map { step ->
+            val seenStepIds = mutableSetOf<String>()
+
+            fun sanitizeStepList(steps: List<VehicleQuickStep>): List<VehicleQuickStep> {
+                val result = mutableListOf<VehicleQuickStep>()
+                steps.sortedBy { it.stepNumber }.forEach { step ->
+                    val stepId = step.id.trim()
+                    if (stepId.isEmpty()) {
+                        warnings += "忽略缺少步骤编号的条目（${decoded.id}）：${step.title}"
+                        return@forEach
+                    }
+                    if (!seenStepIds.add(stepId)) {
+                        warnings += "忽略重复步骤 ID（${decoded.id}）：$stepId"
+                        return@forEach
+                    }
                     val rawImage = step.imageAssetPath?.trim()?.takeIf(String::isNotEmpty)
                     val safeImage = if (rawImage == null) {
                         null
@@ -115,23 +129,55 @@ class VehicleLibraryLoader(
                         VehicleLibraryValidator.isSafeRelativeAssetPath(rawImage, "images/", ".webp")
                     ) {
                         if (source.exists(rawImage)) rawImage else {
-                            warnings += "步骤配图缺失（${decoded.id}/${step.id}）：$rawImage"
+                            warnings += "步骤配图缺失（${decoded.id}/$stepId）：$rawImage"
                             null
                         }
                     } else {
-                        warnings += "已忽略非法配图路径（${decoded.id}/${step.id}）"
+                        warnings += "已忽略非法配图路径（${decoded.id}/$stepId）"
                         null
                     }
-                    step.copy(
+                    result += step.copy(
+                        id = stepId,
                         title = VehicleLibraryValidator.sanitizeText(step.title),
                         menuPath = VehicleLibraryValidator.sanitizeText(step.menuPath),
                         preconditions = VehicleLibraryValidator.sanitizeText(step.preconditions),
+                        action = VehicleLibraryValidator.sanitizeText(step.action),
                         expectedResult = VehicleLibraryValidator.sanitizeText(step.expectedResult),
+                        onFailure = VehicleLibraryValidator.sanitizeText(step.onFailure),
                         stopConditions = VehicleLibraryValidator.sanitizeText(step.stopConditions),
+                        sourceRef = VehicleLibraryValidator.sanitizeText(step.sourceRef),
                         authorizationNote = step.authorizationNote?.let(VehicleLibraryValidator::sanitizeText),
+                        branchLabel = step.branchLabel?.let(VehicleLibraryValidator::sanitizeText),
                         imageAssetPath = safeImage,
                     )
                 }
+                return result
+            }
+
+            val sanitizedSteps = sanitizeStepList(decoded.quickSteps)
+            val sanitizedWireless = decoded.wirelessGuide?.let { wg ->
+                wg.copy(
+                    pairingPortNote = VehicleLibraryValidator.sanitizeText(wg.pairingPortNote),
+                    connectPortNote = VehicleLibraryValidator.sanitizeText(wg.connectPortNote),
+                    note = VehicleLibraryValidator.sanitizeText(wg.note),
+                    steps = sanitizeStepList(wg.steps.map { it.copy(isWireless = true) }),
+                )
+            }
+            val sanitizedRecovery = decoded.recoveryGuide?.let { rg ->
+                rg.copy(
+                    steps = rg.steps.map(VehicleLibraryValidator::sanitizeText).filter(String::isNotEmpty),
+                    verificationNote = VehicleLibraryValidator.sanitizeText(rg.verificationNote),
+                )
+            }
+            val sanitizedTroubleshoot = decoded.troubleshootItems.map { item ->
+                item.copy(
+                    title = VehicleLibraryValidator.sanitizeText(item.title),
+                    symptom = VehicleLibraryValidator.sanitizeText(item.symptom),
+                    firstChecks = item.firstChecks.map(VehicleLibraryValidator::sanitizeText).filter(String::isNotEmpty),
+                    nextSteps = item.nextSteps.map(VehicleLibraryValidator::sanitizeText).filter(String::isNotEmpty),
+                    stopConditions = VehicleLibraryValidator.sanitizeText(item.stopConditions),
+                )
+            }
 
             val allowedCommands = ReadOnlyCommandAllowlist.filterAllowed(decoded.readOnlyQueryCommands)
             if (allowedCommands.size < decoded.readOnlyQueryCommands.size) {
@@ -156,11 +202,42 @@ class VehicleLibraryLoader(
                 null
             }
 
+            // Backfill usbEvidence / wirelessEvidence if a legacy profile omitted them.
+            val resolvedUsb = if (decoded.usbEvidence.summary.isBlank() && decoded.usbEvidence.status == CapabilityStatus.UNKNOWN) {
+                val usbCap = decoded.capabilities.firstOrNull {
+                    it.id.contains("usb", ignoreCase = true) && it.id.contains("adb", ignoreCase = true)
+                }
+                if (usbCap != null) {
+                    ChannelEvidence(status = usbCap.status, summary = usbCap.source)
+                } else {
+                    decoded.usbEvidence
+                }
+            } else {
+                decoded.usbEvidence
+            }
+            val resolvedWireless = if (decoded.wirelessEvidence.summary.isBlank() && decoded.wirelessEvidence.status == CapabilityStatus.UNKNOWN) {
+                val wifiCap = decoded.capabilities.firstOrNull { it.id.contains("wireless", ignoreCase = true) }
+                if (wifiCap != null) {
+                    ChannelEvidence(status = wifiCap.status, summary = wifiCap.note ?: wifiCap.source)
+                } else {
+                    decoded.wirelessEvidence
+                }
+            } else {
+                decoded.wirelessEvidence
+            }
+
             val sanitizedProfile = decoded.copy(
                 displayTitle = VehicleLibraryValidator.sanitizeText(decoded.displayTitle),
+                applicableVersions = VehicleLibraryValidator.sanitizeText(decoded.applicableVersions),
                 evidenceSummary = VehicleLibraryValidator.sanitizeText(decoded.evidenceSummary),
+                missingGaps = decoded.missingGaps.map(VehicleLibraryValidator::sanitizeText).filter(String::isNotEmpty),
+                usbEvidence = resolvedUsb.copy(summary = VehicleLibraryValidator.sanitizeText(resolvedUsb.summary)),
+                wirelessEvidence = resolvedWireless.copy(summary = VehicleLibraryValidator.sanitizeText(resolvedWireless.summary)),
                 guidePath = safeGuidePath,
                 quickSteps = sanitizedSteps,
+                recoveryGuide = sanitizedRecovery,
+                wirelessGuide = sanitizedWireless,
+                troubleshootItems = sanitizedTroubleshoot,
                 readOnlyQueryCommands = allowedCommands,
                 sources = sanitizedSources,
             )

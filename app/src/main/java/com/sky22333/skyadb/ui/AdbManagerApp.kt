@@ -157,6 +157,8 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
     var pairingPort by rememberSaveable { mutableStateOf("") }
     var pendingVehicleLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
     var vehicleLibraryDetailOpen by rememberSaveable { mutableStateOf(false) }
+    var returnVehicleProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnVehicleProfileTitle by rememberSaveable { mutableStateOf<String?>(null) }
     var vehicleCenterInitialTab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(current, selectedTab) {
@@ -279,6 +281,17 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     discoveredHost = homeHost,
                                     discoveredPort = homePort,
                                     onDiscoveredEndpointConsumed = { homeHost = ""; homePort = "" },
+                                    returnVehicleProfileTitle = returnVehicleProfileTitle,
+                                    onReturnToVehicleLibrary = {
+                                        val targetId = returnVehicleProfileId
+                                        returnVehicleProfileId = null
+                                        returnVehicleProfileTitle = null
+                                        if (!targetId.isNullOrBlank()) {
+                                            pendingVehicleLibraryId = targetId
+                                            vehicleLibraryDetailOpen = true
+                                        }
+                                        selectTab(AppDestination.VehicleLibrary.route)
+                                    },
                                 )
                                 AppDestination.Device.route -> DeviceScreen(
                                     bottomPadding = 0.dp,
@@ -306,12 +319,16 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     bottomPadding = 0.dp,
                                     initialProfileId = pendingVehicleLibraryId,
                                     onInitialProfileConsumed = { pendingVehicleLibraryId = null },
+                                    narrowDetailOpen = vehicleLibraryDetailOpen,
                                     onNarrowDetailVisibleChanged = { vehicleLibraryDetailOpen = it },
-                                    onGoConnectClick = {
-                                        vehicleLibraryDetailOpen = false
+                                    onGoConnectClick = { profileId, profileTitle, _ ->
+                                        // Keep selected profile & detail state so returning restores the exact guide.
+                                        returnVehicleProfileId = profileId
+                                        returnVehicleProfileTitle = profileTitle
                                         selectTab(AppDestination.Home.route)
                                     },
                                     onOpenLaunchersClick = { navigate(CarLaunchersRoute) },
+                                    onOpenDiagnosticsClick = { navigate(DiagnosticsRoute) },
                                 )
                                 AppDestination.Settings.route -> SettingsScreen(
                                     bottomPadding = 0.dp,

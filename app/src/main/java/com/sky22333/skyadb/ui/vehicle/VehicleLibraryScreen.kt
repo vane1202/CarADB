@@ -27,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +49,9 @@ import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.Success
 import com.sky22333.skyadb.ui.theme.Warning
 import com.sky22333.skyadb.vehicle.library.CapabilityStatus
-import com.sky22333.skyadb.vehicle.library.VehicleBrandFilter
+import com.sky22333.skyadb.vehicle.library.ProfileCompleteness
+import com.sky22333.skyadb.vehicle.library.UnknownVehicleReadOnlyGuide
+import com.sky22333.skyadb.vehicle.library.VehicleBrandSelection
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryProfile
 import com.sky22333.skyadb.vehicle.library.VehicleMatchKind
 import com.sky22333.skyadb.vehicle.library.VehicleMatchResult
@@ -69,47 +72,54 @@ fun VehicleLibraryScreen(
     bottomPadding: Dp = 0.dp,
     initialProfileId: String? = null,
     onInitialProfileConsumed: () -> Unit = {},
+    narrowDetailOpen: Boolean? = null,
     onNarrowDetailVisibleChanged: (Boolean) -> Unit = {},
-    onGoConnectClick: () -> Unit = {},
+    onGoConnectClick: (profileId: String, profileTitle: String, fromStepId: String?) -> Unit = { _, _, _ -> },
     onOpenLaunchersClick: () -> Unit = {},
+    onOpenDiagnosticsClick: () -> Unit = {},
     viewModel: VehicleLibraryViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var narrowDetailOpen by rememberSaveable { mutableStateOf(false) }
+    var internalNarrowOpen by rememberSaveable { mutableStateOf(false) }
+    val effectiveNarrowOpen = narrowDetailOpen ?: internalNarrowOpen
+
+    fun setNarrowOpen(open: Boolean) {
+        internalNarrowOpen = open
+        onNarrowDetailVisibleChanged(open)
+    }
 
     LaunchedEffect(initialProfileId, uiState.profiles) {
         if (initialProfileId.isNullOrBlank() || uiState.profiles.isEmpty()) return@LaunchedEffect
         viewModel.selectProfile(initialProfileId, recordRecent = true)
-        narrowDetailOpen = true
+        setNarrowOpen(true)
         onInitialProfileConsumed()
     }
 
     VehicleLibraryContent(
         uiState = uiState,
         bottomPadding = bottomPadding,
-        narrowDetailOpen = narrowDetailOpen,
-        onNarrowDetailOpenChange = { open ->
-            narrowDetailOpen = open
-            onNarrowDetailVisibleChanged(open)
-        },
+        narrowDetailOpen = effectiveNarrowOpen,
+        onNarrowDetailOpenChange = ::setNarrowOpen,
         onQueryChanged = viewModel::onQueryChanged,
-        onBrandFilterChanged = viewModel::onBrandFilterChanged,
+        onBrandSelectionChanged = viewModel::onBrandSelectionChanged,
         onStatusFilterChanged = viewModel::onStatusFilterChanged,
         onFavoritesOnlyChanged = viewModel::onFavoritesOnlyChanged,
         onClearFilters = viewModel::clearFilters,
         onSelectProfile = { id -> viewModel.selectProfile(id, recordRecent = true) },
+        onDetailTabSelected = viewModel::onDetailTabSelected,
         onToggleFavorite = viewModel::toggleFavorite,
-        onGoConnectClick = {
-            narrowDetailOpen = false
-            onNarrowDetailVisibleChanged(false)
-            onGoConnectClick()
+        onGoConnectClick = { profile, stepId ->
+            // Preserve selected profile, detail open state, step progress, and list filters when navigating to Home.
+            onGoConnectClick(profile.id, profile.displayTitle, stepId)
         },
         onToggleStep = viewModel::toggleStepChecked,
+        onSelectBranch = viewModel::selectBranch,
         onMarkStepsReviewed = viewModel::acknowledgeStepsReviewed,
         onResetSteps = viewModel::resetStepChecks,
         onAddFieldRecord = viewModel::addFieldRecord,
         onDeleteFieldRecord = viewModel::deleteFieldRecord,
         onOpenLaunchersClick = onOpenLaunchersClick,
+        onOpenDiagnosticsClick = onOpenDiagnosticsClick,
     )
 }
 
@@ -120,31 +130,31 @@ internal fun VehicleLibraryContent(
     narrowDetailOpen: Boolean = false,
     onNarrowDetailOpenChange: (Boolean) -> Unit = {},
     onQueryChanged: (String) -> Unit,
-    onBrandFilterChanged: (VehicleBrandFilter) -> Unit,
+    onBrandSelectionChanged: (VehicleBrandSelection) -> Unit,
     onStatusFilterChanged: (VehicleStatusFilter) -> Unit,
     onFavoritesOnlyChanged: (Boolean) -> Unit,
     onClearFilters: () -> Unit,
     onSelectProfile: (String) -> Unit,
+    onDetailTabSelected: (Int) -> Unit = {},
     onToggleFavorite: (String) -> Unit,
-    onGoConnectClick: () -> Unit,
+    onGoConnectClick: (VehicleLibraryProfile, String?) -> Unit,
     onToggleStep: (VehicleLibraryProfile, String) -> Unit,
+    onSelectBranch: (String, String, String) -> Unit = { _, _, _ -> },
     onMarkStepsReviewed: (VehicleLibraryProfile) -> Unit,
     onResetSteps: (VehicleLibraryProfile) -> Unit,
     onAddFieldRecord: (String, String, CapabilityStatus, String, String) -> Unit,
     onDeleteFieldRecord: (String) -> Unit,
     onOpenLaunchersClick: () -> Unit = {},
+    onOpenDiagnosticsClick: () -> Unit = {},
 ) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .testTag("vehicle_library_root")
             .padding(bottom = bottomPadding),
     ) {
         val isWide = maxWidth >= 680.dp
         val showNarrowDetail = !isWide && narrowDetailOpen && uiState.selectedProfile != null
-
-        LaunchedEffect(isWide, showNarrowDetail) {
-            onNarrowDetailOpenChange(showNarrowDetail)
-        }
 
         val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
         NavigationBackHandler(
@@ -163,7 +173,10 @@ internal fun VehicleLibraryContent(
                 color = MiuixTheme.colorScheme.background,
                 navigationIcon = {
                     if (showNarrowDetail) {
-                        IconButton(onClick = { onNarrowDetailOpenChange(false) }) {
+                        IconButton(
+                            onClick = { onNarrowDetailOpenChange(false) },
+                            modifier = Modifier.testTag("vl_narrow_back"),
+                        ) {
                             Icon(
                                 imageVector = MiuixIcons.Back,
                                 contentDescription = stringResource(R.string.action_back),
@@ -179,7 +192,7 @@ internal fun VehicleLibraryContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             FlatButton(onClick = onOpenLaunchersClick) {
-                                Text("桌面资源")
+                                Text(stringResource(R.string.vl_launchers_entry))
                             }
                             StatusTag(
                                 text = stringResource(R.string.vl_offline_badge),
@@ -196,7 +209,7 @@ internal fun VehicleLibraryContent(
                         uiState = uiState,
                         highlightSelectedId = uiState.selectedProfileId,
                         onQueryChanged = onQueryChanged,
-                        onBrandFilterChanged = onBrandFilterChanged,
+                        onBrandSelectionChanged = onBrandSelectionChanged,
                         onStatusFilterChanged = onStatusFilterChanged,
                         onFavoritesOnlyChanged = onFavoritesOnlyChanged,
                         onClearFilters = onClearFilters,
@@ -218,15 +231,21 @@ internal fun VehicleLibraryContent(
                             profile = selected,
                             guide = uiState.selectedGuide,
                             localState = uiState.localState,
+                            selectedTab = uiState.selectedDetailTab,
+                            onTabSelected = onDetailTabSelected,
+                            sessionReadStatus = uiState.sessionReadStatus,
                             onToggleFavorite = { onToggleFavorite(selected.id) },
-                            onGoConnectClick = onGoConnectClick,
+                            onGoConnectClick = { stepId -> onGoConnectClick(selected, stepId) },
                             onToggleStep = { stepId -> onToggleStep(selected, stepId) },
+                            onSelectBranch = { groupId, branchId -> onSelectBranch(selected.id, groupId, branchId) },
                             onMarkStepsReviewed = { onMarkStepsReviewed(selected) },
                             onResetSteps = { onResetSteps(selected) },
                             onAddFieldRecord = { cap, status, tool, note ->
                                 onAddFieldRecord(selected.id, cap, status, tool, note)
                             },
                             onDeleteFieldRecord = onDeleteFieldRecord,
+                            onOpenLaunchersClick = onOpenLaunchersClick,
+                            onOpenDiagnosticsClick = onOpenDiagnosticsClick,
                             modifier = Modifier
                                 .weight(0.58f)
                                 .fillMaxHeight(),
@@ -249,22 +268,28 @@ internal fun VehicleLibraryContent(
                     profile = selected,
                     guide = uiState.selectedGuide,
                     localState = uiState.localState,
+                    selectedTab = uiState.selectedDetailTab,
+                    onTabSelected = onDetailTabSelected,
+                    sessionReadStatus = uiState.sessionReadStatus,
                     onToggleFavorite = { onToggleFavorite(selected.id) },
-                    onGoConnectClick = onGoConnectClick,
+                    onGoConnectClick = { stepId -> onGoConnectClick(selected, stepId) },
                     onToggleStep = { stepId -> onToggleStep(selected, stepId) },
+                    onSelectBranch = { groupId, branchId -> onSelectBranch(selected.id, groupId, branchId) },
                     onMarkStepsReviewed = { onMarkStepsReviewed(selected) },
                     onResetSteps = { onResetSteps(selected) },
                     onAddFieldRecord = { cap, status, tool, note ->
                         onAddFieldRecord(selected.id, cap, status, tool, note)
                     },
                     onDeleteFieldRecord = onDeleteFieldRecord,
+                    onOpenLaunchersClick = onOpenLaunchersClick,
+                    onOpenDiagnosticsClick = onOpenDiagnosticsClick,
                 )
             } else {
                 VehicleLibraryListPane(
                     uiState = uiState,
                     highlightSelectedId = null,
                     onQueryChanged = onQueryChanged,
-                    onBrandFilterChanged = onBrandFilterChanged,
+                    onBrandSelectionChanged = onBrandSelectionChanged,
                     onStatusFilterChanged = onStatusFilterChanged,
                     onFavoritesOnlyChanged = onFavoritesOnlyChanged,
                     onClearFilters = onClearFilters,
@@ -286,7 +311,7 @@ private fun VehicleLibraryListPane(
     uiState: VehicleLibraryUiState,
     highlightSelectedId: String?,
     onQueryChanged: (String) -> Unit,
-    onBrandFilterChanged: (VehicleBrandFilter) -> Unit,
+    onBrandSelectionChanged: (VehicleBrandSelection) -> Unit,
     onStatusFilterChanged: (VehicleStatusFilter) -> Unit,
     onFavoritesOnlyChanged: (Boolean) -> Unit,
     onClearFilters: () -> Unit,
@@ -294,8 +319,10 @@ private fun VehicleLibraryListPane(
     onToggleFavorite: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showUnknownHelp by rememberSaveable { mutableStateOf(false) }
+
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.testTag("vl_list_pane"),
         contentPadding = PaddingValues(AppDimens.ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -341,7 +368,9 @@ private fun VehicleLibraryListPane(
                 TextField(
                     value = uiState.query,
                     onValueChange = onQueryChanged,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vl_search_input"),
                     label = stringResource(R.string.vl_search_label),
                     singleLine = true,
                     trailingIcon = if (uiState.query.isNotEmpty()) {
@@ -357,29 +386,30 @@ private fun VehicleLibraryListPane(
                     } else null,
                 )
 
+                // Dynamic brand pills built strictly from actual loaded profiles
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     FilterPill(
                         label = stringResource(R.string.vl_brand_all),
-                        selected = uiState.brandFilter == VehicleBrandFilter.ALL,
-                        onClick = { onBrandFilterChanged(VehicleBrandFilter.ALL) },
+                        selected = uiState.brandSelection == VehicleBrandSelection.All,
+                        onClick = { onBrandSelectionChanged(VehicleBrandSelection.All) },
+                        modifier = Modifier.testTag("vl_brand_all"),
                     )
-                    FilterPill(
-                        label = stringResource(R.string.vl_brand_haval),
-                        selected = uiState.brandFilter == VehicleBrandFilter.HAVAL,
-                        onClick = { onBrandFilterChanged(VehicleBrandFilter.HAVAL) },
-                    )
-                    FilterPill(
-                        label = stringResource(R.string.vl_brand_changan),
-                        selected = uiState.brandFilter == VehicleBrandFilter.CHANGAN,
-                        onClick = { onBrandFilterChanged(VehicleBrandFilter.CHANGAN) },
-                    )
+                    uiState.availableBrands.forEach { brand ->
+                        FilterPill(
+                            label = brand,
+                            selected = uiState.brandSelection == VehicleBrandSelection.Brand(brand),
+                            onClick = { onBrandSelectionChanged(VehicleBrandSelection.Brand(brand)) },
+                            modifier = Modifier.testTag("vl_brand_$brand"),
+                        )
+                    }
                     FilterPill(
                         label = stringResource(R.string.vl_brand_other),
-                        selected = uiState.brandFilter == VehicleBrandFilter.OTHER_UNLISTED,
-                        onClick = { onBrandFilterChanged(VehicleBrandFilter.OTHER_UNLISTED) },
+                        selected = uiState.brandSelection == VehicleBrandSelection.Unlisted,
+                        onClick = { onBrandSelectionChanged(VehicleBrandSelection.Unlisted) },
+                        modifier = Modifier.testTag("vl_brand_other"),
                     )
                 }
 
@@ -401,6 +431,11 @@ private fun VehicleLibraryListPane(
                         label = stringResource(R.string.vl_status_documented),
                         selected = uiState.statusFilter == VehicleStatusFilter.DOCUMENTED,
                         onClick = { onStatusFilterChanged(VehicleStatusFilter.DOCUMENTED) },
+                    )
+                    FilterPill(
+                        label = stringResource(R.string.vl_status_incomplete),
+                        selected = uiState.statusFilter == VehicleStatusFilter.INCOMPLETE,
+                        onClick = { onStatusFilterChanged(VehicleStatusFilter.INCOMPLETE) },
                     )
                     FilterPill(
                         label = stringResource(R.string.vl_status_pending),
@@ -447,7 +482,7 @@ private fun VehicleLibraryListPane(
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     EmptyState(
                         title = stringResource(R.string.vl_empty_title),
@@ -458,6 +493,10 @@ private fun VehicleLibraryListPane(
                             Text(stringResource(R.string.vl_clear_filters))
                         }
                     }
+                    UnknownVehicleHelpCard(
+                        expanded = true,
+                        onToggle = { showUnknownHelp = !showUnknownHelp },
+                    )
                 }
             }
         } else {
@@ -473,18 +512,74 @@ private fun VehicleLibraryListPane(
                     onToggleFavorite = { onToggleFavorite(profile.id) },
                 )
             }
+
+            item(key = "unknown-vehicle-help") {
+                UnknownVehicleHelpCard(
+                    expanded = showUnknownHelp,
+                    onToggle = { showUnknownHelp = !showUnknownHelp },
+                )
+            }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UnknownVehicleHelpCard(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("vl_unknown_help_card"),
+        insideMargin = PaddingValues(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.vl_unknown_help_title),
+                    modifier = Modifier.weight(1f),
+                    style = MiuixTheme.textStyles.subtitle,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlatButton(onClick = onToggle, primary = true) {
+                    Text(
+                        stringResource(
+                            if (expanded) R.string.vl_unknown_help_collapse else R.string.vl_unknown_help_toggle,
+                        ),
+                    )
+                }
+            }
+            Text(
+                text = UnknownVehicleReadOnlyGuide.notice,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+            if (expanded) {
+                UnknownVehicleReadOnlyGuide.steps.forEach { line ->
+                    Text(
+                        text = line,
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DeviceMatchBanner(
     matchResult: VehicleMatchResult,
     onOpenProfile: (String) -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("vl_match_banner"),
         insideMargin = PaddingValues(12.dp),
     ) {
         when (matchResult) {
@@ -562,6 +657,7 @@ private fun VehicleProfileCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("vl_profile_${profile.id}")
             .clickable(role = Role.Button, onClick = onClick),
         insideMargin = PaddingValues(14.dp),
     ) {
@@ -624,8 +720,20 @@ private fun VehicleProfileCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                StatusTag(profile.accessSummaryBadge, MiuixTheme.colorScheme.primary)
-                StatusTag(profile.wallpaperSummaryBadge, MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                ChannelStatusTag(
+                    channelLabel = stringResource(R.string.vl_channel_usb),
+                    status = profile.usbEvidence.status,
+                )
+                ChannelStatusTag(
+                    channelLabel = stringResource(R.string.vl_channel_wireless),
+                    status = profile.wirelessEvidence.status,
+                )
+                if (profile.completeness == ProfileCompleteness.INCOMPLETE) {
+                    StatusTag(
+                        text = stringResource(R.string.vl_incomplete_badge),
+                        color = Warning,
+                    )
+                }
             }
 
             Text(

@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +78,8 @@ fun HomeScreen(
     discoveredHost: String = "",
     discoveredPort: String = "",
     onDiscoveredEndpointConsumed: () -> Unit = {},
+    returnVehicleProfileTitle: String? = null,
+    onReturnToVehicleLibrary: () -> Unit = {},
     viewModel: HomeViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -92,7 +95,7 @@ fun HomeScreen(
         onDiscoveredEndpointConsumed()
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().testTag("home_screen_root")) {
         TopAppBar(
             title = stringResource(R.string.home_title),
             color = MiuixTheme.colorScheme.background,
@@ -124,6 +127,35 @@ fun HomeScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(AppDimens.SectionGap),
         ) {
+            if (!returnVehicleProfileTitle.isNullOrBlank()) {
+                item(key = "return-vehicle-guide") {
+                    CarAdbCard(
+                        modifier = Modifier.testTag("home_return_vehicle_banner"),
+                        borderColor = CarAdbTheme.colors.accent.copy(alpha = 0.55f),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.vl_home_return_banner, returnVehicleProfileTitle),
+                                modifier = Modifier.weight(1f),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = CarAdbTheme.colors.text,
+                            )
+                            FlatButton(
+                                onClick = onReturnToVehicleLibrary,
+                                primary = true,
+                                modifier = Modifier.testTag("home_return_vehicle_btn"),
+                            ) {
+                                Text(stringResource(R.string.vl_return_to_guide))
+                            }
+                        }
+                    }
+                }
+            }
+
             // 1. Primary Vehicle & Connection Status Hero Card
             item {
                 DeviceStatusHeroCard(

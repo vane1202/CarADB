@@ -6,9 +6,12 @@ import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.DeviceInfo
 import com.sky22333.skyadb.repository.AdbRepository
+import com.sky22333.skyadb.vehicle.VehicleSnapshot
 import com.sky22333.skyadb.vehicle.library.CapabilityStatus
 import com.sky22333.skyadb.vehicle.library.ConnectedDeviceIdentity
-import com.sky22333.skyadb.vehicle.library.VehicleBrandFilter
+import com.sky22333.skyadb.vehicle.library.CurrentSessionReadStatus
+import com.sky22333.skyadb.vehicle.library.SessionReadResultEvaluator
+import com.sky22333.skyadb.vehicle.library.VehicleBrandSelection
 import com.sky22333.skyadb.vehicle.library.VehicleGuideDocument
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryFilterEngine
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryLocalState
@@ -27,16 +30,19 @@ import kotlinx.coroutines.launch
 data class VehicleLibraryUiState(
     val loading: Boolean = true,
     val profiles: List<VehicleLibraryProfile> = emptyList(),
+    val availableBrands: List<String> = emptyList(),
     val filteredProfiles: List<VehicleLibraryProfile> = emptyList(),
     val guides: Map<String, VehicleGuideDocument> = emptyMap(),
     val loadWarnings: List<String> = emptyList(),
     val query: String = "",
-    val brandFilter: VehicleBrandFilter = VehicleBrandFilter.ALL,
+    val brandSelection: VehicleBrandSelection = VehicleBrandSelection.All,
     val statusFilter: VehicleStatusFilter = VehicleStatusFilter.ALL,
     val favoritesOnly: Boolean = false,
     val selectedProfileId: String? = null,
+    val selectedDetailTab: Int = 0,
     val localState: VehicleLibraryLocalState = VehicleLibraryLocalState(),
     val deviceMatch: VehicleMatchResult = VehicleMatchResult.Disconnected,
+    val sessionReadStatus: CurrentSessionReadStatus = CurrentSessionReadStatus.Disconnected,
 ) {
     val selectedProfile: VehicleLibraryProfile?
         get() = profiles.firstOrNull { it.id == selectedProfileId }
@@ -46,7 +52,7 @@ data class VehicleLibraryUiState(
 
     val hasActiveFilter: Boolean
         get() = query.isNotBlank() ||
-            brandFilter != VehicleBrandFilter.ALL ||
+            brandSelection != VehicleBrandSelection.All ||
             statusFilter != VehicleStatusFilter.ALL ||
             favoritesOnly
 }
@@ -58,7 +64,15 @@ class VehicleLibraryViewModel(
     private val mutableState = MutableStateFlow(VehicleLibraryUiState())
     val uiState: StateFlow<VehicleLibraryUiState> = mutableState.asStateFlow()
 
-    private var latestConnectedIdentity: ConnectedDeviceIdentity? = null
+    private data class LiveConnectionSnapshot(
+        val connected: Boolean = false,
+        val deviceLabel: String? = null,
+        val sessionId: Long? = null,
+        val identity: ConnectedDeviceIdentity? = null,
+        val snapshot: VehicleSnapshot? = null,
+    )
+
+    private var latestConnection = LiveConnectionSnapshot()
 
     init {
         viewModelScope.launch {
@@ -68,6 +82,7 @@ class VehicleLibraryViewModel(
                     current.copy(
                         loading = false,
                         profiles = loaded.profiles,
+                        availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
                         guides = loaded.guides,
                         loadWarnings = loaded.warnings,
                         selectedProfileId = current.selectedProfileId ?: loaded.profiles.firstOrNull()?.id,
@@ -84,26 +99,30 @@ class VehicleLibraryViewModel(
             }
         }
 
-        // Passive read-only observation: never initiates connect, refresh, shell, or AI calls.
+        // Passive read-only observation: never initiates connect, refresh, shell, network, or AI calls.
         viewModelScope.launch {
             combine(
                 adbRepository.recentDevices,
                 adbRepository.selectedDeviceInfo,
                 adbRepository.vehicleSessionId,
-            ) { devices, info, sessionId ->
-                val connected = devices.firstOrNull { it.connectionState == ConnectionState.Connected }
-                if (connected == null && sessionId == null) {
-                    null
+                adbRepository.currentVehicleSnapshot,
+            ) { devices, info, sessionId, snapshot ->
+                val connectedDevice = devices.firstOrNull { it.connectionState == ConnectionState.Connected }
+                val isConnected = connectedDevice != null && sessionId != null
+                if (!isConnected) {
+                    LiveConnectionSnapshot(connected = false)
                 } else {
-                    info.toConnectedIdentity()
-                }
-            }.collect { identity ->
-                latestConnectedIdentity = identity
-                mutableState.update { current ->
-                    current.copy(
-                        deviceMatch = VehicleLibraryMatcher.match(identity, current.profiles),
+                    LiveConnectionSnapshot(
+                        connected = true,
+                        deviceLabel = connectedDevice.name,
+                        sessionId = sessionId,
+                        identity = info.toConnectedIdentity(),
+                        snapshot = snapshot,
                     )
                 }
+            }.collect { live ->
+                latestConnection = live
+                mutableState.update { current -> applyDerived(current) }
             }
         }
     }
@@ -112,8 +131,8 @@ class VehicleLibraryViewModel(
         mutableState.update { current -> applyDerived(current.copy(query = query)) }
     }
 
-    fun onBrandFilterChanged(filter: VehicleBrandFilter) {
-        mutableState.update { current -> applyDerived(current.copy(brandFilter = filter)) }
+    fun onBrandSelectionChanged(selection: VehicleBrandSelection) {
+        mutableState.update { current -> applyDerived(current.copy(brandSelection = selection)) }
     }
 
     fun onStatusFilterChanged(filter: VehicleStatusFilter) {
@@ -129,7 +148,7 @@ class VehicleLibraryViewModel(
             applyDerived(
                 current.copy(
                     query = "",
-                    brandFilter = VehicleBrandFilter.ALL,
+                    brandSelection = VehicleBrandSelection.All,
                     statusFilter = VehicleStatusFilter.ALL,
                     favoritesOnly = false,
                 ),
@@ -139,10 +158,17 @@ class VehicleLibraryViewModel(
 
     fun selectProfile(profileId: String, recordRecent: Boolean = true) {
         if (mutableState.value.profiles.none { it.id == profileId }) return
-        mutableState.update { it.copy(selectedProfileId = profileId) }
+        mutableState.update { current ->
+            val resetTab = if (current.selectedProfileId == profileId) current.selectedDetailTab else 0
+            applyDerived(current.copy(selectedProfileId = profileId, selectedDetailTab = resetTab))
+        }
         if (recordRecent) {
             viewModelScope.launch { libraryRepository.localStore.recordView(profileId) }
         }
+    }
+
+    fun onDetailTabSelected(tabIndex: Int) {
+        mutableState.update { it.copy(selectedDetailTab = tabIndex.coerceIn(0, 3)) }
     }
 
     fun toggleFavorite(profileId: String) {
@@ -151,19 +177,25 @@ class VehicleLibraryViewModel(
 
     fun toggleStepChecked(profile: VehicleLibraryProfile, stepId: String) {
         viewModelScope.launch {
-            libraryRepository.localStore.toggleStepChecked(profile.id, profile.contentVersion, stepId)
+            libraryRepository.localStore.toggleStepChecked(profile, stepId)
+        }
+    }
+
+    fun selectBranch(profileId: String, groupId: String, branchId: String) {
+        viewModelScope.launch {
+            libraryRepository.localStore.selectBranch(profileId, groupId, branchId)
         }
     }
 
     fun acknowledgeStepsReviewed(profile: VehicleLibraryProfile) {
         viewModelScope.launch {
-            libraryRepository.localStore.acknowledgeStepsReviewed(profile.id, profile.contentVersion)
+            libraryRepository.localStore.acknowledgeStepsReviewed(profile)
         }
     }
 
     fun resetStepChecks(profile: VehicleLibraryProfile) {
         viewModelScope.launch {
-            libraryRepository.localStore.resetStepChecks(profile.id, profile.contentVersion)
+            libraryRepository.localStore.resetStepChecks(profile)
         }
     }
 
@@ -193,13 +225,29 @@ class VehicleLibraryViewModel(
         val filtered = VehicleLibraryFilterEngine.filter(
             profiles = state.profiles,
             query = state.query,
-            brandFilter = state.brandFilter,
+            brandSelection = state.brandSelection,
             statusFilter = state.statusFilter,
             favoritesOnly = state.favoritesOnly,
             favoriteIds = state.localState.favoriteIds,
         )
-        val match = VehicleLibraryMatcher.match(latestConnectedIdentity, state.profiles)
-        return state.copy(filteredProfiles = filtered, deviceMatch = match)
+        val match = VehicleLibraryMatcher.match(
+            if (latestConnection.connected) latestConnection.identity else null,
+            state.profiles,
+        )
+        val sessionRead = SessionReadResultEvaluator.evaluate(
+            activeSessionId = latestConnection.sessionId,
+            isConnected = latestConnection.connected,
+            connectedDeviceLabel = latestConnection.deviceLabel,
+            connectedIdentity = latestConnection.identity,
+            snapshot = latestConnection.snapshot,
+            selectedProfile = state.selectedProfile,
+            allProfiles = state.profiles,
+        )
+        return state.copy(
+            filteredProfiles = filtered,
+            deviceMatch = match,
+            sessionReadStatus = sessionRead,
+        )
     }
 
     private fun DeviceInfo.toConnectedIdentity(): ConnectedDeviceIdentity = ConnectedDeviceIdentity(

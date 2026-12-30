@@ -7,8 +7,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -110,12 +111,15 @@ class NavigationUiTest {
         try {
             compose.onNodeWithContentDescription(appString(R.string.nav_settings)).performClick()
             compose.mainClock.advanceTimeBy(80)
-            compose.onNodeWithText(appString(R.string.home_manual_connect_title)).assertExists()
+            // Mid-transition both outgoing Home and incoming Settings coexist inside Crossfade.
+            compose.onNodeWithTag("home_screen_root").assertExists()
+            compose.onNodeWithTag("settings_screen_root").assertExists()
             compose.onNodeWithText(appString(R.string.settings_default_port_title)).assertExists()
             compose.onNodeWithContentDescription(appString(R.string.nav_details)).performClick()
             compose.onNodeWithContentDescription(appString(R.string.nav_devices)).performClick()
             compose.mainClock.advanceTimeBy(1_000)
-            compose.onNodeWithText(appString(R.string.home_manual_connect_title)).assertIsDisplayed()
+            compose.onNodeWithTag("home_screen_root").assertIsDisplayed()
+            compose.onNodeWithTag("settings_screen_root").assertDoesNotExist()
             compose.onNodeWithText(appString(R.string.settings_default_port_title)).assertDoesNotExist()
         } finally {
             compose.mainClock.autoAdvance = true

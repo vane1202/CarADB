@@ -3,24 +3,23 @@
   <string name="nav_vehicle_library">车型库</string>
   <string name="vl_title">车型技术库</string>
   <string name="vl_offline_badge">离线可用</string>
-  <string name="vl_search_label">搜索品牌、型号、年份、平台、代号或固件</string>
+  <string name="vl_search_label">搜索品牌、型号、年份、配置、平台、固件或编号</string>
   <string name="vl_clear_search">清空搜索</string>
   <string name="vl_brand_all">全部</string>
-  <string name="vl_brand_haval">哈弗</string>
-  <string name="vl_brand_changan">长安</string>
   <string name="vl_brand_other">其他待收录</string>
   <string name="vl_status_all">全部状态</string>
-  <string name="vl_status_verified">已验证接入</string>
-  <string name="vl_status_documented">资料已收录</string>
+  <string name="vl_status_verified">CarADB 实车验证</string>
+  <string name="vl_status_documented">可操作教程</string>
+  <string name="vl_status_incomplete">资料不完整</string>
   <string name="vl_status_pending">待实测</string>
   <string name="vl_favorites_only">仅看收藏</string>
   <string name="vl_favorite_add">收藏</string>
   <string name="vl_favorite_remove">取消收藏</string>
   <string name="vl_recent_title">最近查看</string>
   <string name="vl_empty_title">尚未收录该车型</string>
-  <string name="vl_empty_message">当前搜索或筛选条件下没有匹配的离线资料。系统不会臆造未验证的进入步骤。</string>
+  <string name="vl_empty_message">当前搜索或筛选条件下没有匹配的离线资料。系统不会臆造未验证的进入步骤，可查看下方通用只读连接帮助。</string>
   <string name="vl_clear_filters">清除筛选</string>
-  <string name="vl_select_hint">请选择左侧车型查看快速接入步骤、技术文档和分项实测状态。</string>
+  <string name="vl_select_hint">请选择左侧车型查看快速接入步骤、技术档案、故障排查和实测记录。</string>
   <string name="vl_updated_at">更新：%1$s</string>
   <string name="vl_loading">正在加载离线车型技术库…</string>
   <string name="vl_warning_banner">有 %1$d 条资料存在异常已安全降级，其余可用车型已正常加载。</string>
@@ -34,43 +33,102 @@
   <string name="vl_open_library_possible">查看可能匹配档案</string>
 
   <string name="vl_tab_quick">快速接入</string>
-  <string name="vl_tab_guide">技术文档</string>
+  <string name="vl_tab_guide">技术档案</string>
+  <string name="vl_tab_troubleshoot">故障排查</string>
   <string name="vl_tab_records">实测记录</string>
 
   <string name="vl_copy_device_info">复制设备信息</string>
-  <string name="vl_go_connect">去连接设备</string>
+  <string name="vl_go_connect">前往连接车机</string>
+  <string name="vl_return_to_guide">返回车型教程</string>
+  <string name="vl_home_return_banner">正在为「%1$s」连接车机，连接后可返回核对只读读取结果</string>
+  <string name="vl_launchers_entry">桌面资源</string>
   <string name="vl_copied_info">已复制脱敏公共技术字段</string>
   <string name="vl_copied_cmd">已复制只读命令（未执行）</string>
   <string name="vl_copied_feedback">已复制脱敏实测反馈</string>
 
-  <string name="vl_field_platform">车机平台</string>
+  <string name="vl_field_year_trim">年款与配置</string>
+  <string name="vl_field_platform">车机系统</string>
+  <string name="vl_field_applicable_versions">适用版本</string>
   <string name="vl_field_android">Android / SDK</string>
   <string name="vl_field_abi">ABI</string>
   <string name="vl_field_identifiers">设备标识</string>
   <string name="vl_field_display">屏幕规格</string>
-  <string name="vl_field_storage">存储说明</string>
+  <string name="vl_field_total_storage">整机存储</string>
+  <string name="vl_field_data_partition">/data 分区</string>
   <string name="vl_field_cpu_ram">CPU / 内存</string>
   <string name="vl_field_usb_hint">USB 提示名</string>
   <string name="vl_unconfirmed">未确认</string>
-  <string name="vl_read_only_notice">离线只读参考：打开页面、检索、勾选步骤或复制内容均不会执行 ADB 写入或 AI 网络请求。</string>
+  <string name="vl_read_only_notice">离线只读参考：打开页面、检索、勾选步骤或复制内容均不会触发连接、Shell、外网、AI 请求或车机写入。</string>
 
+  <string name="vl_channel_usb">USB</string>
+  <string name="vl_channel_wireless">无线</string>
+  <string name="vl_incomplete_badge">资料不完整</string>
+  <string name="vl_missing_gaps_title">资料不完整 · 当前缺口说明</string>
+  <string name="vl_version_mismatch_badge">版本差异需核对</string>
+  <string name="vl_version_obsolete_badge">历史资料 · OTA 可能失效</string>
+
+  <string name="vl_actor_vehicle">车机</string>
+  <string name="vl_actor_phone">手机或平板</string>
+  <string name="vl_actor_both">两端</string>
+  <string name="vl_actor_caradb">CarADB</string>
+
+  <string name="vl_tutorial_progress_title">教程进度</string>
   <string name="vl_steps_progress">已勾选 %1$d / %2$d</string>
   <string name="vl_steps_check_note">勾选仅表示操作者已完成阅读或现场操作，不自动代表验证通过。</string>
-  <string name="vl_steps_review_warning">资料内容版本已更新，请复核此前勾选的步骤状态。</string>
-  <string name="vl_steps_mark_reviewed">已复核</string>
+  <string name="vl_steps_review_warning">部分步骤内容已更新（%1$d 项待复核，%2$d 项旧步骤已替换），已保留未变化进度，请复核后再继续。</string>
+  <string name="vl_step_review_tag">内容已更新·待复核</string>
+  <string name="vl_steps_mark_reviewed">确认已复核</string>
   <string name="vl_steps_reset">重置勾选</string>
   <string name="vl_step_label">步骤 %1$d</string>
-  <string name="vl_step_menu">对应菜单</string>
-  <string name="vl_step_preconditions">前置条件</string>
+  <string name="vl_step_menu">菜单 / 接口位置</string>
+  <string name="vl_step_preconditions">前提条件</string>
+  <string name="vl_step_action">操作步骤</string>
   <string name="vl_step_expected">预期现象</string>
-  <string name="vl_step_stop">停止条件</string>
+  <string name="vl_step_on_failure">失败后怎么办</string>
+  <string name="vl_step_stop">何时停止</string>
+  <string name="vl_step_source">资料来源</string>
   <string name="vl_step_auth_required">授权与安全提示</string>
+
+  <string name="vl_recovery_title">结束与恢复（常驻）</string>
+  <string name="vl_wireless_branch_title">无线接入分支（可选）</string>
+  <string name="vl_wireless_pairing_port">配对端口</string>
+  <string name="vl_wireless_connect_port">连接端口</string>
+
+  <string name="vl_session_read_title">当前设备读取结果</string>
+  <string name="vl_session_read_disconnected">当前未连接设备，不会显示历史缓存结果。完成前置步骤后点击「前往连接车机」。</string>
+  <string name="vl_session_read_waiting">已建立会话 #%1$d（%2$s），等待本次会话返回真实只读基础数据（不沿用旧缓存）。</string>
+  <string name="vl_session_read_success">本次会话 #%1$d 读取成功</string>
+  <string name="vl_session_read_partial">本次会话 #%1$d 部分读取（成功 %2$d 项 / 失败 %3$d 项）</string>
+  <string name="vl_session_read_failed">本次会话 #%1$d 只读采集失败（%2$d 项异常）</string>
+  <string name="vl_session_succeeded_items">已读取项</string>
+  <string name="vl_session_failed_items">未读取 / 失败项</string>
+  <string name="vl_session_relation_exact">当前连接设备与本档案精确匹配</string>
+  <string name="vl_session_relation_unverified">当前连接设备型号命中本档案，但固件/SDK 未验证</string>
+  <string name="vl_session_relation_possible">当前连接设备与本档案仅部分字段疑似匹配</string>
+  <string name="vl_session_relation_different">注意：当前连接设备与本档案不一致或尚未识别</string>
+
+  <string name="vl_troubleshoot_intro">优先对照症状与排查顺序；以下条目覆盖 USB 与无线高频问题，不涉及任何写入或绕过操作。</string>
+  <string name="vl_troubleshoot_symptom">症状</string>
+  <string name="vl_troubleshoot_first_checks">优先检查</string>
+  <string name="vl_troubleshoot_next_steps">下一步</string>
+  <string name="vl_troubleshoot_stop">停止条件</string>
+  <string name="vl_open_redacted_logs">查看脱敏诊断日志</string>
+
+  <string name="vl_unknown_help_title">未知车型通用只读连接帮助</string>
+  <string name="vl_unknown_help_toggle">查看通用帮助</string>
+  <string name="vl_unknown_help_collapse">收起通用帮助</string>
+
   <string name="vl_readonly_cmds_title">只读查询命令（仅复制，不执行）</string>
-  <string name="vl_readonly_cmds_hint">来源为项目 VehicleQuery 只读白名单；首版不提供任何写入命令按钮。</string>
+  <string name="vl_readonly_cmds_hint">来源为项目 VehicleQuery 只读白名单；仅提供复制，不自动执行命令。</string>
   <string name="vl_copy_cmd_btn">复制</string>
 
-  <string name="vl_guide_empty">当前车型暂无可用的离线技术文档正文。</string>
-  <string name="vl_sources_title">来源与授权说明</string>
+  <string name="vl_guide_empty">当前车型暂无可用的离线技术档案正文。</string>
+  <string name="vl_sources_title">资料来源与核对记录</string>
+  <string name="vl_source_checked_date">核对日期：%1$s</string>
+  <string name="vl_source_firmware">适用固件：%1$s</string>
+  <string name="vl_source_proven">佐证内容：%1$s</string>
+  <string name="vl_source_single_badge">单一来源</string>
+  <string name="vl_source_conflict">资料冲突提示：%1$s</string>
   <string name="vl_open_source">外部打开</string>
 
   <string name="vl_capabilities_title">内置能力基线状态</string>
@@ -92,9 +150,9 @@
   <string name="vl_dialog_sensitive_warn">检测到疑似敏感内容（IP/VIN/邮箱/密码），保存前将自动脱敏处理。</string>
   <string name="vl_dialog_save">保存记录</string>
 
-  <string name="vl_status_badge_unknown">未确认</string>
-  <string name="vl_status_badge_reported">社区参考·待实测</string>
+  <string name="vl_status_badge_unknown">待验证</string>
+  <string name="vl_status_badge_reported">社区参考</string>
   <string name="vl_status_badge_observed">车主观察</string>
-  <string name="vl_status_badge_verified">实车通过</string>
-  <string name="vl_status_badge_failed">实车失败</string>
+  <string name="vl_status_badge_verified">CarADB 实车验证</string>
+  <string name="vl_status_badge_failed">失败</string>
 </resources>

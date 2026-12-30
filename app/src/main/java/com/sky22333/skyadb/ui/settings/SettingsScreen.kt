@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -111,7 +112,7 @@ private fun SettingsContent(
     var language by remember(configuration) { mutableStateOf(AppLanguage.current()) }
     var editing by rememberSaveable { mutableStateOf<SettingField?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().testTag("settings_screen_root")) {
         TopAppBar(title = stringResource(R.string.settings_title), color = MiuixTheme.colorScheme.background)
 
         LazyColumn(

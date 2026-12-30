@@ -28,6 +28,19 @@ object VehicleLibraryValidator {
         RegexOption.IGNORE_CASE,
     )
 
+    // Guard against leaking maintenance dialer codes, secret formulas, or bypass credentials into built-in offline guides.
+    private val forbiddenMaintenancePatterns = listOf(
+        Regex("""adayo2002""", RegexOption.IGNORE_CASE),
+        Regex("""@Fygw50\*"""),
+        Regex("""\*#\*#\d+#\*#\*"""),
+        Regex("""\*#\d{4,}#\*"""),
+        Regex("""#\*\d{4,}"""),
+        Regex("""802018"""),
+        Regex("""0431CcHq""", RegexOption.IGNORE_CASE),
+        Regex("""HS5@cchq""", RegexOption.IGNORE_CASE),
+        Regex("""\*#34434ab|\*#4435ab|\*#1138ab|\*#1831aa""", RegexOption.IGNORE_CASE),
+    )
+
     fun isSafeRelativeAssetPath(
         path: String,
         requiredPrefix: String,
@@ -73,6 +86,12 @@ object VehicleLibraryValidator {
             secretKeywordPattern.containsMatchIn(text)
     }
 
+    fun findForbiddenMaintenanceSecrets(text: String): List<String> {
+        return forbiddenMaintenancePatterns.mapNotNull { pattern ->
+            pattern.find(text)?.value
+        }
+    }
+
     fun redactFeedbackNote(note: String, maxLength: Int = 200): String {
         return sanitizeText(note)
             .replace(ipv4Pattern, "[IP]")
@@ -94,6 +113,7 @@ fun VehicleLibraryProfile.publicTechSummary(): String = buildList {
     if (year.isNotBlank()) add("year=$year")
     if (trim.isNotBlank()) add("trim=$trim")
     platform?.takeIf(String::isNotBlank)?.let { add("platform=$it") }
+    if (applicableVersions.isNotBlank()) add("applicableVersions=$applicableVersions")
     androidRelease?.takeIf(String::isNotBlank)?.let { add("android=$it") }
     sdk?.let { add("sdk=$it") }
     abi?.takeIf(String::isNotBlank)?.let { add("abi=$it") }
@@ -105,7 +125,13 @@ fun VehicleLibraryProfile.publicTechSummary(): String = buildList {
     }
     densityDpi?.let { add("densityDpi=$it") }
     screenInches?.takeIf(String::isNotBlank)?.let { add("screenInches=$it") }
-    storageLabel?.takeIf(String::isNotBlank)?.let { add("storage=$it") }
+    totalStorageLabel?.takeIf(String::isNotBlank)?.let { add("totalStorage=$it") }
+    dataPartitionLabel?.takeIf(String::isNotBlank)?.let { add("dataPartition=$it") }
+    if (totalStorageLabel.isNullOrBlank() && dataPartitionLabel.isNullOrBlank()) {
+        storageLabel?.takeIf(String::isNotBlank)?.let { add("storage=$it") }
+    }
+    add("usbEvidence=${usbEvidence.status.name.lowercase()}")
+    add("wirelessEvidence=${wirelessEvidence.status.name.lowercase()}")
     firmwareIdentifiers.forEach { (key, value) ->
         add("$key=${VehicleLibraryValidator.redactFeedbackNote(value, 64)}")
     }

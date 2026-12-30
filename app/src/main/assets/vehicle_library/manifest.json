@@ -1,9 +1,18 @@
 {
-  "schemaVersion": 1,
-  "contentVersion": "2026-12-26.2",
-  "generatedAt": "2026-12-26",
+  "schemaVersion": 2,
+  "contentVersion": "2026-12-30.1",
+  "generatedAt": "2026-12-30",
   "profiles": [
     "profiles/CA-0001.json",
-    "profiles/CA-0002.json"
+    "profiles/CA-0002.json",
+    "profiles/CA-0003.json",
+    "profiles/CA-0004.json",
+    "profiles/CA-0005.json",
+    "profiles/CA-0006.json",
+    "profiles/CA-0007.json",
+    "profiles/CA-0008.json",
+    "profiles/CA-0009.json",
+    "profiles/CA-0010.json",
+    "profiles/CA-0011.json"
   ]
 }
