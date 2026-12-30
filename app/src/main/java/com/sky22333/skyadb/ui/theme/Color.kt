@@ -38,6 +38,13 @@ data class CarAdbColorScheme(
     val codeText: Color,
     val chart: Color,
     val chartGrid: Color,
+    val surfaceSunk: Color,
+    val heroTop: Color,
+    val heroBottom: Color,
+    val onHero: Color,
+    val onHeroSecondary: Color,
+    val insetTileTop: Color,
+    val insetTileBottom: Color,
 )
 
 val CarAdbLightColors = CarAdbColorScheme(
@@ -66,6 +73,13 @@ val CarAdbLightColors = CarAdbColorScheme(
     codeText = Color(0xFFD7E1EE),
     chart = SignalMint,
     chartGrid = Color(0xFFE6EBF1),
+    surfaceSunk = Color(0xFFEAECEF),
+    heroTop = Color(0xFF13294B),
+    heroBottom = BrandNavy,
+    onHero = Color(0xFFF4F7FA),
+    onHeroSecondary = Color(0xFF9FB0C4),
+    insetTileTop = Color(0xFFFBFBFD),
+    insetTileBottom = Color(0xFFF0F2F6),
 )
 
 val CarAdbDarkColors = CarAdbColorScheme(
@@ -94,6 +108,13 @@ val CarAdbDarkColors = CarAdbColorScheme(
     codeText = Color(0xFFD7E1EE),
     chart = SignalMint,
     chartGrid = Color(0xFF1C2F47),
+    surfaceSunk = Color(0xFF0A1626),
+    heroTop = Color(0xFF10243E),
+    heroBottom = Color(0xFF07121F),
+    onHero = Color(0xFFF2F6FA),
+    onHeroSecondary = Color(0xFF8EA3BC),
+    insetTileTop = Color(0xFF13253D),
+    insetTileBottom = Color(0xFF0E1E33),
 )
 
 val LocalCarAdbColors = staticCompositionLocalOf { CarAdbLightColors }

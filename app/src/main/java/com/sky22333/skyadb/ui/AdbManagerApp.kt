@@ -141,12 +141,15 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
         else -> MiuixTheme.colorScheme.background
     }
     val lightSystemBarIcons = current != MirrorRoute && MiuixTheme.colorScheme.background.luminance() > 0.5f
+    val darkHeroActive = current == RootRoute &&
+        (selectedTab == AppDestination.Home.route || selectedTab == AppDestination.Device.route)
+    val lightStatusBarIcons = lightSystemBarIcons && !darkHeroActive
     SideEffect {
         activity?.window?.let { window ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
             window.decorView.setBackgroundColor(systemBarBackground.toArgb())
             WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = lightSystemBarIcons
+                isAppearanceLightStatusBars = lightStatusBarIcons
                 isAppearanceLightNavigationBars = lightSystemBarIcons
             }
         }

@@ -9,6 +9,8 @@ object AppDimens {
     val TagRadius = 8.dp
     val ControlRadius = 12.dp
     val CardRadius = 16.dp
+    val PanelRadius = 22.dp
     val DialogRadius = 24.dp
+    val HeroBottomRadius = 34.dp
     val PillRadius = 999.dp
 }

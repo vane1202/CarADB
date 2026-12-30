@@ -23,5 +23,9 @@ class ThemeTokensTest {
         assertNotEquals(CarAdbDarkColors.text, CarAdbDarkColors.surface)
         assertEquals(Color(0xFF00875F), CarAdbLightColors.accentText)
         assertEquals(Color(0xFF3DDBAE), CarAdbDarkColors.accentText)
+        assertNotEquals(CarAdbLightColors.surfaceSunk, CarAdbLightColors.surface)
+        assertNotEquals(CarAdbDarkColors.surfaceSunk, CarAdbDarkColors.surface)
+        assertNotEquals(CarAdbLightColors.heroBottom, CarAdbLightColors.onHero)
+        assertNotEquals(CarAdbDarkColors.heroBottom, CarAdbDarkColors.onHero)
     }
 }
