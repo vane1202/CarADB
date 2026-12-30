@@ -30,8 +30,12 @@ import com.sky22333.skyadb.vehicle.library.VehicleLibraryLocalStore
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryLoader
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryProfile
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryRepository
+import com.sky22333.skyadb.vehicle.library.VehicleMatchResult
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -214,7 +218,10 @@ class VehicleLibrarySessionRefreshTest {
         override fun isActiveUsbDevice(deviceName: String) = false
     }
 
-    private fun testLibraryRepository(): VehicleLibraryRepository {
+    private fun testLibraryRepository(
+        loadStarted: CountDownLatch? = null,
+        allowLoad: CountDownLatch? = null,
+    ): VehicleLibraryRepository {
         val assets = object : AssetTextSource {
             private val files = mapOf(
                 "manifest.json" to """
@@ -249,7 +256,13 @@ class VehicleLibrarySessionRefreshTest {
                     }
                 """.trimIndent(),
             )
-            override fun openText(relativePath: String): String? = files[relativePath]
+            override fun openText(relativePath: String): String? {
+                if (relativePath == "manifest.json" && allowLoad != null) {
+                    loadStarted?.countDown()
+                    assertTrue("Timed out waiting for test load gate", allowLoad.await(5, TimeUnit.SECONDS))
+                }
+                return files[relativePath]
+            }
             override fun exists(relativePath: String): Boolean = files.containsKey(relativePath)
         }
         return VehicleLibraryRepository(loader = VehicleLibraryLoader(assets), localStore = InMemoryLocalStore())
@@ -266,6 +279,10 @@ class VehicleLibrarySessionRefreshTest {
                 adbRepository = fakeAdb,
                 workScopeOverride = scope,
             )
+            // Wait deterministically for offline catalog load to finish and select CA-0001 (without waiting on match result).
+            withTimeout(2_000) {
+                vm.uiState.first { !it.loading && it.selectedProfileId == "CA-0001" }
+            }
             val session = VehicleSession(scope, fakeAdb)
 
             val h6Info = testDeviceInfo(
@@ -281,10 +298,14 @@ class VehicleLibrarySessionRefreshTest {
 
             // 1. First read in session #10 succeeds.
             session.refresh()
-            val firstStatus = withTimeout(2_000) {
-                vm.uiState.first { it.sessionReadStatus is CurrentSessionReadStatus.Available }
-                    .sessionReadStatus as CurrentSessionReadStatus.Available
+            val firstState = withTimeout(2_000) {
+                vm.uiState.first {
+                    !it.loading &&
+                        it.selectedProfileId == "CA-0001" &&
+                        it.sessionReadStatus is CurrentSessionReadStatus.Available
+                }
             }
+            val firstStatus = firstState.sessionReadStatus as CurrentSessionReadStatus.Available
             assertEquals(10L, firstStatus.sessionId)
             assertEquals(SessionReadOutcome.SUCCESS, firstStatus.outcome)
             assertEquals(SessionProfileRelation.EXACT_MATCH, firstStatus.relationToSelectedProfile)
@@ -338,16 +359,135 @@ class VehicleLibrarySessionRefreshTest {
                 )
             }
             session.refresh()
-            val retried = withTimeout(2_000) {
+            val retriedPartial = withTimeout(2_000) {
                 vm.uiState.first { it.sessionReadStatus is CurrentSessionReadStatus.Available }
                     .sessionReadStatus as CurrentSessionReadStatus.Available
             }
-            assertEquals(10L, retried.sessionId)
-            assertEquals(SessionReadOutcome.PARTIAL, retried.outcome)
-            assertEquals(clock, retried.snapshot.capturedAtMillis)
-            assertEquals(1, retried.failedFields.size)
-            assertEquals(VehicleError.DENIED, retried.failedFields.single().error)
+            assertEquals(10L, retriedPartial.sessionId)
+            assertEquals(SessionReadOutcome.PARTIAL, retriedPartial.outcome)
+            assertEquals(SessionProfileRelation.EXACT_MATCH, retriedPartial.relationToSelectedProfile)
+            assertEquals(clock, retriedPartial.snapshot.capturedAtMillis)
+            assertEquals(1, retriedPartial.failedFields.size)
+            assertEquals(VehicleError.DENIED, retriedPartial.failedFields.single().error)
+
+            // 4. Subsequent whole-round failure followed by full-success retry in SAME session #10.
+            val partialTimestamp = clock
+            clock += 4_000L
+            fakeAdb.reader = { throw IOException("transient read error") }
+            session.refresh()
+            val failedAgain = withTimeout(2_000) {
+                vm.uiState.first { it.sessionReadStatus is CurrentSessionReadStatus.RefreshFailed }
+                    .sessionReadStatus as CurrentSessionReadStatus.RefreshFailed
+            }
+            assertEquals(10L, failedAgain.sessionId)
+            assertEquals(clock, failedAgain.failedAtMillis)
+            assertEquals(partialTimestamp, failedAgain.previousSnapshot?.capturedAtMillis)
+
+            clock += 5_000L
+            fakeAdb.reader = { sid ->
+                VehicleSnapshot(
+                    manufacturer = "Great_Wall",
+                    model = "Motors-CQ9056",
+                    device = "g6sa",
+                    androidVersion = "8.1.0",
+                    sdk = 27,
+                    storage = DataStorage(totalKiB = 5_954_664L, usedKiB = 2_000_000L, availableKiB = 3_954_664L),
+                    capturedAtMillis = clock,
+                    sessionId = sid,
+                    errors = emptyMap(),
+                )
+            }
+            session.refresh()
+            val retriedFull = withTimeout(2_000) {
+                vm.uiState.first { it.sessionReadStatus is CurrentSessionReadStatus.Available }
+                    .sessionReadStatus as CurrentSessionReadStatus.Available
+            }
+            assertEquals(10L, retriedFull.sessionId)
+            assertEquals(SessionReadOutcome.SUCCESS, retriedFull.outcome)
+            assertEquals(SessionProfileRelation.EXACT_MATCH, retriedFull.relationToSelectedProfile)
+            assertTrue(retriedFull.failedFields.isEmpty())
+            assertEquals(clock, retriedFull.snapshot.capturedAtMillis)
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun profilesLoadedAfterInitialReadAutomaticallyMatchWithoutRefreshingAgain() = runBlocking {
+        var clock = 1_700_000_050_000L
+        val fakeAdb = FakeAdbRepository(nowMillis = { clock })
+        val readCount = AtomicInteger(0)
+        fakeAdb.reader = { sid ->
+            readCount.incrementAndGet()
+            VehicleSnapshot(
+                manufacturer = "Great_Wall",
+                model = "Motors-CQ9056",
+                device = "g6sa",
+                androidVersion = "8.1.0",
+                sdk = 27,
+                capturedAtMillis = clock,
+                sessionId = sid,
+            )
+        }
+
+        val loadStarted = CountDownLatch(1)
+        val allowLoad = CountDownLatch(1)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = VehicleLibraryViewModel(
+                libraryRepository = testLibraryRepository(
+                    loadStarted = loadStarted,
+                    allowLoad = allowLoad,
+                ),
+                adbRepository = fakeAdb,
+                workScopeOverride = scope,
+            )
+            assertTrue("Catalog load should start on IO", loadStarted.await(5, TimeUnit.SECONDS))
+            assertTrue("Catalog must still be loading while gated", vm.uiState.value.loading)
+
+            // Connect and complete initial device read BEFORE vehicle profiles finish loading.
+            val session = VehicleSession(scope, fakeAdb)
+            fakeAdb.connectDevice(
+                sessionId = 15L,
+                name = "H6 USB",
+                info = testDeviceInfo(
+                    brand = "Great_Wall",
+                    manufacturer = "Great_Wall",
+                    model = "Motors-CQ9056",
+                    device = "g6sa",
+                    androidVersion = "8.1.0",
+                    sdk = "27",
+                ),
+            )
+            session.refresh()
+            val earlyStatus = withTimeout(2_000) {
+                vm.uiState.first { it.sessionReadStatus is CurrentSessionReadStatus.Available }
+                    .sessionReadStatus as CurrentSessionReadStatus.Available
+            }
+            assertEquals(15L, earlyStatus.sessionId)
+            assertEquals(SessionReadOutcome.SUCCESS, earlyStatus.outcome)
+            assertTrue("Catalog should still be loading when first read arrives", vm.uiState.value.loading)
+            assertEquals(SessionProfileRelation.DIFFERENT_OR_UNKNOWN_DEVICE, earlyStatus.relationToSelectedProfile)
+            assertEquals(1, readCount.get())
+
+            // Now allow catalog loading to complete: ViewModel must re-evaluate match automatically with zero extra reads.
+            allowLoad.countDown()
+            val settled = withTimeout(2_000) {
+                vm.uiState.first {
+                    !it.loading &&
+                        it.selectedProfileId == "CA-0001" &&
+                        it.sessionReadStatus is CurrentSessionReadStatus.Available
+                }
+            }
+            val settledStatus = settled.sessionReadStatus as CurrentSessionReadStatus.Available
+            assertEquals(15L, settledStatus.sessionId)
+            assertEquals(SessionReadOutcome.SUCCESS, settledStatus.outcome)
+            assertEquals(SessionProfileRelation.EXACT_MATCH, settledStatus.relationToSelectedProfile)
+            assertTrue(settled.deviceMatch is VehicleMatchResult.Matched)
+            assertEquals("CA-0001", (settled.deviceMatch as VehicleMatchResult.Matched).candidate.profile.id)
+            assertEquals("Must not trigger an extra ADB read after profiles load", 1, readCount.get())
+        } finally {
+            allowLoad.countDown()
             scope.cancel()
         }
     }
