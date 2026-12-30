@@ -26,29 +26,13 @@
 - 采用 **CarADB Design System 1.1 × Halcyon Console**（深海军蓝 `#0B1F3A` / 信号薄荷绿 `#00C896` / 凹槽冷灰 `#EAECEF` / 深色 `#0A1626`）
 - 支持浅色与深色主题，统一深色弧形 Hero、凹槽托盘 × 1dp 描边白卡双层表面、双圆环指标与等宽数据排版规范
 
-## 设计与实机预览（2× 高清 · 17 页全量）
+## 设计与实机预览
 
-> 核心页面（`02` 首页、`03` 设备详情、`06 / 07` 性能诊断、`13` 车型技术知识库、`15` 设置页面）已替换为 **Halcyon Console** 风格实机浅/深色渲染图，其余页面为 Design System 1.0 高清设计稿。
+> 核心页面（首页 / 设备详情 / 性能诊断 / 车型技术库 / 设置）浅色与深色实机渲染总览：
 
-| 页面 | 浅色主题 | 深色主题 |
-| --- | --- | --- |
-| **01 品牌启动页** | <img src="docs/img/design/01_品牌启动页_light.png" width="220"> | <img src="docs/img/design/01_品牌启动页_dark.png" width="220"> |
-| **02 设备连接首页** | <img src="docs/img/design/02_设备连接首页_light.png" width="220"> | <img src="docs/img/design/02_设备连接首页_dark.png" width="220"> |
-| **03 车型与设备详情** | <img src="docs/img/design/03_车型与设备详情_light.png" width="220"> | <img src="docs/img/design/03_车型与设备详情_dark.png" width="220"> |
-| **04 应用管理** | <img src="docs/img/design/04_应用管理_light.png" width="220"> | <img src="docs/img/design/04_应用管理_dark.png" width="220"> |
-| **05 第三方应用全屏管理** | <img src="docs/img/design/05_第三方应用全屏管理_light.png" width="220"> | <img src="docs/img/design/05_第三方应用全屏管理_dark.png" width="220"> |
-| **06 CPU 性能诊断** | <img src="docs/img/design/06_CPU性能诊断_light.png" width="220"> | <img src="docs/img/design/06_CPU性能诊断_dark.png" width="220"> |
-| **07 内存与进程诊断** | <img src="docs/img/design/07_内存与进程诊断_light.png" width="220"> | <img src="docs/img/design/07_内存与进程诊断_dark.png" width="220"> |
-| **08 存储分析** | <img src="docs/img/design/08_存储分析_light.png" width="220"> | <img src="docs/img/design/08_存储分析_dark.png" width="220"> |
-| **09 USB 诊断** | <img src="docs/img/design/09_USB诊断_light.png" width="220"> | <img src="docs/img/design/09_USB诊断_dark.png" width="220"> |
-| **10 ADB Shell 终端** | <img src="docs/img/design/10_ADB_Shell终端_light.png" width="220"> | <img src="docs/img/design/10_ADB_Shell终端_dark.png" width="220"> |
-| **11 AI 助手对话** | <img src="docs/img/design/11_AI助手对话_light.png" width="220"> | <img src="docs/img/design/11_AI助手对话_dark.png" width="220"> |
-| **12 AI 命令执行与风险确认** | <img src="docs/img/design/12_AI命令执行与风险确认_light.png" width="220"> | <img src="docs/img/design/12_AI命令执行与风险确认_dark.png" width="220"> |
-| **13 车型技术知识库** | <img src="docs/img/design/13_车型技术知识库_light.png" width="220"> | <img src="docs/img/design/13_车型技术知识库_dark.png" width="220"> |
-| **14 第三方车机桌面资源库** | <img src="docs/img/design/14_第三方车机桌面资源库_light.png" width="220"> | <img src="docs/img/design/14_第三方车机桌面资源库_dark.png" width="220"> |
-| **15 设置页面** | <img src="docs/img/design/15_设置页面_light.png" width="220"> | <img src="docs/img/design/15_设置页面_dark.png" width="220"> |
-| **16 诊断日志与导出** | <img src="docs/img/design/16_诊断日志与导出_light.png" width="220"> | <img src="docs/img/design/16_诊断日志与导出_dark.png" width="220"> |
-| **17 关于 CarADB** | <img src="docs/img/design/17_关于CarADB_light.png" width="220"> | <img src="docs/img/design/17_关于CarADB_dark.png" width="220"> |
+<p align="center">
+  <img src="docs/img/design/CarADB_Halcyon_5页浅深色实机总览.png" alt="CarADB Halcyon Console 核心页面浅色与深色实机总览" width="100%">
+</p>
 
 ## 技术栈
 
