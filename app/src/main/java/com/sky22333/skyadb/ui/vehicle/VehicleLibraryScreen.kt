@@ -1,6 +1,8 @@
 package com.sky22333.skyadb.ui.vehicle
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,11 +12,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,12 +32,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigationevent.NavigationEventInfo
@@ -40,12 +51,17 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.ui.components.AppIcons
-import com.sky22333.skyadb.ui.components.Button
+import com.sky22333.skyadb.ui.components.CarAdbCard
 import com.sky22333.skyadb.ui.components.EmptyState
-import com.sky22333.skyadb.ui.components.FlatButton
+import com.sky22333.skyadb.ui.components.HalcyonCurvedHeroBackdrop
+import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
+import com.sky22333.skyadb.ui.components.HalcyonPillButton
+import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusPill
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import com.sky22333.skyadb.ui.theme.Success
 import com.sky22333.skyadb.ui.theme.Warning
 import com.sky22333.skyadb.vehicle.library.CapabilityStatus
@@ -56,11 +72,9 @@ import com.sky22333.skyadb.vehicle.library.VehicleLibraryProfile
 import com.sky22333.skyadb.vehicle.library.VehicleMatchKind
 import com.sky22333.skyadb.vehicle.library.VehicleMatchResult
 import com.sky22333.skyadb.vehicle.library.VehicleStatusFilter
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
@@ -109,7 +123,6 @@ fun VehicleLibraryScreen(
         onDetailTabSelected = viewModel::onDetailTabSelected,
         onToggleFavorite = viewModel::toggleFavorite,
         onGoConnectClick = { profile, stepId ->
-            // Preserve selected profile, detail open state, step progress, and list filters when navigating to Home.
             onGoConnectClick(profile.id, profile.displayTitle, stepId)
         },
         onToggleStep = viewModel::toggleStepChecked,
@@ -147,9 +160,11 @@ internal fun VehicleLibraryContent(
     onOpenLaunchersClick: () -> Unit = {},
     onOpenDiagnosticsClick: () -> Unit = {},
 ) {
+    val colors = CarAdbTheme.colors
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .background(colors.bg)
             .testTag("vehicle_library_root")
             .padding(bottom = bottomPadding),
     ) {
@@ -164,49 +179,18 @@ internal fun VehicleLibraryContent(
         )
 
         Column(modifier = Modifier.fillMaxSize()) {
-            TopAppBar(
-                title = if (showNarrowDetail) {
-                    uiState.selectedProfile?.displayTitle ?: stringResource(R.string.vl_title)
-                } else {
-                    stringResource(R.string.vl_title)
-                },
-                color = MiuixTheme.colorScheme.background,
-                navigationIcon = {
-                    if (showNarrowDetail) {
-                        IconButton(
-                            onClick = { onNarrowDetailOpenChange(false) },
-                            modifier = Modifier.testTag("vl_narrow_back"),
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = stringResource(R.string.action_back),
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (!showNarrowDetail) {
-                        Row(
-                            modifier = Modifier.padding(end = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FlatButton(onClick = onOpenLaunchersClick) {
-                                Text(stringResource(R.string.vl_launchers_entry))
-                            }
-                            StatusTag(
-                                text = stringResource(R.string.vl_offline_badge),
-                                color = Success,
-                            )
-                        }
-                    }
-                },
-            )
-
             if (isWide) {
+                VehicleLibraryCompactHeroBar(
+                    title = stringResource(R.string.vl_title),
+                    subtitle = "${uiState.profiles.size} 份离线档案 · ${uiState.availableBrands.size} 个品牌",
+                    showBack = false,
+                    onBackClick = {},
+                    onOpenLaunchersClick = onOpenLaunchersClick,
+                )
                 Row(modifier = Modifier.fillMaxSize()) {
                     VehicleLibraryListPane(
                         uiState = uiState,
+                        showCurvedHero = false,
                         highlightSelectedId = uiState.selectedProfileId,
                         onQueryChanged = onQueryChanged,
                         onBrandSelectionChanged = onBrandSelectionChanged,
@@ -215,6 +199,7 @@ internal fun VehicleLibraryContent(
                         onClearFilters = onClearFilters,
                         onSelectProfile = onSelectProfile,
                         onToggleFavorite = onToggleFavorite,
+                        onOpenLaunchersClick = onOpenLaunchersClick,
                         modifier = Modifier
                             .weight(0.42f)
                             .fillMaxHeight(),
@@ -223,7 +208,7 @@ internal fun VehicleLibraryContent(
                         modifier = Modifier
                             .width(1.dp)
                             .fillMaxHeight()
-                            .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                            .background(colors.border),
                     )
                     val selected = uiState.selectedProfile
                     if (selected != null) {
@@ -264,6 +249,13 @@ internal fun VehicleLibraryContent(
                 }
             } else if (showNarrowDetail) {
                 val selected = checkNotNull(uiState.selectedProfile)
+                VehicleLibraryCompactHeroBar(
+                    title = selected.displayTitle,
+                    subtitle = "${selected.id} · ${selected.year} · ${selected.trim}",
+                    showBack = true,
+                    onBackClick = { onNarrowDetailOpenChange(false) },
+                    onOpenLaunchersClick = null,
+                )
                 VehicleDetailPane(
                     profile = selected,
                     guide = uiState.selectedGuide,
@@ -287,6 +279,7 @@ internal fun VehicleLibraryContent(
             } else {
                 VehicleLibraryListPane(
                     uiState = uiState,
+                    showCurvedHero = true,
                     highlightSelectedId = null,
                     onQueryChanged = onQueryChanged,
                     onBrandSelectionChanged = onBrandSelectionChanged,
@@ -298,6 +291,7 @@ internal fun VehicleLibraryContent(
                         onNarrowDetailOpenChange(true)
                     },
                     onToggleFavorite = onToggleFavorite,
+                    onOpenLaunchersClick = onOpenLaunchersClick,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -305,10 +299,95 @@ internal fun VehicleLibraryContent(
     }
 }
 
+@Composable
+private fun VehicleLibraryCompactHeroBar(
+    title: String,
+    subtitle: String,
+    showBack: Boolean,
+    onBackClick: () -> Unit,
+    onOpenLaunchersClick: (() -> Unit)?,
+) {
+    val colors = CarAdbTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom)))
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (showBack) {
+            HalcyonHeroIconButton(
+                onClick = onBackClick,
+                modifier = Modifier.testTag("vl_narrow_back"),
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Back,
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = colors.onHero,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                color = colors.onHero,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = colors.onHeroSecondary,
+                fontSize = 11.5.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onOpenLaunchersClick != null) {
+            HeroFrostedPill(
+                text = stringResource(R.string.vl_launchers_entry),
+                onClick = onOpenLaunchersClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroFrostedPill(
+    text: String,
+    onClick: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(AppDimens.PillRadius)
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = colors.onHero,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VehicleLibraryListPane(
     uiState: VehicleLibraryUiState,
+    showCurvedHero: Boolean,
     highlightSelectedId: String?,
     onQueryChanged: (String) -> Unit,
     onBrandSelectionChanged: (VehicleBrandSelection) -> Unit,
@@ -317,42 +396,132 @@ private fun VehicleLibraryListPane(
     onClearFilters: () -> Unit,
     onSelectProfile: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onOpenLaunchersClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = CarAdbTheme.colors
     var showUnknownHelp by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = modifier.testTag("vl_list_pane"),
-        contentPadding = PaddingValues(AppDimens.ScreenPadding),
+        modifier = modifier
+            .background(colors.bg)
+            .testTag("vl_list_pane"),
+        contentPadding = PaddingValues(
+            top = if (showCurvedHero) 0.dp else 12.dp,
+            bottom = AppDimens.ScreenPadding,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (uiState.loading) {
-            item(key = "loading") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    Text(
-                        text = stringResource(R.string.vl_loading),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
+        // Curved Hero + Overlapping Search & Filters Panel
+        item(key = "search-and-filters") {
+            if (showCurvedHero) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    HalcyonCurvedHeroBackdrop(height = 242.dp)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.vl_title),
+                                    color = colors.onHeroSecondary,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                HeroFrostedPill(
+                                    text = stringResource(R.string.vl_launchers_entry),
+                                    onClick = onOpenLaunchersClick,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HalcyonStatusPill(
+                                    text = stringResource(R.string.vl_offline_badge),
+                                    foregroundColor = Color(0xFF4AE8BC),
+                                    backgroundColor = Color(0x2A00C896),
+                                )
+                                Text(
+                                    text = "${uiState.profiles.size} 份档案 · ${uiState.availableBrands.size} 个品牌",
+                                    color = colors.onHeroSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = stringResource(R.string.vl_title),
+                                    color = colors.onHero,
+                                    fontSize = 22.sp,
+                                    lineHeight = 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                )
+                                Text(
+                                    text = "离线只读查阅 · USB / 无线独立证据与实车排障",
+                                    color = colors.onHeroSecondary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        VehicleFilterPanel(
+                            uiState = uiState,
+                            onQueryChanged = onQueryChanged,
+                            onBrandSelectionChanged = onBrandSelectionChanged,
+                            onStatusFilterChanged = onStatusFilterChanged,
+                            onFavoritesOnlyChanged = onFavoritesOnlyChanged,
+                            onSelectProfile = onSelectProfile,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
                 }
+            } else {
+                VehicleFilterPanel(
+                    uiState = uiState,
+                    onQueryChanged = onQueryChanged,
+                    onBrandSelectionChanged = onBrandSelectionChanged,
+                    onStatusFilterChanged = onStatusFilterChanged,
+                    onFavoritesOnlyChanged = onFavoritesOnlyChanged,
+                    onSelectProfile = onSelectProfile,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
             }
         }
 
-        if (uiState.deviceMatch !is VehicleMatchResult.Disconnected) {
-            item(key = "match-banner") {
-                DeviceMatchBanner(
-                    matchResult = uiState.deviceMatch,
-                    onOpenProfile = onSelectProfile,
-                )
+        if (uiState.loading) {
+            item(key = "loading") {
+                CarAdbCard(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(
+                            text = stringResource(R.string.vl_loading),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colors.text2,
+                        )
+                    }
+                }
             }
         }
 
         if (uiState.loadWarnings.isNotEmpty()) {
             item(key = "warnings") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(12.dp),
+                CarAdbCard(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    borderColor = Warning.copy(alpha = 0.5f),
                 ) {
                     Text(
                         text = stringResource(R.string.vl_warning_banner, uiState.loadWarnings.size),
@@ -363,7 +532,140 @@ private fun VehicleLibraryListPane(
             }
         }
 
-        item(key = "search-and-filters") {
+        val recentProfiles = if (!uiState.hasActiveFilter) {
+            uiState.localState.recentViews.mapNotNull { entry ->
+                uiState.profiles.firstOrNull { it.id == entry.profileId }
+            }
+        } else emptyList()
+
+        if (recentProfiles.isNotEmpty()) {
+            item(key = "recent-section") {
+                HalcyonRecessedPanel(
+                    title = stringResource(R.string.vl_recent_title),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        recentProfiles.take(5).forEach { profile ->
+                            FilterPill(
+                                label = "${profile.id} ${profile.model}",
+                                selected = false,
+                                onClick = { onSelectProfile(profile.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!uiState.loading && uiState.filteredProfiles.isEmpty()) {
+            item(key = "empty") {
+                HalcyonRecessedPanel(
+                    title = "匹配结果",
+                    meta = "0 份档案",
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    CarAdbCard {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            EmptyState(
+                                title = stringResource(R.string.vl_empty_title),
+                                message = stringResource(R.string.vl_empty_message),
+                            )
+                            if (uiState.hasActiveFilter) {
+                                HalcyonPillButton(
+                                    text = stringResource(R.string.vl_clear_filters),
+                                    onClick = onClearFilters,
+                                    primary = true,
+                                )
+                            }
+                        }
+                    }
+                    UnknownVehicleHelpCard(
+                        expanded = true,
+                        onToggle = { showUnknownHelp = !showUnknownHelp },
+                    )
+                }
+            }
+        } else {
+            item(key = "profiles-header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "车型档案清单",
+                        color = colors.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "${uiState.filteredProfiles.size} 份",
+                        color = colors.text3,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+
+            items(
+                items = uiState.filteredProfiles,
+                key = { it.id },
+            ) { profile ->
+                VehicleProfileCard(
+                    profile = profile,
+                    selected = profile.id == highlightSelectedId,
+                    isFavorite = profile.id in uiState.localState.favoriteIds,
+                    onClick = { onSelectProfile(profile.id) },
+                    onToggleFavorite = { onToggleFavorite(profile.id) },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                )
+            }
+
+            item(key = "unknown-vehicle-help") {
+                Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    UnknownVehicleHelpCard(
+                        expanded = showUnknownHelp,
+                        onToggle = { showUnknownHelp = !showUnknownHelp },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VehicleFilterPanel(
+    uiState: VehicleLibraryUiState,
+    onQueryChanged: (String) -> Unit,
+    onBrandSelectionChanged: (VehicleBrandSelection) -> Unit,
+    onStatusFilterChanged: (VehicleStatusFilter) -> Unit,
+    onFavoritesOnlyChanged: (Boolean) -> Unit,
+    onSelectProfile: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    HalcyonRecessedPanel(
+        title = "检索与筛选",
+        meta = "${uiState.filteredProfiles.size} / ${uiState.profiles.size}",
+        modifier = modifier,
+    ) {
+        if (uiState.deviceMatch !is VehicleMatchResult.Disconnected) {
+            DeviceMatchBanner(
+                matchResult = uiState.deviceMatch,
+                onOpenProfile = onSelectProfile,
+            )
+        }
+
+        CarAdbCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TextField(
                     value = uiState.query,
@@ -386,7 +688,6 @@ private fun VehicleLibraryListPane(
                     } else null,
                 )
 
-                // Dynamic brand pills built strictly from actual loaded profiles
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -450,76 +751,6 @@ private fun VehicleLibraryListPane(
                 }
             }
         }
-
-        val recentProfiles = if (!uiState.hasActiveFilter) {
-            uiState.localState.recentViews.mapNotNull { entry ->
-                uiState.profiles.firstOrNull { it.id == entry.profileId }
-            }
-        } else emptyList()
-
-        if (recentProfiles.isNotEmpty()) {
-            item(key = "recent-section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader(title = stringResource(R.string.vl_recent_title))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        recentProfiles.take(5).forEach { profile ->
-                            FilterPill(
-                                label = "${profile.id} ${profile.model}",
-                                selected = false,
-                                onClick = { onSelectProfile(profile.id) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!uiState.loading && uiState.filteredProfiles.isEmpty()) {
-            item(key = "empty") {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    EmptyState(
-                        title = stringResource(R.string.vl_empty_title),
-                        message = stringResource(R.string.vl_empty_message),
-                    )
-                    if (uiState.hasActiveFilter) {
-                        Button(onClick = onClearFilters) {
-                            Text(stringResource(R.string.vl_clear_filters))
-                        }
-                    }
-                    UnknownVehicleHelpCard(
-                        expanded = true,
-                        onToggle = { showUnknownHelp = !showUnknownHelp },
-                    )
-                }
-            }
-        } else {
-            items(
-                items = uiState.filteredProfiles,
-                key = { it.id },
-            ) { profile ->
-                VehicleProfileCard(
-                    profile = profile,
-                    selected = profile.id == highlightSelectedId,
-                    isFavorite = profile.id in uiState.localState.favoriteIds,
-                    onClick = { onSelectProfile(profile.id) },
-                    onToggleFavorite = { onToggleFavorite(profile.id) },
-                )
-            }
-
-            item(key = "unknown-vehicle-help") {
-                UnknownVehicleHelpCard(
-                    expanded = showUnknownHelp,
-                    onToggle = { showUnknownHelp = !showUnknownHelp },
-                )
-            }
-        }
     }
 }
 
@@ -528,12 +759,8 @@ private fun UnknownVehicleHelpCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vl_unknown_help_card"),
-        insideMargin = PaddingValues(14.dp),
-    ) {
+    val colors = CarAdbTheme.colors
+    CarAdbCard(modifier = Modifier.testTag("vl_unknown_help_card")) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -546,24 +773,26 @@ private fun UnknownVehicleHelpCard(
                     style = MiuixTheme.textStyles.subtitle,
                     fontWeight = FontWeight.SemiBold,
                 )
-                FlatButton(onClick = onToggle, primary = true) {
-                    Text(
-                        stringResource(
-                            if (expanded) R.string.vl_unknown_help_collapse else R.string.vl_unknown_help_toggle,
-                        ),
-                    )
-                }
+                Spacer(modifier = Modifier.width(8.dp))
+                HalcyonPillButton(
+                    text = stringResource(
+                        if (expanded) R.string.vl_unknown_help_collapse else R.string.vl_unknown_help_toggle,
+                    ),
+                    onClick = onToggle,
+                    primary = !expanded,
+                )
             }
             Text(
                 text = UnknownVehicleReadOnlyGuide.notice,
                 style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = colors.text2,
             )
             if (expanded) {
                 UnknownVehicleReadOnlyGuide.steps.forEach { line ->
                     Text(
                         text = line,
                         style = MiuixTheme.textStyles.body2,
+                        color = colors.text,
                     )
                 }
             }
@@ -576,11 +805,16 @@ private fun DeviceMatchBanner(
     matchResult: VehicleMatchResult,
     onOpenProfile: (String) -> Unit,
 ) {
-    Card(
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(AppDimens.ControlRadius)
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("vl_match_banner"),
-        insideMargin = PaddingValues(12.dp),
+            .testTag("vl_match_banner")
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(colors.insetTileTop, colors.insetTileBottom)))
+            .border(BorderStroke(1.dp, colors.accent.copy(alpha = 0.45f)), shape)
+            .padding(12.dp),
     ) {
         when (matchResult) {
             VehicleMatchResult.Disconnected -> Unit
@@ -601,12 +835,11 @@ private fun DeviceMatchBanner(
                         style = MiuixTheme.textStyles.footnote1,
                         color = if (matchResult.candidate.kind == VehicleMatchKind.EXACT) Success else Warning,
                     )
-                    FlatButton(
+                    HalcyonPillButton(
+                        text = stringResource(R.string.vl_match_open),
                         onClick = { onOpenProfile(matchResult.candidate.profile.id) },
                         primary = true,
-                    ) {
-                        Text(stringResource(R.string.vl_match_open))
-                    }
+                    )
                 }
             }
             is VehicleMatchResult.PossibleMatches -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -622,19 +855,18 @@ private fun DeviceMatchBanner(
                             style = MiuixTheme.textStyles.footnote1,
                             color = Warning,
                         )
-                        FlatButton(
+                        HalcyonPillButton(
+                            text = stringResource(R.string.vl_match_open),
                             onClick = { onOpenProfile(candidate.profile.id) },
                             primary = true,
-                        ) {
-                            Text(stringResource(R.string.vl_match_open))
-                        }
+                        )
                     }
                 }
             }
             VehicleMatchResult.UnknownDevice -> Text(
                 text = stringResource(R.string.vl_match_unknown),
                 style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = colors.text2,
             )
         }
     }
@@ -648,18 +880,19 @@ private fun VehicleProfileCard(
     isFavorite: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val colors = CarAdbTheme.colors
     val systemSummary = listOfNotNull(
         profile.platform,
         profile.androidRelease?.let { "Android $it" },
     ).joinToString(" · ")
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
+    CarAdbCard(
+        modifier = modifier
             .testTag("vl_profile_${profile.id}")
             .clickable(role = Role.Button, onClick = onClick),
-        insideMargin = PaddingValues(14.dp),
+        borderColor = if (selected) colors.accent else null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -670,19 +903,15 @@ private fun VehicleProfileCard(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .background(
-                            if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            else MiuixTheme.colorScheme.secondaryContainer,
-                            RoundedCornerShape(10.dp),
-                        ),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) colors.accentContainer else colors.surface2),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = AppIcons.CarLibrary,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = if (selected) MiuixTheme.colorScheme.primary
-                        else MiuixTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(19.dp),
+                        tint = if (selected) colors.accentText else colors.text,
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -690,11 +919,13 @@ private fun VehicleProfileCard(
                         text = profile.displayTitle,
                         style = MiuixTheme.textStyles.subtitle,
                         fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
                     )
                     Text(
                         text = "${profile.id} · ${profile.year} · ${profile.trim}",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.text2,
                     )
                 }
                 IconButton(onClick = onToggleFavorite) {
@@ -703,7 +934,7 @@ private fun VehicleProfileCard(
                         contentDescription = stringResource(
                             if (isFavorite) R.string.vl_favorite_remove else R.string.vl_favorite_add,
                         ),
-                        tint = if (isFavorite) Warning else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        tint = if (isFavorite) Warning else colors.text3,
                     )
                 }
             }
@@ -711,8 +942,9 @@ private fun VehicleProfileCard(
             if (systemSummary.isNotBlank()) {
                 Text(
                     text = systemSummary,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = 12.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = colors.text2,
                 )
             }
 
@@ -736,11 +968,23 @@ private fun VehicleProfileCard(
                 }
             }
 
-            Text(
-                text = stringResource(R.string.vl_updated_at, profile.lastUpdated),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.vl_updated_at, profile.lastUpdated),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colors.text3,
+                )
+                Text(
+                    text = "↗",
+                    color = colors.text3,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
     }
 }

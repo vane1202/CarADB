@@ -1,74 +1,85 @@
 package com.sky22333.skyadb.ui.settings
 
-import com.sky22333.skyadb.ui.components.PopupAnchor
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Translate
-import top.yukonga.miuix.kmp.icon.extended.Timer
-import top.yukonga.miuix.kmp.icon.extended.Theme
-import top.yukonga.miuix.kmp.icon.extended.Report
-import top.yukonga.miuix.kmp.icon.extended.Forward
-import top.yukonga.miuix.kmp.icon.extended.Clear
-import top.yukonga.miuix.kmp.icon.extended.Link
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Tune
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.graphics.vector.ImageVector
-import com.sky22333.skyadb.ui.components.TextField
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sky22333.skyadb.data.ThemeMode
-import com.sky22333.skyadb.i18n.AppLanguage
-import com.sky22333.skyadb.scrcpy.MirrorQualityPreset
-import com.sky22333.skyadb.ui.theme.AdbManagerTheme
-import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.BuildConfig
 import com.sky22333.skyadb.R
+import com.sky22333.skyadb.data.ThemeMode
 import com.sky22333.skyadb.discovery.ScanRangeParser
-import com.sky22333.skyadb.validation.NetworkInputValidator
+import com.sky22333.skyadb.i18n.AppLanguage
+import com.sky22333.skyadb.scrcpy.MirrorQualityPreset
 import com.sky22333.skyadb.ui.components.Button
-import com.sky22333.skyadb.ui.components.CarAdbCard
 import com.sky22333.skyadb.ui.components.CarAdbLogoMark
+import com.sky22333.skyadb.ui.components.HalcyonCurvedHeroBackdrop
+import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusPill
+import com.sky22333.skyadb.ui.components.PopupAnchor
+import com.sky22333.skyadb.ui.components.TextField
+import com.sky22333.skyadb.ui.theme.AdbManagerTheme
+import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
+import com.sky22333.skyadb.validation.NetworkInputValidator
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Clear
+import top.yukonga.miuix.kmp.icon.extended.Forward
+import top.yukonga.miuix.kmp.icon.extended.Link
+import top.yukonga.miuix.kmp.icon.extended.Report
+import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.icon.extended.Theme
+import top.yukonga.miuix.kmp.icon.extended.Timer
+import top.yukonga.miuix.kmp.icon.extended.Translate
+import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
-import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 
 @Composable
 fun SettingsScreen(
@@ -107,143 +118,223 @@ private fun SettingsContent(
     onClearRecentDevicesClicked: () -> Unit,
     onDiagnosticsClick: () -> Unit,
 ) {
+    val colors = CarAdbTheme.colors
     val uriHandler = LocalUriHandler.current
     val configuration = LocalConfiguration.current
     var language by remember(configuration) { mutableStateOf(AppLanguage.current()) }
     var editing by rememberSaveable { mutableStateOf<SettingField?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize().testTag("settings_screen_root")) {
-        TopAppBar(title = stringResource(R.string.settings_title), color = MiuixTheme.colorScheme.background)
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .testTag("settings_screen_root"),
+        contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        // 1. Curved Dark Halcyon Hero + Overlapping Network & Connection Settings Panel
+        item(key = "settings_hero_and_network") {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                HalcyonCurvedHeroBackdrop(height = 236.dp)
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = AppDimens.ScreenPadding,
-                top = AppDimens.ScreenPadding,
-                end = AppDimens.ScreenPadding,
-                bottom = AppDimens.ScreenPadding + bottomPadding,
-            ),
-        ) {
-            item {
-                val dsColors = CarAdbTheme.colors
-                CarAdbCard(modifier = Modifier.padding(bottom = AppDimens.SectionGap)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CarAdbLogoMark(size = 36.dp)
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            CarAdbLogoMark(
+                                size = 24.dp,
+                                primaryColor = colors.onHero,
+                                accentColor = colors.accent,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_title),
+                                color = colors.onHeroSecondary,
+                                style = MiuixTheme.textStyles.body2,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HalcyonStatusPill(
+                                text = "Halcyon Console · DS 1.1",
+                                foregroundColor = Color(0xFF4AE8BC),
+                                backgroundColor = Color(0x2A00C896),
+                            )
+                            Text(
+                                text = BuildConfig.GIT_COMMIT,
+                                color = colors.onHeroSecondary,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = "CarADB",
-                                color = dsColors.text,
-                                style = MiuixTheme.textStyles.title3,
+                                color = colors.onHero,
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp,
                                 fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.4).sp,
                             )
                             Text(
-                                text = "App v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${BuildConfig.GIT_COMMIT}",
-                                color = dsColors.text3,
+                                text = "App v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 默认只读车载调试",
+                                color = colors.onHeroSecondary,
+                                fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
-                                style = MiuixTheme.textStyles.footnote1,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = "Design System 1.0",
-                                color = dsColors.accentText,
-                                style = MiuixTheme.textStyles.footnote2,
-                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    HalcyonRecessedPanel(
+                        title = "连接与网络配置",
+                        meta = "ADB · 局域网",
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        SettingsCardGroup {
+                            SettingField.entries.forEachIndexed { index, field ->
+                                ArrowPreference(
+                                    title = stringResource(field.titleRes),
+                                    startAction = { PreferenceIcon(field.icon) },
+                                    endActions = {
+                                        Text(
+                                            text = field.displayValue(uiState),
+                                            modifier = Modifier.widthIn(max = 150.dp),
+                                            color = colors.text2,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                    onClick = { editing = field },
+                                )
+                                if (index < SettingField.entries.lastIndex) {
+                                    HorizontalDivider(
+                                        thickness = 0.5.dp,
+                                        color = colors.border,
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-            items(SettingField.entries.size) { index ->
-                val field = SettingField.entries[index]
-                ArrowPreference(
-                    modifier = Modifier.clip(RoundedCornerShape(AppDimens.ControlRadius)),
-                    title = stringResource(field.titleRes),
-                    startAction = { PreferenceIcon(field.icon) },
-                    endActions = {
-                        Text(
-                            text = field.displayValue(uiState),
-                            modifier = Modifier.widthIn(max = 140.dp),
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+        }
+
+        // 2. Display & Experience Panel
+        item(key = "settings_display") {
+            HalcyonRecessedPanel(
+                title = "显示与交互体验",
+                meta = "画质 · 主题 · 语言",
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                SettingsCardGroup {
+                    PopupAnchor {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.settings_mirror_quality_title),
+                            items = MirrorQualityPreset.entries.map { stringResource(it.labelRes) },
+                            selectedIndex = MirrorQualityPreset.entries.indexOf(uiState.mirrorQualityPreset),
+                            onSelectedIndexChange = { onMirrorQualityPresetSelected(MirrorQualityPreset.entries[it]) },
+                            startAction = { PreferenceIcon(MiuixIcons.Tune) },
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         )
-                    },
-                    insideMargin = PaddingValues(0.dp),
-                    onClick = { editing = field },
-                )
-            }
-
-            item {
-                PopupAnchor {
-                    OverlayDropdownPreference(
-                        modifier = Modifier.clip(RoundedCornerShape(AppDimens.ControlRadius)),
-                        title = stringResource(R.string.settings_mirror_quality_title),
-                        items = MirrorQualityPreset.entries.map { stringResource(it.labelRes) },
-                        selectedIndex = MirrorQualityPreset.entries.indexOf(uiState.mirrorQualityPreset),
-                        onSelectedIndexChange = { onMirrorQualityPresetSelected(MirrorQualityPreset.entries[it]) },
-                        startAction = { PreferenceIcon(MiuixIcons.Tune) },
-                        insideMargin = PaddingValues(0.dp),
+                    }
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colors.border,
+                        modifier = Modifier.padding(horizontal = 14.dp),
                     )
+                    PopupAnchor {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.settings_theme_mode_title),
+                            items = ThemeMode.entries.map { stringResource(it.labelRes) },
+                            selectedIndex = ThemeMode.entries.indexOf(uiState.themeMode),
+                            onSelectedIndexChange = { onThemeModeSelected(ThemeMode.entries[it]) },
+                            startAction = { PreferenceIcon(MiuixIcons.Theme) },
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colors.border,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                    PopupAnchor {
+                        OverlayDropdownPreference(
+                            title = stringResource(R.string.settings_language),
+                            items = AppLanguage.entries.map { stringResource(it.labelRes) },
+                            selectedIndex = AppLanguage.entries.indexOf(language),
+                            onSelectedIndexChange = {
+                                language = AppLanguage.entries[it]
+                                onLanguageSelected(language)
+                            },
+                            startAction = { PreferenceIcon(MiuixIcons.Translate) },
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        )
+                    }
                 }
             }
+        }
 
-            item {
-                PopupAnchor {
-                    OverlayDropdownPreference(
-                        modifier = Modifier.clip(RoundedCornerShape(AppDimens.ControlRadius)),
-                        title = stringResource(R.string.settings_theme_mode_title),
-                        items = ThemeMode.entries.map { stringResource(it.labelRes) },
-                        selectedIndex = ThemeMode.entries.indexOf(uiState.themeMode),
-                        onSelectedIndexChange = { onThemeModeSelected(ThemeMode.entries[it]) },
-                        startAction = { PreferenceIcon(MiuixIcons.Theme) },
-                        insideMargin = PaddingValues(0.dp),
+        // 3. Diagnostics & About Panel
+        item(key = "settings_maintenance") {
+            HalcyonRecessedPanel(
+                title = "诊断与维护",
+                meta = "日志 · 历史 · 开源",
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                SettingsCardGroup {
+                    ArrowPreference(
+                        title = stringResource(R.string.settings_diagnostics_title),
+                        startAction = { PreferenceIcon(MiuixIcons.Report) },
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        onClick = onDiagnosticsClick,
+                    )
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colors.border,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.settings_clear_recent_devices_title),
+                        startAction = { PreferenceIcon(MiuixIcons.Clear) },
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        onClick = onClearRecentDevicesClicked,
+                    )
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colors.border,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    )
+                    ArrowPreference(
+                        title = stringResource(R.string.settings_project_url_title),
+                        startAction = { PreferenceIcon(MiuixIcons.Forward) },
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        onClick = { uriHandler.openUri(ProjectUrl) },
                     )
                 }
-            }
-
-            item {
-                PopupAnchor {
-                    OverlayDropdownPreference(
-                        modifier = Modifier.clip(RoundedCornerShape(AppDimens.ControlRadius)),
-                        title = stringResource(R.string.settings_language),
-                        items = AppLanguage.entries.map { stringResource(it.labelRes) },
-                        selectedIndex = AppLanguage.entries.indexOf(language),
-                        onSelectedIndexChange = { language = AppLanguage.entries[it]; onLanguageSelected(language) },
-                        startAction = { PreferenceIcon(MiuixIcons.Translate) },
-                        insideMargin = PaddingValues(0.dp),
-                    )
-                }
-            }
-
-            item {
-                ArrowPreference(
-                    modifier = Modifier.clip(RoundedCornerShape(AppDimens.ControlRadius)),
-                    title = stringResource(R.string.settings_diagnostics_title),
-                    startAction = { PreferenceIcon(MiuixIcons.Report) },
-                    insideMargin = PaddingValues(0.dp),
-                    onClick = onDiagnosticsClick,
-                )
-                ArrowPreference(
-                    modifier = Modifier.clip(RoundedCornerShape(AppDimens.ControlRadius)),
-                    title = stringResource(R.string.settings_clear_recent_devices_title),
-                    startAction = { PreferenceIcon(MiuixIcons.Clear) },
-                    insideMargin = PaddingValues(0.dp),
-                    onClick = onClearRecentDevicesClicked,
-                )
-            }
-
-            item {
-                ArrowPreference(
-                    modifier = Modifier.clip(RoundedCornerShape(AppDimens.ControlRadius)),
-                    title = stringResource(R.string.settings_project_url_title),
-                    startAction = { PreferenceIcon(MiuixIcons.Forward) },
-                    insideMargin = PaddingValues(0.dp),
-                    onClick = { uriHandler.openUri(ProjectUrl) },
-                )
             }
         }
     }
+
     editing?.let { field ->
         SettingEditor(
             field = field,
@@ -259,6 +350,23 @@ private fun SettingsContent(
                 editing = null
             },
         )
+    }
+}
+
+@Composable
+private fun SettingsCardGroup(
+    content: @Composable () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(AppDimens.CardRadius)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(BorderStroke(1.dp, colors.border), shape),
+    ) {
+        content()
     }
 }
 
@@ -327,7 +435,21 @@ private fun SettingEditor(field: SettingField, initialValue: String, onDismiss: 
 
 @Composable
 private fun PreferenceIcon(icon: ImageVector) {
-    Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+    val colors = CarAdbTheme.colors
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.surface2),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(17.dp),
+            tint = colors.text2,
+        )
+    }
 }
 
 private const val ProjectUrl = "https://github.com/sky22333/skyadb"
@@ -335,7 +457,7 @@ private const val ProjectUrl = "https://github.com/sky22333/skyadb"
 @Preview(name = "设置页", showBackground = true, widthDp = 390)
 @Composable
 private fun SettingsContentPreview() {
-    AdbManagerTheme() {
+    AdbManagerTheme {
         SettingsContent(
             uiState = SettingsUiState(),
             onDefaultPortChanged = {},

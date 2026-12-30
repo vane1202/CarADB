@@ -141,8 +141,14 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
         else -> MiuixTheme.colorScheme.background
     }
     val lightSystemBarIcons = current != MirrorRoute && MiuixTheme.colorScheme.background.luminance() > 0.5f
-    val darkHeroActive = current == RootRoute &&
-        (selectedTab == AppDestination.Home.route || selectedTab == AppDestination.Device.route)
+    val darkHeroActive = current == PerformanceRoute || (
+        current == RootRoute && selectedTab in setOf(
+            AppDestination.Home.route,
+            AppDestination.Device.route,
+            AppDestination.VehicleLibrary.route,
+            AppDestination.Settings.route,
+        )
+    )
     val lightStatusBarIcons = lightSystemBarIcons && !darkHeroActive
     SideEffect {
         activity?.window?.let { window ->
