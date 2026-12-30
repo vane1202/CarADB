@@ -38,6 +38,8 @@ import com.sky22333.skyadb.mainActivityComponent
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import com.sky22333.skyadb.vehicle.VehicleError
 import com.sky22333.skyadb.vehicle.VehicleQuery
+import com.sky22333.skyadb.vehicle.VehicleReadPhase
+import com.sky22333.skyadb.vehicle.VehicleReadState
 import com.sky22333.skyadb.vehicle.VehicleSnapshot
 import com.sky22333.skyadb.vehicle.library.ConnectedDeviceIdentity
 import com.sky22333.skyadb.vehicle.library.CurrentSessionReadStatus
@@ -397,6 +399,103 @@ class VehicleLibraryUiTest {
             }
             compose.onNodeWithText(appString(R.string.vl_session_read_disconnected)).assertIsDisplayed()
             compose.onNodeWithText("DENIED").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun sessionReadCardDistinguishesRefreshingAndRefreshFailureWithHistoricalLabel() {
+        val loaded = loadCatalog()
+        val h6 = loaded.profiles.first { it.id == "CA-0001" }
+        val prevSnap = VehicleSnapshot(
+            manufacturer = "Great_Wall",
+            model = "Motors-CQ9056",
+            device = "g6sa",
+            androidVersion = "8.1.0",
+            sdk = 27,
+            capturedAtMillis = 1_700_000_000_000L,
+            sessionId = 12L,
+        )
+        val refreshingStatus = SessionReadResultEvaluator.evaluate(
+            activeSessionId = 12L,
+            isConnected = true,
+            connectedDeviceLabel = "H6 USB",
+            connectedIdentity = null,
+            snapshot = prevSnap,
+            selectedProfile = h6,
+            allProfiles = loaded.profiles,
+            readState = VehicleReadState(
+                sessionId = 12L,
+                phase = VehicleReadPhase.REFRESHING,
+                latestSnapshot = null,
+                lastSuccessfulSnapshot = prevSnap,
+                lastSuccessfulAtMillis = prevSnap.capturedAtMillis,
+            ),
+        )
+        val failedStatus = SessionReadResultEvaluator.evaluate(
+            activeSessionId = 12L,
+            isConnected = true,
+            connectedDeviceLabel = "H6 USB",
+            connectedIdentity = null,
+            snapshot = prevSnap,
+            selectedProfile = h6,
+            allProfiles = loaded.profiles,
+            readState = VehicleReadState(
+                sessionId = 12L,
+                phase = VehicleReadPhase.FAILED,
+                latestSnapshot = null,
+                lastSuccessfulSnapshot = prevSnap,
+                lastSuccessfulAtMillis = prevSnap.capturedAtMillis,
+                failedAtMillis = 1_700_000_005_000L,
+                failureReason = "读取发生异常",
+            ),
+        )
+        val uiState = mutableStateOf(
+            VehicleLibraryUiState(
+                loading = false,
+                profiles = loaded.profiles,
+                availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                filteredProfiles = loaded.profiles,
+                guides = loaded.guides,
+                selectedProfileId = "CA-0001",
+                sessionReadStatus = refreshingStatus,
+            ),
+        )
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    AdbManagerTheme {
+                        Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                            VehicleLibraryContent(
+                                uiState = uiState.value,
+                                narrowDetailOpen = true,
+                                onQueryChanged = {},
+                                onBrandSelectionChanged = {},
+                                onStatusFilterChanged = {},
+                                onFavoritesOnlyChanged = {},
+                                onClearFilters = {},
+                                onSelectProfile = {},
+                                onToggleFavorite = {},
+                                onGoConnectClick = { _, _ -> },
+                                onToggleStep = { _, _ -> },
+                                onMarkStepsReviewed = {},
+                                onResetSteps = {},
+                                onAddFieldRecord = { _, _, _, _, _ -> },
+                                onDeleteFieldRecord = {},
+                            )
+                        }
+                    }
+                }
+            }
+
+            scrollToTag("vl_session_read_card")
+            compose.onNodeWithText(appString(R.string.vl_session_badge_refreshing)).assertIsDisplayed()
+
+            compose.runOnIdle {
+                uiState.value = uiState.value.copy(sessionReadStatus = failedStatus)
+            }
+            compose.onNodeWithText(appString(R.string.vl_session_badge_refresh_failed)).assertIsDisplayed()
+            compose.onNodeWithText(appString(R.string.vl_open_redacted_logs)).assertIsDisplayed()
         }
     }
 

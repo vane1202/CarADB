@@ -2,6 +2,8 @@ package com.sky22333.skyadb.vehicle.library
 
 import com.sky22333.skyadb.vehicle.VehicleError
 import com.sky22333.skyadb.vehicle.VehicleQuery
+import com.sky22333.skyadb.vehicle.VehicleReadPhase
+import com.sky22333.skyadb.vehicle.VehicleReadState
 import com.sky22333.skyadb.vehicle.VehicleSnapshot
 
 /**
@@ -170,11 +172,57 @@ object SessionReadResultEvaluator {
         snapshot: VehicleSnapshot?,
         selectedProfile: VehicleLibraryProfile?,
         allProfiles: List<VehicleLibraryProfile>,
+        readState: VehicleReadState? = null,
     ): CurrentSessionReadStatus {
         if (!isConnected || activeSessionId == null) {
             return CurrentSessionReadStatus.Disconnected
         }
         val label = connectedDeviceLabel?.takeIf(String::isNotBlank) ?: "已连接设备"
+
+        val matchingReadState = readState?.takeIf { it.sessionId == activeSessionId }
+        if (matchingReadState != null) {
+            val historical = matchingReadState.lastSuccessfulSnapshot
+                ?.takeIf { it.sessionId == activeSessionId }
+                ?.let { prev ->
+                    toHistoricalSnapshot(
+                        snapshot = prev,
+                        capturedAtMillis = matchingReadState.lastSuccessfulAtMillis ?: prev.capturedAtMillis,
+                    )
+                }
+            when (matchingReadState.phase) {
+                VehicleReadPhase.REFRESHING -> return CurrentSessionReadStatus.Refreshing(
+                    sessionId = activeSessionId,
+                    deviceLabel = label,
+                    previousSnapshot = historical,
+                )
+                VehicleReadPhase.FAILED -> return CurrentSessionReadStatus.RefreshFailed(
+                    sessionId = activeSessionId,
+                    deviceLabel = label,
+                    failedAtMillis = matchingReadState.failedAtMillis,
+                    reason = matchingReadState.failureReason,
+                    previousSnapshot = historical,
+                )
+                VehicleReadPhase.READY -> {
+                    val liveSnap = matchingReadState.latestSnapshot?.takeIf { it.sessionId == activeSessionId }
+                        ?: return CurrentSessionReadStatus.WaitingForRead(
+                            sessionId = activeSessionId,
+                            deviceLabel = label,
+                        )
+                    return buildAvailable(
+                        activeSessionId = activeSessionId,
+                        label = label,
+                        connectedIdentity = connectedIdentity,
+                        snapshot = liveSnap,
+                        selectedProfile = selectedProfile,
+                        allProfiles = allProfiles,
+                    )
+                }
+                VehicleReadPhase.IDLE -> {
+                    // Fall through: wait for live read unless a test fake only populated currentVehicleSnapshot.
+                }
+            }
+        }
+
         // Reject missing snapshots OR snapshots from any previous session (prevents stale cache carry-over).
         if (snapshot == null || snapshot.sessionId != activeSessionId) {
             return CurrentSessionReadStatus.WaitingForRead(
@@ -182,7 +230,17 @@ object SessionReadResultEvaluator {
                 deviceLabel = label,
             )
         }
+        return buildAvailable(
+            activeSessionId = activeSessionId,
+            label = label,
+            connectedIdentity = connectedIdentity,
+            snapshot = snapshot,
+            selectedProfile = selectedProfile,
+            allProfiles = allProfiles,
+        )
+    }
 
+    private fun extractFields(snapshot: VehicleSnapshot): Pair<List<SessionReadFieldItem>, List<SessionReadFailedItem>> {
         val succeeded = buildList {
             val identityParts = listOfNotNull(snapshot.manufacturer, snapshot.model, snapshot.device)
             if (identityParts.isNotEmpty()) {
@@ -222,7 +280,6 @@ object SessionReadResultEvaluator {
             snapshot.disabledPackageCount?.let { add(SessionReadFieldItem("停用应用数", "$it 个")) }
             snapshot.policyControl?.let { add(SessionReadFieldItem("policy_control", it)) }
         }
-
         val failed = snapshot.errors.entries.map { (query, error) ->
             SessionReadFailedItem(
                 query = query,
@@ -230,12 +287,42 @@ object SessionReadResultEvaluator {
                 error = error,
             )
         }
+        return succeeded to failed
+    }
 
-        val outcome = when {
-            succeeded.isEmpty() -> SessionReadOutcome.FAILED
-            failed.isEmpty() -> SessionReadOutcome.SUCCESS
-            else -> SessionReadOutcome.PARTIAL
-        }
+    private fun resolveOutcome(
+        succeeded: List<SessionReadFieldItem>,
+        failed: List<SessionReadFailedItem>,
+    ): SessionReadOutcome = when {
+        succeeded.isEmpty() -> SessionReadOutcome.FAILED
+        failed.isEmpty() -> SessionReadOutcome.SUCCESS
+        else -> SessionReadOutcome.PARTIAL
+    }
+
+    private fun toHistoricalSnapshot(
+        snapshot: VehicleSnapshot,
+        capturedAtMillis: Long,
+    ): HistoricalReadSnapshot {
+        val (succeeded, failed) = extractFields(snapshot)
+        return HistoricalReadSnapshot(
+            snapshot = snapshot,
+            capturedAtMillis = capturedAtMillis,
+            outcome = resolveOutcome(succeeded, failed),
+            succeededFields = succeeded,
+            failedFields = failed,
+        )
+    }
+
+    private fun buildAvailable(
+        activeSessionId: Long,
+        label: String,
+        connectedIdentity: ConnectedDeviceIdentity?,
+        snapshot: VehicleSnapshot,
+        selectedProfile: VehicleLibraryProfile?,
+        allProfiles: List<VehicleLibraryProfile>,
+    ): CurrentSessionReadStatus.Available {
+        val (succeeded, failed) = extractFields(snapshot)
+        val outcome = resolveOutcome(succeeded, failed)
 
         val effectiveIdentity = ConnectedDeviceIdentity(
             brand = connectedIdentity?.brand,

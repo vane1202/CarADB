@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "contentVersion": "2026-12-30.1",
+  "contentVersion": "2026-12-30.2",
   "id": "CA-0008",
   "brand": "奇瑞",
   "brandEn": "Chery",
   "model": "艾瑞泽 8",
   "year": "2022–2024",
-  "trim": "1.6T 臻 / 雅等部分配置（雄狮智云 Lion 5.0）",
+  "trim": "1.6T 臻 / 雅等部分配置（雄狮智云）",
   "displayTitle": "2022–2024 款奇瑞艾瑞泽 8（1.6T 臻/雅 · 雄狮智云）",
   "aliases": [
     "奇瑞",
@@ -17,35 +17,32 @@
     "1.6T",
     "臻",
     "雅",
-    "雄狮智云",
-    "Lion 5.0",
-    "8155",
-    "6155"
+    "雄狮智云"
   ],
-  "platform": "雄狮智云 Lion 5.0（1.6T 批次存在骁龙 6155 / 8155 配置差异）",
-  "applicableVersions": "仅限 1.6T 臻/雅等核实配置；需经受保护【加密项】授权（不保证 2.0T 或新批次通用）",
+  "platform": "雄狮智云（具体芯片与系统版本待实车核实）",
+  "applicableVersions": "仅限 1.6T 臻/雅等核实配置；需经受保护【加密项】授权（不保证 2.0T 或其他配置通用）",
   "androidRelease": "待实车 getprop 核实（定制 Android）",
   "sdk": null,
-  "sdkNote": "不同年款与芯片（6155 / 8155）底层 Android 版本不同，尚未经 CarADB 实车确认 SDK",
+  "sdkNote": "不同年款与配置底层 Android 版本可能不同，尚未经 CarADB 实车确认确切 SDK",
   "abi": "待实车核实",
   "manufacturer": null,
   "productModel": null,
   "device": null,
   "buildFingerprint": null,
   "usbHintName": null,
-  "displayWidth": 1920,
-  "displayHeight": 720,
-  "aspectRatio": "8:3",
+  "displayWidth": null,
+  "displayHeight": null,
+  "aspectRatio": null,
   "densityDpi": null,
-  "screenInches": "12.3",
+  "screenInches": null,
   "totalStorageLabel": "待实车确认",
   "dataPartitionLabel": "待 CarADB 实车通过 df -k /data 核实",
   "storageLabel": "整机容量与 /data 分区均待实车核实",
-  "cpu": "高通骁龙 6155 / 8155（依 1.6T 配置与年款而定）",
+  "cpu": "待实车核实",
   "ram": "待实车核实",
   "firmwareIdentifiers": {
-    "适用配置": "1.6T 臻 / 雅（社区教程明确限定）",
-    "主数据口": "前排车机左侧 USB 数据传输口（非纯充电 Type-C 口）",
+    "适用配置": "1.6T 臻 / 雅（单一社区教程明确限定）",
+    "主数据口（单一社区来源）": "车机左侧 USB 数据传输口",
     "受保护入口": "工程模式 → 加密项（需厂商或授权服务点确认）"
   },
   "completeness": "actionable",
@@ -53,15 +50,15 @@
   "usbEvidence": {
     "status": "reported",
     "versionStatus": "version_mismatch_risk",
-    "summary": "社区教程（2024-07）限定 1.6T 臻/雅可通过本地设置进工程模式并在受保护【加密项 → log 开关】开启 ADB，再经车机左侧数据口 + 公对公线 + OTG 连接；CarADB 尚未实车验证"
+    "summary": "单一社区教程（布丁UI 2024-07-15）限定 1.6T 臻/雅可通过本地设置进工程模式并在受保护【加密项 → log 开关】开启 ADB，再经车机左侧数据口 + 公对公线 + OTG 连接；CarADB 尚未实车验证"
   },
   "wirelessEvidence": {
     "status": "unknown",
     "versionStatus": "applicable",
-    "summary": "社区虽提及开启车机热点，但连接仍走有线数据口；独立无线 ADB 尚未核实，标注为待验证"
+    "summary": "原教程虽提及开启车机热点，但连接仍走有线数据口；独立无线 ADB 尚未核实，标注为待验证"
   },
-  "evidenceSummary": "社区参考（未经 CarADB 实车验证）：严格限定 1.6T 臻/雅部分配置；开启 ADB 必须经过受保护的【加密项】验证，CarADB 不提供口令算法，遇受保护入口须向奇瑞官方或授权服务点确认",
-  "accessSummaryBadge": "USB 社区参考 · 限 1.6T 臻/雅且受授权限制",
+  "evidenceSummary": "社区参考（单一社区来源，未经 CarADB 实车验证）：严格限定 1.6T 臻/雅部分配置；开启 ADB 必须经过受保护的【加密项】验证，CarADB 不提供口令算法，遇受保护入口须向奇瑞官方或授权服务点确认",
+  "accessSummaryBadge": "USB 社区参考（单一来源）· 限 1.6T 臻/雅",
   "wallpaperSummaryBadge": "动态壁纸：待验证",
   "guidePath": "guides/CA-0008.md",
   "lastUpdated": "2026-12-30",
@@ -71,17 +68,17 @@
       "id": "ca0008-step-1-version",
       "stepNumber": 1,
       "actor": "vehicle",
-      "title": "安全停车、确认授权并核对 1.6T 配置与芯片批次",
+      "title": "安全停车、确认授权并核对 1.6T 臻/雅配置与系统版本",
       "menuPath": "车机：本地设置 → 系统 → 版本信息设置",
       "preconditions": "保持车辆安全停放（挂 P 档、拉电子手刹），已获车主明确授权。",
-      "action": "在「版本信息设置」中确认本车为 1.6T 臻/雅等适用配置，记录当前系统版本与硬件平台信息（区分 6155 与 8155 批次及 2.0T 车型）。",
+      "action": "在「版本信息设置」中确认本车为 1.6T 臻/雅等适用配置，记录当前系统版本信息；切勿直接套用于 2.0T 或其他未核实配置。",
       "expectedResult": "确认配置与系统界面与本档案一致。",
-      "onFailure": "若为 2.0T、Lion 6.0 或其他不符配置，切勿直接套用本步骤。",
+      "onFailure": "若为 2.0T 或其他不符配置，切勿直接套用本步骤。",
       "stopConditions": "行驶中、未获车主授权或配置/系统大版本不符时立即停止。",
-      "sourceRef": "布丁UI 艾瑞泽8 1.6T 教程（2024-07-15）与汽车之家配置对比",
+      "sourceRef": "布丁UI 艾瑞泽8 1.6T 教程（article/26，2024-07-15，单一来源）",
       "evidenceStatus": "reported",
       "requiresAuthorization": false,
-      "stepContentVersion": "1"
+      "stepContentVersion": "2"
     },
     {
       "id": "ca0008-step-2-host",
@@ -90,14 +87,14 @@
       "title": "准备 CarADB、公对公数据线、OTG 转接头并辨认左侧数据口",
       "menuPath": "手机/平板：OTG 开关 / 车机左侧数据传输 USB 口",
       "preconditions": "Android 手机或平板已安装 CarADB 并支持 USB Host（OTG）。",
-      "action": "准备支持数据传输的公对公 USB 数据线与兼容 OTG 转接头；确认车机前排左侧标准 USB 数据传输口（区分纯充电 Type-C 口与行车记录仪口）。",
+      "action": "按单一社区来源准备支持数据传输的公对公 USB 数据线与兼容 OTG 转接头；辨认车机左侧数据传输 USB 口（建议先用普通 U 盘确认该接口具备数据传输能力，避开纯充电口）。",
       "expectedResult": "线材与 OTG 配件确认可用，已明确左侧主数据 USB 口位置。",
       "onFailure": "若不确定接口是否走数据，先用普通 U 盘确认读取能力。",
       "stopConditions": "禁止接入纯充电口或将两个主动供电的主机接口强行直连。",
-      "sourceRef": "布丁UI 艾瑞泽8教程（2024-07-15）与汽车之家数据口复核",
+      "sourceRef": "布丁UI 艾瑞泽8教程（article/26，2024-07-15，单一来源）",
       "evidenceStatus": "reported",
       "requiresAuthorization": false,
-      "stepContentVersion": "1"
+      "stepContentVersion": "2"
     },
     {
       "id": "ca0008-step-3-entry",
@@ -110,7 +107,7 @@
       "expectedResult": "仅在获得厂商或授权服务点确认的合法授权进入【加密项】后继续。",
       "onFailure": "无合法授权或新版固件移除了相关菜单时停止操作。",
       "stopConditions": "未获得厂商授权进入【加密项】时立即停止，严禁使用第三方算号器、破解工具或修改底层系统属性。",
-      "sourceRef": "布丁UI 艾瑞泽8教程（2024-07-15）与汽车之家论坛交叉复核",
+      "sourceRef": "布丁UI 艾瑞泽8教程（article/26，2024-07-15，单一来源）",
       "evidenceStatus": "reported",
       "requiresAuthorization": true,
       "authorizationNote": "【加密项】属于厂商受保护维护入口；CarADB 不提供密码算法，也不执行任何绕过安装拦截的属性写入命令。",
@@ -125,9 +122,9 @@
       "preconditions": "已通过厂商授权进入【加密项】并拍照记录原始开关状态。",
       "action": "进入【log 开关】与【Log 保存选项】核对是否显示「ADB 开关」；确认后仅开启 ADB 开关以便只读诊断，不触碰其他客制化或刷机选项。",
       "expectedResult": "「ADB 开关」切换为开启状态，且留存原始关闭记录。",
-      "onFailure": "若当前固件版本中未出现「ADB 开关」，说明本批次固件不开放该调试入口。",
+      "onFailure": "若当前固件版本中未出现「ADB 开关」，说明本固件不开放该调试入口。",
       "stopConditions": "菜单名称不符或无法确认开关作用时立即停止。",
-      "sourceRef": "布丁UI 艾瑞泽8教程（2024-07-15）",
+      "sourceRef": "布丁UI 艾瑞泽8教程（article/26，2024-07-15，单一来源）",
       "evidenceStatus": "reported",
       "requiresAuthorization": true,
       "authorizationNote": "记录原始状态，结束只读诊断后务必关闭 ADB 开关。",
@@ -140,11 +137,11 @@
       "title": "连接车机左侧数据口并在 CarADB 首页检查 USB ADB 接口",
       "menuPath": "车机左侧数据传输 USB 口 ↔ 公对公数据线 + OTG → CarADB 首页",
       "preconditions": "车机「ADB 开关」已开启，手机已关闭其他占用 USB 的 ADB 应用。",
-      "action": "将 OTG 转接头接手机、公对公数据线分别连接转接头与车机**左侧数据传输口**；点击下方「前往连接车机」，在 CarADB 首页检查是否枚举到 USB ADB 设备。",
+      "action": "将 OTG 转接头接手机、公对公数据线分别连接转接头与车机左侧数据传输口；点击下方「前往连接车机」，在 CarADB 首页检查是否枚举到 USB ADB 设备。",
       "expectedResult": "CarADB 首页 USB OTG 卡片识别到 USB ADB 接口。",
-      "onFailure": "若未出现待连接设备，按社区反馈可拔掉 OTG 转接头重新插紧，并点击首页刷新重试。",
+      "onFailure": "若未出现待连接设备，可拔掉 OTG 转接头重新插紧，并点击首页刷新重试。",
       "stopConditions": "多次插拔并核对左侧数据口与线材后仍无枚举反应时停止。",
-      "sourceRef": "布丁UI 艾瑞泽8教程（2024-07-15）",
+      "sourceRef": "布丁UI 艾瑞泽8教程（article/26，2024-07-15，单一来源）",
       "evidenceStatus": "reported",
       "requiresAuthorization": false,
       "stepContentVersion": "1"
@@ -160,7 +157,7 @@
       "expectedResult": "CarADB 首页进入「已连接 · 就绪」。",
       "onFailure": "如遇授权失败或握手超时，检查手机上是否同时运行了其他 ADB 客户端并重插 OTG。",
       "stopConditions": "严禁自动执行来源网页中的 setprop 等写入命令；授权异常时停止并导出脱敏日志。",
-      "sourceRef": "Android 官方 ADB 文档与社区接入记录",
+      "sourceRef": "通用 Android 标准 ADB 授权机制",
       "evidenceStatus": "unknown",
       "requiresAuthorization": true,
       "authorizationNote": "手机 USB 权限与车机 ADB 授权分开手动确认。",
@@ -187,7 +184,7 @@
     "steps": [
       "在 CarADB 首页点击「断开连接」，拔下车机左侧数据口线缆与 OTG 转接头。",
       "返回车机【加密项 → log 开关】关闭临时开启的「ADB 开关」，保持其余配置为出厂原值。",
-      "在停车状态下核验原车导航、语音、全景影像、无线 CarPlay / HiCar 及左侧 USB 数据口 U 盘读取均正常。"
+      "在停车状态下核验原车导航、语音、全景影像、手机互联及左侧 USB 数据口 U 盘读取均正常。"
     ],
     "verificationStatus": "unknown",
     "verificationNote": "完整退出与恢复流程尚未经 CarADB 实车验证（待实测）。"
@@ -199,10 +196,10 @@
       "id": "usb_adb_readonly",
       "name": "USB ADB / 只读查询",
       "status": "reported",
-      "source": "布丁UI 艾瑞泽8 1.6T 臻/雅教程（2024-07-15）",
+      "source": "布丁UI 艾瑞泽8 1.6T 臻/雅教程（article/26，2024-07-15，单一社区来源）",
       "tool": "社区第三方工具（非 CarADB）",
       "date": "2024-07-15",
-      "note": "仅覆盖 1.6T 臻/雅部分配置且需经过厂商受保护【加密项】授权；CarADB 尚未实车验证。"
+      "note": "单一社区来源，仅覆盖 1.6T 臻/雅部分配置且需经过厂商受保护【加密项】授权；CarADB 尚未实车验证。"
     },
     {
       "id": "wireless_adb",
@@ -235,22 +232,11 @@
       "date": "2024-07-15",
       "checkedDate": "2026-12-30",
       "applicableFirmware": "艾瑞泽 8 1.6T 臻 / 雅部分配置",
-      "provenSteps": "配置限定、版本信息进工程模式、log 开关内 ADB 开关位置与车机左侧数据传输口（已剔除序列号密码算法）",
-      "isSingleSource": false,
+      "provenSteps": "单一社区来源佐证：配置限定（1.6T 臻/雅）、版本信息进工程模式、log 开关内 ADB 开关位置、车机左侧数据传输口与公对公线 + OTG（已剔除序列号密码算法）",
+      "isSingleSource": true,
+      "conflictNote": "当前仅核实到本单一社区图文来源，硬件芯片与分辨率细节及 CarADB 实车连接均待独立来源或实车补测；不同配置（如 2.0T）与固件策略存在差异，不可假定通用。",
       "licenseNote": "社区公开图文来源，CarADB 已移除其加密项密码公式，改为厂商/授权服务点确认指引。"
-    },
-    {
-      "type": "community_cross_check",
-      "title": "汽车之家艾瑞泽 8 论坛与雄狮智云配置资料交叉复核",
-      "url": "https://developer.android.com/tools/adb?hl=zh-cn",
-      "date": null,
-      "checkedDate": "2026-12-30",
-      "applicableFirmware": "Lion 5.0（6155 / 8155 批次差异）",
-      "provenSteps": "交叉确认 1.6T 与 2.0T、6155 与 8155 芯片差异及前排标准 USB 数据口与纯充电 Type-C 口区分",
-      "isSingleSource": false,
-      "conflictNote": "不同配置与出厂批次对 ADB 默认开关及加密项策略存在差异，不可假定全系 1.6T/2.0T 通用。",
-      "licenseNote": "交叉复核记录，非 CarADB 实车验收报告。"
     }
   ],
-  "generationNote": "本档案严格限定艾瑞泽 8 的 1.6T 臻/雅等已核实配置；2.0T、Lion 6.0 或不同芯片批次请勿直接套用。"
+  "generationNote": "本档案严格限定艾瑞泽 8 的 1.6T 臻/雅等已核实配置（当前为单一社区来源）；2.0T 或其他配置与系统版本请勿直接套用。"
 }

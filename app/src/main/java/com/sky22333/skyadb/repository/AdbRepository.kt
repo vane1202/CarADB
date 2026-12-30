@@ -31,6 +31,8 @@ import com.sky22333.skyadb.model.RemoteFileEntry
 import com.sky22333.skyadb.model.ShellCommandResult
 import com.sky22333.skyadb.usb.UsbOtgHost
 import com.sky22333.skyadb.usb.UsbOtgMode
+import com.sky22333.skyadb.vehicle.VehicleReadState
+import com.sky22333.skyadb.vehicle.VehicleReadStateTracker
 import com.sky22333.skyadb.vehicle.VehicleReader
 import com.sky22333.skyadb.vehicle.VehicleRepository
 import com.sky22333.skyadb.vehicle.VehicleSnapshot
@@ -58,6 +60,8 @@ interface AdbRepository : VehicleRepository {
         get() = MutableStateFlow(null)
     val currentVehicleSnapshot: kotlinx.coroutines.flow.StateFlow<VehicleSnapshot?>
         get() = MutableStateFlow(null)
+    val currentVehicleReadState: kotlinx.coroutines.flow.StateFlow<VehicleReadState>
+        get() = MutableStateFlow(VehicleReadState())
 
     suspend fun connect(host: String, port: Int): AdbOperationResult<String>
 
@@ -138,11 +142,13 @@ class DefaultAdbRepository(
     private val deviceInfoState = MutableStateFlow(DeviceInfo())
     private val connectDurationState = MutableStateFlow<Long?>(null)
     private val vehicleSnapshotState = MutableStateFlow<VehicleSnapshot?>(null)
+    private val vehicleReadTracker = VehicleReadStateTracker()
     private val vehicleSession = MutableStateFlow<Long?>(null)
     private var generation = 0L
     override val vehicleSessionId = vehicleSession.asStateFlow()
     override val lastConnectDurationMillis = connectDurationState.asStateFlow()
     override val currentVehicleSnapshot = vehicleSnapshotState.asStateFlow()
+    override val currentVehicleReadState = vehicleReadTracker.state
     private var connectedAt = 0L
     private val vehicleStaticCache = VehicleStaticCache()
     private var lastIdentifiedSessionId: Long? = null
@@ -395,57 +401,62 @@ class DefaultAdbRepository(
         fun checkSession() {
             if (vehicleSession.value != sessionId) throw CancellationException("ADB session changed")
         }
-        val (token, info) = connectionMutex.withLock {
-            checkSession()
-            checkNotNull(kadbManager.sessionToken()) to deviceInfoState.value
-        }
-        suspend fun requireLiveTransport() {
-            checkSession()
-            // Kadb can lazily reopen a dead transport. Stop the entire batch instead
-            // of combining cached identity fields with data from a new connection.
-            if (kadbManager.isConnected() && kadbManager.sessionToken() === token) return
-            connectionMutex.withLock {
+        val snapshot = vehicleReadTracker.executeRead(
+            sessionId = sessionId,
+            isSessionActive = { vehicleSession.value == sessionId },
+        ) {
+            val (token, info) = connectionMutex.withLock {
                 checkSession()
-                endTrialConnection(TrialEvent.LOST)
-                deviceInfoState.value = DeviceInfo()
-                markConnectedDevices(ConnectionState.Offline)
+                checkNotNull(kadbManager.sessionToken()) to deviceInfoState.value
             }
-            throw CancellationException("ADB transport closed")
-        }
-        val snapshot = VehicleReader.readOptimized(
-            info = info,
-            cache = vehicleStaticCache,
-            forceRefresh = false,
-            includeDisabledPackages = true,
-            onResult = { field, elapsed, error ->
-                TrialLog.record(TrialEvent.RESULT, millis = elapsed, field = field, error = error)
-            },
-            mergedDisplayQuery = { mergedCmd ->
-                requireLiveTransport()
-                val res = kadbManager.shell(mergedCmd, timeoutMillis = 5_000, expectedSession = token)
-                requireLiveTransport()
-                if (res is AdbOperationResult.Success && res.data.exitCode == 0 && res.data.output.isNotBlank()) {
-                    res.data.output
-                } else {
-                    null
+            suspend fun requireLiveTransport() {
+                checkSession()
+                // Kadb can lazily reopen a dead transport. Stop the entire batch instead
+                // of combining cached identity fields with data from a new connection.
+                if (kadbManager.isConnected() && kadbManager.sessionToken() === token) return
+                connectionMutex.withLock {
+                    checkSession()
+                    endTrialConnection(TrialEvent.LOST)
+                    deviceInfoState.value = DeviceInfo()
+                    markConnectedDevices(ConnectionState.Offline)
                 }
-            },
-        ) { query ->
-            requireLiveTransport()
-            TrialLog.record(TrialEvent.QUERY, field = query)
-            val result = kadbManager.shell(query.command, timeoutMillis = 5_000, expectedSession = token)
-            requireLiveTransport()
-            when (result) {
-                is AdbOperationResult.Failure -> throw result.cause ?: IOException()
-                is AdbOperationResult.Success -> with(result.data) {
-                    if (exitCode != 0 || errorOutput.isNotBlank()) {
-                        if (VehicleReader.isDenied(errorOutput) || VehicleReader.isDenied(output)) throw SecurityException()
-                        if (exitCode != 0 || output.isBlank()) throw IOException()
+                throw CancellationException("ADB transport closed")
+            }
+            VehicleReader.readOptimized(
+                info = info,
+                cache = vehicleStaticCache,
+                forceRefresh = false,
+                includeDisabledPackages = true,
+                onResult = { field, elapsed, error ->
+                    TrialLog.record(TrialEvent.RESULT, millis = elapsed, field = field, error = error)
+                },
+                mergedDisplayQuery = { mergedCmd ->
+                    requireLiveTransport()
+                    val res = kadbManager.shell(mergedCmd, timeoutMillis = 5_000, expectedSession = token)
+                    requireLiveTransport()
+                    if (res is AdbOperationResult.Success && res.data.exitCode == 0 && res.data.output.isNotBlank()) {
+                        res.data.output
+                    } else {
+                        null
                     }
-                    output
+                },
+            ) { query ->
+                requireLiveTransport()
+                TrialLog.record(TrialEvent.QUERY, field = query)
+                val result = kadbManager.shell(query.command, timeoutMillis = 5_000, expectedSession = token)
+                requireLiveTransport()
+                when (result) {
+                    is AdbOperationResult.Failure -> throw result.cause ?: IOException()
+                    is AdbOperationResult.Success -> with(result.data) {
+                        if (exitCode != 0 || errorOutput.isNotBlank()) {
+                            if (VehicleReader.isDenied(errorOutput) || VehicleReader.isDenied(output)) throw SecurityException()
+                            if (exitCode != 0 || output.isBlank()) throw IOException()
+                        }
+                        output
+                    }
                 }
-            }
-        }.also { checkSession() }.copy(sessionId = sessionId)
+            }.also { checkSession() }.copy(sessionId = sessionId)
+        }
         vehicleSnapshotState.value = snapshot
 
         val idSignature = "${snapshot.profile.name}|${snapshot.sdk}|${snapshot.physicalSize}|${snapshot.physicalDensity}"
@@ -648,6 +659,7 @@ class DefaultAdbRepository(
         connectedAt = 0L
         vehicleSession.value = null
         vehicleSnapshotState.value = null
+        vehicleReadTracker.onSessionChanged(null)
     }
 
     private suspend fun disconnectLocked() {
@@ -663,6 +675,7 @@ class DefaultAdbRepository(
         deviceInfoState.value = DeviceInfo()
         connectDurationState.value = null
         vehicleSnapshotState.value = null
+        vehicleReadTracker.onSessionChanged(null)
     }
 
     override fun sessionKind(): AdbSessionKind = kadbManager.sessionKind()
@@ -687,6 +700,8 @@ class DefaultAdbRepository(
             // A vendor may reject a general info query while the ADB transport is healthy.
             if (infoResult is AdbOperationResult.Success || kadbManager.isConnected()) {
                 val sid = ++generation
+                vehicleSnapshotState.value = null
+                vehicleReadTracker.onSessionChanged(sid)
                 vehicleSession.value = sid
                 ReportContextTracker.updateSessionId("s-$sid")
             }

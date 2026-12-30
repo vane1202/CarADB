@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "contentVersion": "2026-12-30.1",
+  "contentVersion": "2026-12-30.2",
   "id": "CA-0009",
   "brand": "奇瑞",
   "brandEn": "Chery",
   "model": "瑞虎 8 PLUS",
   "year": "2021–2024",
-  "trim": "燃油版（雄狮智云 Lion 4.0 / 5.0 · 资料不完整）",
+  "trim": "燃油版（雄狮智云 · 资料不完整）",
   "displayTitle": "2021–2024 款奇瑞瑞虎 8 PLUS（燃油版 · 雄狮智云）",
   "aliases": [
     "奇瑞",
@@ -14,53 +14,49 @@
     "瑞虎8 PLUS",
     "瑞虎8PLUS",
     "Tiggo 8 PLUS",
-    "雄狮智云",
-    "Lion 4.0",
-    "Lion 5.0",
-    "8155"
+    "雄狮智云"
   ],
-  "platform": "雄狮智云 Lion 4.0 / 5.0（2021 款早期芯片 vs 2023–2024 款高通 8155）",
+  "platform": "雄狮智云（跨年款硬件与固件差异大，待实车核实）",
   "applicableVersions": "资料不完整 · 跨年款硬件跨度大，缺少无绕过的完整 USB ADB 端到端实测",
-  "androidRelease": "9.0（21 款）/ 11（23–24 款 8155，社区反馈，待实车核实）",
+  "androidRelease": "待实车 getprop 核实",
   "sdk": null,
-  "sdkNote": "2021 款（Lion 4.0）与 2023–2024 款（8155 / Lion 5.0）硬件及 Android 大版本差异极大，尚未经 CarADB 实车核实",
+  "sdkNote": "不同年款硬件与 Android 大版本差异大，尚未经 CarADB 实车核实确切 SDK",
   "abi": "待实车核实",
   "manufacturer": null,
   "productModel": null,
   "device": null,
   "buildFingerprint": null,
   "usbHintName": null,
-  "displayWidth": 1920,
-  "displayHeight": 720,
-  "aspectRatio": "8:3",
+  "displayWidth": null,
+  "displayHeight": null,
+  "aspectRatio": null,
   "densityDpi": null,
-  "screenInches": "12.3",
+  "screenInches": null,
   "totalStorageLabel": "待实车确认",
   "dataPartitionLabel": "待 CarADB 实车通过 df -k /data 核实",
   "storageLabel": "整机容量与 /data 分区均待实车核实",
-  "cpu": "2021 款多为 NXP/早期平台；2023–2024 款及冠军版升级高通骁龙 8155",
+  "cpu": "待实车核实",
   "ram": "待实车核实",
   "firmwareIdentifiers": {
-    "代际差异": "2021 款（Lion 4.0）与 2023–2024 款（8155 / Lion 5.0）不可混用",
-    "数据口提示": "前排中控下方主多媒体 USB 口（扶手箱或后排常为纯充电口）"
+    "缺口说明": "汽车之家车友帖（2024-02-01）为插线失败求助；布丁UI（2024-07-17）为 U 盘 TBOX 升级入口，非 ADB"
   },
   "completeness": "incomplete",
   "missingGaps": [
-    "汽车之家首轮车友记录（thread/107513204，2024-02-01）为插数据线后软件卡住、无法读取的故障求助，并非已验证的成功教程",
+    "汽车之家车友记录（thread/107513204，2024-02-01）为插数据线后软件卡住、无法读取的故障求助，并非已验证的成功教程",
     "布丁UI 瑞虎 8 PLUS 公开教程（article/31，2024-07-17）采用工程模式 TBOX 升级入口读取 U 盘（非 USB ADB 调试路径）",
-    "开启 ADB 需经受保护【加密项】动态密码验证，且缺乏针对具体年款（21 款 vs 23–24 款 8155）的无绕过 USB ADB 端到端实测资料"
+    "缺少针对具体年款瑞虎 8 PLUS 的无绕过 USB ADB 端到端实测、数据口位置与合规入口核验资料"
   ],
   "usbEvidence": {
     "status": "reported",
     "versionStatus": "version_mismatch_risk",
-    "summary": "车友反馈插线存在无法读取/卡住问题，且不同年款芯片跨度大、受【加密项】保护，缺少完整可操作的 USB ADB 验证链路"
+    "summary": "车友反馈插线存在无法读取/卡住问题，另有一篇公开教程为 U 盘升级入口而非 ADB，缺少完整可操作的 USB ADB 验证链路"
   },
   "wirelessEvidence": {
     "status": "unknown",
     "versionStatus": "applicable",
     "summary": "暂无完整可核实的无线 ADB 证据，标注为待验证"
   },
-  "evidenceSummary": "资料不完整（列入待补，不计入可操作教程）：车友帖子记录了插线读取失败问题，另一社区教程为 U 盘升级入口而非 ADB；跨年款芯片与系统差异大，待补分代际合规入口与实车数据",
+  "evidenceSummary": "资料不完整（不计入可操作教程）：车友帖子记录了插线读取失败问题，另一社区教程为 U 盘升级入口而非 ADB；跨年款硬件与系统差异大，待补分代际合规入口与实车数据",
   "accessSummaryBadge": "资料不完整 · 缺少完整 ADB 链路",
   "wallpaperSummaryBadge": "动态壁纸：未确认",
   "guidePath": "guides/CA-0009.md",
@@ -71,14 +67,14 @@
       "id": "ca0009-step-1-check",
       "stepNumber": 1,
       "actor": "vehicle",
-      "title": "安全停车、确认授权并区分 21 款与 23–24 款（8155）代际",
+      "title": "安全停车、确认授权并记录瑞虎 8 PLUS 年款与系统版本",
       "menuPath": "车机：本地设置 → 系统 → 关于本机 / 版本信息",
       "preconditions": "保持车辆安全停放并获车主授权。",
-      "action": "核对本车属于 2021 款（Lion 4.0）还是 2023–2024 款 / 冠军版（高通 8155 / Lion 5.0），记录完整系统版本与固件编号。",
-      "expectedResult": "明确车辆代际与雄狮智云版本，避免跨代套用他人经验。",
+      "action": "核对本车确切年款与完整系统版本、固件编号并留存记录，避免跨年款套用他人经验。",
+      "expectedResult": "明确车辆年款与雄狮智云版本信息。",
       "onFailure": "版本不明时停止任何调试尝试。",
-      "stopConditions": "本车型目前处于「资料不完整」状态；工程模式【加密项】受厂商保护，CarADB 不提供密码算法，如需维护支持请咨询奇瑞官方或授权 4S 服务点。",
-      "sourceRef": "汽车之家（2024-02-01）与布丁UI/中关村在线多源代际复核",
+      "stopConditions": "本车型目前处于「资料不完整」状态；如需维护支持请咨询奇瑞官方或授权 4S 服务点，CarADB 不提供密码算法或绕过操作。",
+      "sourceRef": "汽车之家（thread/107513204，2024-02-01）与布丁UI（article/31，2024-07-17）",
       "evidenceStatus": "reported",
       "requiresAuthorization": false,
       "stepContentVersion": "1"
@@ -87,14 +83,14 @@
       "id": "ca0009-step-2-port",
       "stepNumber": 2,
       "actor": "phone_or_tablet",
-      "title": "辨认中控台下方主数据口与扶手箱充电口",
-      "menuPath": "车机前排中控下方多媒体 USB 口（先用 U 盘核实）",
-      "preconditions": "准备普通 U 盘验证物理接口是否走数据总线（汽车之家车友曾出现插错口或线材/权限问题导致完全无法读取）。",
-      "action": "优先测试前排中控台下方支持 CarPlay / CarLife / HiCar 的主 USB 接口；注意部分车款中控下方插槽空间较窄，并区分扶手箱内或后排纯充电口。",
-      "expectedResult": "确认哪个物理 USB 口能够正常识别 U 盘数据。",
+      "title": "用 U 盘辨认前排数据传输口与纯充电口",
+      "menuPath": "车机前排 USB 口（先用普通 U 盘核实）",
+      "preconditions": "准备普通 U 盘验证物理接口是否走数据总线（汽车之家车友曾出现插线后无法读取的问题）。",
+      "action": "用普通 U 盘测试前排各 USB 接口，确认哪一个接口可正常识别 U 盘数据并避开纯充电口。",
+      "expectedResult": "确认可正常识别 U 盘数据的物理接口。",
       "onFailure": "若所有接口均无法识别测试 U 盘，先排查 U 盘格式（FAT32）与接口故障。",
       "stopConditions": "缺少厂商授权的合法 ADB 调试入口前立即停止，禁止通过 TBOX 升级入口刷入不明文件或强行拆机引线。",
-      "sourceRef": "汽车之家车友记录（thread/107513204）与奇瑞接口说明",
+      "sourceRef": "汽车之家车友记录（thread/107513204，2024-02-01）",
       "evidenceStatus": "reported",
       "requiresAuthorization": false,
       "stepContentVersion": "1"
@@ -106,7 +102,7 @@
       "如经厂商授权服务人员开启过工程模式调试开关，结束后须关闭开关并核验原车导航、语音、全景影像与空调功能正常。"
     ],
     "verificationStatus": "unknown",
-    "verificationNote": "本档案当前为资料不完整状态，暂无 CarADB 实车连接与恢复验收记录。"
+    "verificationNote": "本档案当前为资料不完整状态，暂无 CarADB 实车连接与恢复验证记录。"
   },
   "wirelessGuide": null,
   "troubleshootItems": [],
@@ -159,11 +155,11 @@
       "url": "https://www.budingui.com/article/31",
       "date": "2024-07-17",
       "checkedDate": "2026-12-30",
-      "applicableFirmware": "部分瑞虎 8 PLUS 批次",
+      "applicableFirmware": "瑞虎 8 PLUS 部分固件",
       "provenSteps": "证实该公开教程并非 USB ADB 连接流程（而是经工程模式 TBOX 升级读取 U 盘），故不能直接作为 CarADB USB ADB 教程",
       "isSingleSource": false,
       "licenseNote": "仅作差异与缺口佐证，不建议借由升级入口加载第三方包。"
     }
   ],
-  "generationNote": "瑞虎 8 PLUS 涵盖 2021 款（Lion 4.0）至 2023–2024 款 / 冠军版（高通 8155 / Lion 5.0），硬件与系统差异巨大，当前列为资料不完整。"
+  "generationNote": "瑞虎 8 PLUS 不同年款硬件与系统差异大，且已核实资料缺少无绕过的完整 USB ADB 链路，当前列为资料不完整。"
 }

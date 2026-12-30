@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "contentVersion": "2026-12-30.1",
+  "contentVersion": "2026-12-30.2",
   "id": "CA-0007",
   "brand": "长安",
   "brandEn": "Changan",
@@ -19,48 +19,47 @@
     "梧桐车联",
     "InCall"
   ],
-  "platform": "梧桐车联 / InCall（具体固件与年款批次差异较大）",
-  "applicableVersions": "资料不完整 · 2022–2023 款原视频线索未核验且 OTA V3.0+ 权限收紧",
-  "androidRelease": "8.1 / 9.0（社区批次反馈，待实车 getprop 核实）",
+  "platform": "梧桐车联 / InCall（具体固件与年款差异较大）",
+  "applicableVersions": "资料不完整 · 2022–2023 款原视频线索未核验且高版本 OTA 权限收紧",
+  "androidRelease": "待实车 getprop 核实",
   "sdk": null,
-  "sdkNote": "不同年款（20–21 款 vs 22–23 款）与 OTA 版本存在明显差异，尚未经 CarADB 实车确认确切 SDK",
+  "sdkNote": "不同年款（20–21 款 vs 22–23 款）与 OTA 版本存在明显差异，尚未经 CarADB 实车确认确切 Android 版本与 SDK",
   "abi": "待实车核实",
   "manufacturer": null,
   "productModel": null,
   "device": null,
   "buildFingerprint": null,
   "usbHintName": null,
-  "displayWidth": 1920,
-  "displayHeight": 720,
-  "aspectRatio": "8:3",
+  "displayWidth": null,
+  "displayHeight": null,
+  "aspectRatio": null,
   "densityDpi": null,
-  "screenInches": "10.25",
+  "screenInches": null,
   "totalStorageLabel": "待实车确认",
   "dataPartitionLabel": "待 CarADB 实车通过 df -k /data 核实",
   "storageLabel": "整机容量与 /data 分区均待实车核实",
-  "cpu": "待实车核实（不同配置批次芯片方案有别）",
+  "cpu": "待实车核实",
   "ram": "待实车核实",
   "firmwareIdentifiers": {
-    "主数据口线索": "前排中控台左侧（主驾侧）USB 数据接口（低配可能仅充电）",
-    "版本边界": "20–21 款与 22–23 款（V3.0+）策略冲突"
+    "版本边界": "20–21 款（U 盘拷贝教程）与 22–23 款不可直接混用"
   },
   "completeness": "incomplete",
   "missingGaps": [
-    "首轮抖音视频线索（video/7312386369781878051）受平台登录/脚本限制，未能直接核验视频实际画面与具体固件版本",
-    "布丁UI 公开教程（article/33）仅覆盖 20–21 款且为 U 盘拷贝路径，不能直接用于 22–23 款 USB ADB 接入",
-    "社区反馈 22–23 款升级至梧桐车联 V3.0+ 后存在 Shell 权限锁与入口收紧，缺少无绕过的完整 USB ADB 端到端实测"
+    "抖音视频线索（video/7312386369781878051）受平台登录/脚本限制，未能直接核验视频实际画面与具体固件版本",
+    "布丁UI 公开教程（article/33，2024-07-18）仅覆盖 20–21 款且为 U 盘拷贝路径，不能直接用于 22–23 款 USB ADB 接入",
+    "缺少 22–23 款无绕过的完整 USB ADB 端到端实测与数据口位置独立核验"
   ],
   "usbEvidence": {
-    "status": "reported",
+    "status": "unknown",
     "versionStatus": "version_mismatch_risk",
-    "summary": "仅检索到前排左侧数据口与受保护「自动化测试」线索，但 22–23 款原视频未核验且 V3.0+ 存在权限锁，当前列为资料不完整"
+    "summary": "22–23 款原视频线索未核验且缺少可核验的同代际 USB ADB 实测资料，标注为待验证并列为资料不完整"
   },
   "wirelessEvidence": {
     "status": "unknown",
     "versionStatus": "applicable",
     "summary": "暂无无线 ADB 相关核实资料"
   },
-  "evidenceSummary": "资料不完整（列入待补，不计入可操作教程）：原抖音视频线索无法无登录核实画面；20–21 款与 22–23 款 OTA V3.0+ 策略差异明显，待补实车固件与合规入口核验",
+  "evidenceSummary": "资料不完整（不计入可操作教程）：原抖音视频线索无法无登录核实画面；20–21 款公开资料为 U 盘拷贝而非 ADB，待补 22–23 款实车固件与合规入口核验",
   "accessSummaryBadge": "资料不完整 · 原视频待核验",
   "wallpaperSummaryBadge": "动态壁纸：未确认",
   "guidePath": "guides/CA-0007.md",
@@ -74,11 +73,11 @@
       "title": "安全停车、确认授权并核对逸动 PLUS 年款与配置",
       "menuPath": "车机：设置 → 系统信息 / 关于本机",
       "preconditions": "车辆安全停放并获车主授权。",
-      "action": "确认车辆确切年款（区分 20–21 款与 22–23 款尊贵/旗舰等配置）及当前梧桐车联系统版本号。",
-      "expectedResult": "记录系统版本号与硬件配置，确认前排是否存在数据传输 USB 口（部分低配仅充电）。",
+      "action": "确认车辆确切年款（区分 20–21 款与 22–23 款配置）及当前梧桐车联系统版本号。",
+      "expectedResult": "记录系统版本号与硬件配置，确认前排是否存在数据传输 USB 口。",
       "onFailure": "版本信息不明确时不要盲目套用其他年款经验。",
       "stopConditions": "本档案当前处于「资料不完整」状态，尚未核实 22–23 款无绕过 ADB 入口；核对版本后如需调试请咨询长安官方或授权服务点，切勿运行来历不明的一键工具箱。",
-      "sourceRef": "社区多源版本对比复核（2026-12-30）",
+      "sourceRef": "布丁UI（article/33，2024-07-18）年款边界对比与抖音未核验线索说明",
       "evidenceStatus": "reported",
       "requiresAuthorization": false,
       "stepContentVersion": "1"
@@ -87,15 +86,15 @@
       "id": "ca0007-step-2-port",
       "stepNumber": 2,
       "actor": "phone_or_tablet",
-      "title": "用 U 盘辨认前排左侧数据口并记录现状（待补入口）",
-      "menuPath": "车机前排中控下方左侧（主驾侧）USB 口",
+      "title": "用 U 盘辨认前排数据口并记录现状（待补入口）",
+      "menuPath": "车机前排 USB 口（以 U 盘实测为准）",
       "preconditions": "准备一枚普通 FAT32 U 盘进行只读识别验证。",
-      "action": "先用普通 U 盘核实前排左侧（主驾侧）USB 口是否具备数据传输能力，区分副驾侧或储物格纯充电口。",
+      "action": "先用普通 U 盘核实前排各 USB 口中哪一个具备数据传输能力，区分纯充电口。",
       "expectedResult": "明确该车是否配备物理数据 USB 口。",
       "onFailure": "若仅供电无法识别 U 盘，说明该接口为纯充电口，不具备有线数据连接条件。",
       "stopConditions": "缺少厂商授权的合法 ADB 开关前立即停止，禁止尝试网络流传的拨号密码或第三方破解工具。",
-      "sourceRef": "CSDN / 汽车之家 22–23 款数据口讨论（单一类别线索，待实车复核）",
-      "evidenceStatus": "reported",
+      "sourceRef": "通用只读数据口辨认步骤",
+      "evidenceStatus": "unknown",
       "requiresAuthorization": false,
       "stepContentVersion": "1"
     }
@@ -106,7 +105,7 @@
       "若在厂商授权人员协助下开启过调试，结束后须关闭 ADB 模式并核验原车导航、影像与 U 盘功能正常。"
     ],
     "verificationStatus": "unknown",
-    "verificationNote": "本档案处于资料不完整状态，暂无 CarADB 实车连接与恢复验收记录。"
+    "verificationNote": "本档案处于资料不完整状态，暂无 CarADB 实车连接与恢复验证记录。"
   },
   "wirelessGuide": null,
   "troubleshootItems": [],
@@ -115,7 +114,7 @@
       "id": "usb_adb_readonly",
       "name": "USB ADB / 只读查询",
       "status": "unknown",
-      "source": "22–23 款原视频未核验且 V3.0+ 存在权限收紧",
+      "source": "22–23 款原视频未核验且缺少可独立核验的 ADB 实测资料",
       "tool": null,
       "date": null,
       "note": "暂列待补清单，待获取可核验的合规入口与实车只读日志。"
@@ -150,7 +149,7 @@
       "applicableFirmware": "2022–2023 款逸动 PLUS（待核验）",
       "provenSteps": "仅作为外部检索线索，未能无登录核读视频画面内容，未据此编写操作步骤",
       "isSingleSource": true,
-      "conflictNote": "视频内容未核实，不可替代实测或双源交叉核对。",
+      "conflictNote": "视频内容未核实，不可替代实测或已核读文本来源。",
       "licenseNote": "外部视频线索，点击外部打开；CarADB 不编造未核验步骤。"
     },
     {
@@ -165,5 +164,5 @@
       "licenseNote": "仅作年款边界对比依据，不收录受保护拨号暗码与系统目录写入步骤。"
     }
   ],
-  "generationNote": "2020–2021 款与 2022–2023 款逸动 PLUS 的车机权限策略不同，且 22–23 款原视频线索未能直接核验，当前列为资料不完整。"
+  "generationNote": "2020–2021 款与 2022–2023 款逸动 PLUS 的车机策略不同，且 22–23 款原视频线索未能直接核验，当前列为资料不完整。"
 }

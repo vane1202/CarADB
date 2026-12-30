@@ -97,6 +97,13 @@
   <string name="vl_session_read_title">Current device read result</string>
   <string name="vl_session_read_disconnected">Not connected. No stale cached data is shown. Tap "Go to connect" when ready.</string>
   <string name="vl_session_read_waiting">Session #%1$d (%2$s) connected. Waiting for live read-only telemetry.</string>
+  <string name="vl_session_badge_refreshing">Refreshing</string>
+  <string name="vl_session_badge_refresh_failed">Refresh failed</string>
+  <string name="vl_session_read_refreshing">Refreshing live read-only telemetry for session #%1$d (%2$s)…</string>
+  <string name="vl_session_read_refresh_failed">Refresh failed for session #%1$d. Previous data is not marked as current success.</string>
+  <string name="vl_session_read_refresh_failed_at">Refresh failed for session #%1$d at %2$s. Previous data is not marked as current success.</string>
+  <string name="vl_session_historical_during_refresh">Previous snapshot (%1$s · refresh in progress, not current result)</string>
+  <string name="vl_session_historical_after_failure">Previous snapshot (%1$s · historical reference only, latest refresh failed)</string>
   <string name="vl_session_read_success">Session #%1$d read succeeded</string>
   <string name="vl_session_read_partial">Session #%1$d partial read (%2$d OK / %3$d failed)</string>
   <string name="vl_session_read_failed">Session #%1$d read failed (%2$d errors)</string>

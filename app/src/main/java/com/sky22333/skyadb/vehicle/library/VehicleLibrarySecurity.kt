@@ -41,6 +41,14 @@ object VehicleLibraryValidator {
         Regex("""\*#34434ab|\*#4435ab|\*#1138ab|\*#1831aa""", RegexOption.IGNORE_CASE),
     )
 
+    private val internalPlanningPattern = Regex("""替补|(?<![A-Za-z])[ABC]\s*批|候选替补""")
+
+    private val vehicleSpecificSourceTerms = listOf(
+        "吉利", "长安", "奇瑞", "哈弗", "星越", "博越", "星瑞", "逸动", "艾瑞泽", "瑞虎",
+        "CS75", "CS55", "梧桐", "银河", "雄狮", "华阳", "安波福",
+        "汽车之家", "新浪", "易车", "52pojie", "掘金", "博客园",
+    )
+
     fun isSafeRelativeAssetPath(
         path: String,
         requiredPrefix: String,
@@ -90,6 +98,27 @@ object VehicleLibraryValidator {
         return forbiddenMaintenancePatterns.mapNotNull { pattern ->
             pattern.find(text)?.value
         }
+    }
+
+    fun findInternalPlanningTerms(text: String): List<String> {
+        return internalPlanningPattern.findAll(text).map { it.value }.distinct().toList()
+    }
+
+    /**
+     * Generic Android ADB documentation may only be cited as generic official_docs supporting
+     * standard Android authorization/protocol, never disguised as vehicle-specific evidence.
+     */
+    fun isMisattributedGenericDocSource(ref: VehicleSourceRef): Boolean {
+        val url = ref.url?.trim().orEmpty()
+        if (!url.contains("developer.android.com", ignoreCase = true)) return false
+        if (ref.type != "official_docs") return true
+        val titleHasVehicleTerms = vehicleSpecificSourceTerms.any { term ->
+            ref.title.contains(term, ignoreCase = true)
+        }
+        val provenHasVehicleTerms = vehicleSpecificSourceTerms.any { term ->
+            ref.provenSteps.orEmpty().contains(term, ignoreCase = true)
+        }
+        return titleHasVehicleTerms || provenHasVehicleTerms
     }
 
     fun redactFeedbackNote(note: String, maxLength: Int = 200): String {

@@ -379,11 +379,33 @@ enum class SessionProfileRelation {
     DIFFERENT_OR_UNKNOWN_DEVICE,
 }
 
+data class HistoricalReadSnapshot(
+    val snapshot: VehicleSnapshot,
+    val capturedAtMillis: Long,
+    val outcome: SessionReadOutcome,
+    val succeededFields: List<SessionReadFieldItem>,
+    val failedFields: List<SessionReadFailedItem>,
+)
+
 sealed interface CurrentSessionReadStatus {
     data object Disconnected : CurrentSessionReadStatus
     data class WaitingForRead(
         val sessionId: Long,
         val deviceLabel: String,
+    ) : CurrentSessionReadStatus
+
+    data class Refreshing(
+        val sessionId: Long,
+        val deviceLabel: String,
+        val previousSnapshot: HistoricalReadSnapshot? = null,
+    ) : CurrentSessionReadStatus
+
+    data class RefreshFailed(
+        val sessionId: Long,
+        val deviceLabel: String,
+        val failedAtMillis: Long? = null,
+        val reason: String? = null,
+        val previousSnapshot: HistoricalReadSnapshot? = null,
     ) : CurrentSessionReadStatus
 
     data class Available(

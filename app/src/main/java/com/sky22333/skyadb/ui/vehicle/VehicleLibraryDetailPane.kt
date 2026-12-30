@@ -59,6 +59,10 @@ import com.sky22333.skyadb.ui.theme.Warning
 import com.sky22333.skyadb.vehicle.library.CapabilityStatus
 import com.sky22333.skyadb.vehicle.library.ChannelEvidence
 import com.sky22333.skyadb.vehicle.library.CurrentSessionReadStatus
+import com.sky22333.skyadb.vehicle.library.HistoricalReadSnapshot
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.sky22333.skyadb.vehicle.library.LocalFieldTestRecord
 import com.sky22333.skyadb.vehicle.library.ProfileCompleteness
 import com.sky22333.skyadb.vehicle.library.ReadOnlyCommandAllowlist
@@ -734,6 +738,14 @@ private fun CurrentSessionReadCard(
                         text = "#${status.sessionId}",
                         color = MiuixTheme.colorScheme.primary,
                     )
+                    is CurrentSessionReadStatus.Refreshing -> StatusTag(
+                        text = stringResource(R.string.vl_session_badge_refreshing),
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                    is CurrentSessionReadStatus.RefreshFailed -> StatusTag(
+                        text = stringResource(R.string.vl_session_badge_refresh_failed),
+                        color = MiuixTheme.colorScheme.error,
+                    )
                     is CurrentSessionReadStatus.Available -> {
                         val badgeColor = when (status.outcome) {
                             SessionReadOutcome.SUCCESS -> Success
@@ -766,6 +778,52 @@ private fun CurrentSessionReadCard(
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
+                }
+                is CurrentSessionReadStatus.Refreshing -> {
+                    Text(
+                        text = stringResource(R.string.vl_session_read_refreshing, status.sessionId, status.deviceLabel),
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    status.previousSnapshot?.let { historical ->
+                        HistoricalSnapshotBox(
+                            historical = historical,
+                            caption = stringResource(
+                                R.string.vl_session_historical_during_refresh,
+                                formatSessionTime(historical.capturedAtMillis),
+                            ),
+                        )
+                    }
+                }
+                is CurrentSessionReadStatus.RefreshFailed -> {
+                    val failTime = status.failedAtMillis?.let(::formatSessionTime).orEmpty()
+                    Text(
+                        text = if (failTime.isNotBlank()) {
+                            stringResource(R.string.vl_session_read_refresh_failed_at, status.sessionId, failTime)
+                        } else {
+                            stringResource(R.string.vl_session_read_refresh_failed, status.sessionId)
+                        },
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.error,
+                    )
+                    status.previousSnapshot?.let { historical ->
+                        HistoricalSnapshotBox(
+                            historical = historical,
+                            caption = stringResource(
+                                R.string.vl_session_historical_after_failure,
+                                formatSessionTime(historical.capturedAtMillis),
+                            ),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlatButton(onClick = onGoConnectClick, primary = true) {
+                            Text(stringResource(R.string.vl_go_connect))
+                        }
+                        FlatButton(onClick = onOpenDiagnosticsClick) {
+                            Text(stringResource(R.string.vl_open_redacted_logs))
+                        }
+                    }
                 }
                 is CurrentSessionReadStatus.Available -> {
                     val summaryText = when (status.outcome) {
@@ -843,6 +901,36 @@ private fun CurrentSessionReadCard(
             }
         }
     }
+}
+
+@Composable
+private fun HistoricalSnapshotBox(
+    historical: HistoricalReadSnapshot,
+    caption: String,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Warning.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+            .padding(10.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = caption,
+                style = MiuixTheme.textStyles.footnote1,
+                fontWeight = FontWeight.SemiBold,
+                color = Warning,
+            )
+            historical.succeededFields.take(4).forEach { item ->
+                InfoRow(item.label, item.value)
+            }
+        }
+    }
+}
+
+private fun formatSessionTime(millis: Long): String {
+    if (millis <= 0L) return "--:--:--"
+    return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(millis))
 }
 
 @OptIn(ExperimentalLayoutApi::class)

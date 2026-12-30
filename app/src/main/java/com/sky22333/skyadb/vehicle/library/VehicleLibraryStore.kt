@@ -190,6 +190,9 @@ internal object VehicleLibraryStateCodec {
             ?: profile.wirelessGuide?.steps?.firstOrNull { it.id == stepId }
         val stepVersion = step?.stepContentVersion ?: "1"
         val current = state.stepProgress[profile.id] ?: VehicleStepProgress(contentVersion = profile.contentVersion)
+        // Materialize pending-review flags for all currently unreviewed legacy/updated steps BEFORE
+        // advancing contentVersion, so toggling one step never silently clears review alerts on others.
+        val previouslyResolved = resolveStepProgress(current, profile)
         val wasChecked = stepId in current.checkedStepIds
         val nextIds = if (wasChecked) current.checkedStepIds - stepId else current.checkedStepIds + stepId
         val nextStepVersions = if (wasChecked) {
@@ -197,7 +200,7 @@ internal object VehicleLibraryStateCodec {
         } else {
             current.stepVersions + (stepId to stepVersion)
         }
-        val nextPendingReview = current.pendingReviewStepIds - stepId
+        val nextPendingReview = (current.pendingReviewStepIds + previouslyResolved.reviewNeededStepIds) - stepId
         val updated = current.copy(
             contentVersion = profile.contentVersion,
             checkedStepIds = nextIds,
@@ -215,6 +218,14 @@ internal object VehicleLibraryStateCodec {
         stepContentVersion: String = "1",
     ): VehicleLibraryLocalState {
         val current = state.stepProgress[profileId] ?: VehicleStepProgress(contentVersion = contentVersion)
+        val legacyVersionChanged = current.contentVersion.isNotBlank() && current.contentVersion != contentVersion
+        val legacyPending = if (legacyVersionChanged) {
+            current.checkedStepIds.filterTo(mutableSetOf()) { id ->
+                id != stepId && current.stepVersions[id] == null
+            }
+        } else {
+            emptySet()
+        }
         val wasChecked = stepId in current.checkedStepIds
         val nextIds = if (wasChecked) current.checkedStepIds - stepId else current.checkedStepIds + stepId
         val nextVersions = if (wasChecked) {
@@ -226,7 +237,7 @@ internal object VehicleLibraryStateCodec {
             contentVersion = contentVersion,
             checkedStepIds = nextIds,
             stepVersions = nextVersions,
-            pendingReviewStepIds = current.pendingReviewStepIds - stepId,
+            pendingReviewStepIds = (current.pendingReviewStepIds + legacyPending) - stepId,
         )
         return state.copy(stepProgress = state.stepProgress + (profileId to updated))
     }

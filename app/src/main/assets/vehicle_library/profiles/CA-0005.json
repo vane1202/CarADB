@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "contentVersion": "2026-12-30.1",
+  "contentVersion": "2026-12-30.2",
   "id": "CA-0005",
   "brand": "吉利",
   "brandEn": "Geely",
@@ -14,40 +14,37 @@
     "星瑞",
     "Preface",
     "银河OS",
-    "亿咖通",
-    "E02",
     "2021款星瑞",
     "2023款星瑞"
   ],
-  "platform": "吉利银河 OS（2021–2023 款亿咖通 E02；2024 部分高配升级 8155）",
+  "platform": "吉利银河 OS",
   "applicableVersions": "资料不完整 · 历史记录仅见于 2021–2022 早期银河 OS，后续 OTA 多已收紧/失效",
-  "androidRelease": "9.0 / 10（社区历史反馈，待实车核实）",
+  "androidRelease": "待实车 getprop 核实",
   "sdk": null,
-  "sdkNote": "不同年款芯片（亿咖通 E02 与 2024 部分高配 8155）与 OTA 批次差异显著，尚未经 CarADB 实车确认 SDK",
+  "sdkNote": "不同年款硬件与 OTA 固件差异显著，尚未经 CarADB 实车确认确切 Android 版本与 SDK",
   "abi": "待实车核实",
   "manufacturer": null,
   "productModel": null,
   "device": null,
   "buildFingerprint": null,
   "usbHintName": null,
-  "displayWidth": 1920,
-  "displayHeight": 720,
-  "aspectRatio": "8:3",
+  "displayWidth": null,
+  "displayHeight": null,
+  "aspectRatio": null,
   "densityDpi": null,
-  "screenInches": "12.3",
+  "screenInches": null,
   "totalStorageLabel": "待实车确认",
   "dataPartitionLabel": "待 CarADB 实车通过 df -k /data 核实",
   "storageLabel": "整机容量与 /data 分区均待实车核实",
-  "cpu": "2023 款为亿咖通 E02（12nm）；2024 部分高配为骁龙 8155",
+  "cpu": "待实车核实",
   "ram": "待实车核实",
   "firmwareIdentifiers": {
-    "芯片差异": "2021–2023 款亿咖通 E02；2024 部分高配 8155",
-    "历史入口状态": "2022-01 早期路径在 2022-05 后即有车主反馈入口消失"
+    "历史入口状态": "2022-01 早期路径在 2022-05 起即有车主反馈入口消失"
   },
   "completeness": "incomplete",
   "missingGaps": [
     "2022-01 汽车之家原帖依赖输入法“隐私政策”跳转进入原生设置（属于界面限制绕过），且 2022-05 起跟帖即反馈入口缺失",
-    "2024-07 社区方案依赖动态工程密码算法与屏保主题包替换（属于受保护密码与限制绕过），CarADB 不收录",
+    "2024-07 布丁UI 社区方案（article/22）依赖动态工程密码与主题包替换（属于受保护密码与限制绕过），CarADB 不收录",
     "缺少现行高版本 OTA 下经厂商授权的 USB 或无线 ADB 实测入口，且缺乏有线 USB 数据口实测记录"
   ],
   "usbEvidence": {
@@ -58,9 +55,9 @@
   "wirelessEvidence": {
     "status": "reported",
     "versionStatus": "obsolete_or_ota_restricted",
-    "summary": "2022-01 早期车主记录曾开启无线 ADB（状态信息查看 IP、端口 5555），但原跳转入口在后续 OTA 多已失效，不构成现行可操作教程"
+    "summary": "2022-01 早期车主记录曾开启无线 ADB（状态信息查看 IP），但原跳转入口在后续 OTA 多已失效，不构成现行可操作教程"
   },
-  "evidenceSummary": "资料不完整（不计入完整可操作教程）：已核实 12.3 英寸（1920×720）与 E02/8155 硬件差异，但公开无线 ADB 记录依赖早期入口或后续动态密码/主题替换绕过，且受后续 OTA 封堵，待补厂商合规入口与实车数据",
+  "evidenceSummary": "资料不完整（不计入完整可操作教程）：公开无线 ADB 记录依赖早期入口或后续动态密码/主题替换绕过，且受后续 OTA 封堵，待补厂商合规入口与实车数据",
   "accessSummaryBadge": "资料不完整 · 后续 OTA 已收紧",
   "wallpaperSummaryBadge": "动态壁纸：未确认",
   "guidePath": "guides/CA-0005.md",
@@ -71,14 +68,14 @@
       "id": "ca0005-step-1-check",
       "stepNumber": 1,
       "actor": "vehicle",
-      "title": "安全停车、确认授权并核对星瑞年款与芯片批次",
+      "title": "安全停车、确认授权并核对星瑞年款与系统版本",
       "menuPath": "车机：设置 → 关于本机 / 系统版本",
       "preconditions": "车辆安全停放并获车主授权。",
-      "action": "核对星瑞年款、当前银河 OS 版本及是否为亿咖通 E02（2021–2023）或骁龙 8155（2024 部分配置），记录版本号。",
+      "action": "核对星瑞确切年款与当前银河 OS 系统版本号并留存记录。",
       "expectedResult": "明确本车当前系统版本，判断是否已升级至收紧权限的后续 OTA。",
       "onFailure": "无法确认版本时切勿尝试网络流传的动态代码或降级包。",
       "stopConditions": "本车型目前缺少现行无绕过的合规 ADB 入口，核对版本后如需调试请咨询吉利官方或授权服务点，切勿尝试输入法跳转、动态口令或主题替换绕过。",
-      "sourceRef": "汽车之家星瑞论坛（2022-01-13）与布丁UI/CSDN OTA 复核（2026-12-30）",
+      "sourceRef": "汽车之家星瑞论坛（thread/101193644，2022-01-13）与布丁UI（article/22，2024-07-12）",
       "evidenceStatus": "reported",
       "requiresAuthorization": false,
       "stepContentVersion": "1"
@@ -91,10 +88,10 @@
       "menuPath": "手机/平板：Wi-Fi 局域网 / OTG 准备",
       "preconditions": "仅在已通过厂商授权途径确认本车具备合法调试入口时继续。",
       "action": "如为无线场景，确认手机与车机在同一无 AP 隔离局域网且以车机「状态信息」实际显示的 IP 与端口为准；如为有线场景，确认手机支持 OTG 并核对前排数据口。",
-      "expectedResult": "明确网络或线材前置条件，不预设车机必然开放 5555 端口。",
+      "expectedResult": "明确网络或线材前置条件，不预设车机必然开放特定端口。",
       "onFailure": "若车机端未提供合法调试开关，请立即停止连接尝试。",
       "stopConditions": "无合法调试入口时立即停止，禁止拆机短接或第三方付费降级。",
-      "sourceRef": "Android 官方 ADB 文档与社区 OTA 排查记录",
+      "sourceRef": "通用 Android ADB 连接条件",
       "evidenceStatus": "unknown",
       "requiresAuthorization": false,
       "stepContentVersion": "1"
@@ -111,7 +108,7 @@
   "wirelessGuide": {
     "supportedEvidence": "reported",
     "versionStatus": "obsolete_or_ota_restricted",
-    "pairingPortNote": "早期 Android 9/10 银河 OS 未见 Android 11+ 配对端口；若车机支持新版无线调试，须以车机界面实际显示的配对端口为准。",
+    "pairingPortNote": "早期银河 OS 未见 Android 11+ 配对端口；若车机支持新版无线调试，须以车机界面实际显示的配对端口为准。",
     "connectPortNote": "2022-01 历史车主记录曾使用 5555 端口，但后续 OTA 多已关闭该监听端口，不可预设现行固件必然开放 5555。",
     "note": "仅作历史版本差异记录：原 2022-01 路径依赖输入法隐私政策跳转且后续 OTA 失效；2024 方案依赖动态口令与主题包替换绕过，CarADB 均不收录。请勿尝试绕过操作。",
     "steps": []
@@ -131,8 +128,8 @@
       "id": "wireless_adb",
       "name": "无线 ADB（历史观察 · OTA 受限）",
       "status": "reported",
-      "source": "汽车之家星瑞论坛车主记录（2022-01-13）",
-      "tool": "星瑞助手（非 CarADB）",
+      "source": "汽车之家星瑞论坛车主记录（thread/101193644，2022-01-13）",
+      "tool": "社区第三方工具（非 CarADB）",
       "date": "2022-01-13",
       "note": "仅证明早期未升级 OTA 的银河 OS 曾存在原生开发者选项与 Wi-Fi ADB；2022-05 起跟帖反馈入口失效，现行高版本 OTA 多已封堵。"
     }
@@ -162,15 +159,15 @@
     },
     {
       "type": "community_tutorial",
-      "title": "布丁UI：吉利星瑞社区资料（article/22）与吉利 E02/8155 规格复核",
+      "title": "布丁UI：吉利星瑞社区资料（article/22）",
       "url": "https://www.budingui.com/article/22",
       "date": "2024-07-12",
       "checkedDate": "2026-12-30",
-      "applicableFirmware": "银河 OS（不同年款含 E02 与 8155 差异）",
+      "applicableFirmware": "星瑞银河 OS（不同年款固件存在差异）",
       "provenSteps": "交叉确认后续方案依赖动态工程密码与主题包替换（属于限制绕过，本库不收录）",
       "isSingleSource": false,
       "licenseNote": "仅作版本差异与合规排除依据，不收录其密码算法或主题包替换步骤。"
     }
   ],
-  "generationNote": "星瑞不同年款横跨亿咖通 E02（2021–2023）与高通 8155（2024 部分高配及星瑞 L 智擎），且多次 OTA 收紧了调试入口；当前列为资料不完整，待补充合规入口与实车验证。"
+  "generationNote": "星瑞不同年款与 OTA 版本权限收紧明显，且公开路径均涉及绕过或已失效；当前列为资料不完整，待补充合规入口与实车验证。"
 }

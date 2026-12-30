@@ -96,7 +96,7 @@ class VehicleLibraryLoader(
                     warnings += "已过滤不安全来源链接（${decoded.id}）：${ref.title}"
                     null
                 }
-                ref.copy(
+                val cleanedRef = ref.copy(
                     title = VehicleLibraryValidator.sanitizeText(ref.title),
                     url = safeUrl,
                     applicableFirmware = ref.applicableFirmware?.let(VehicleLibraryValidator::sanitizeText),
@@ -104,6 +104,10 @@ class VehicleLibraryLoader(
                     conflictNote = ref.conflictNote?.let(VehicleLibraryValidator::sanitizeText),
                     licenseNote = ref.licenseNote?.let(VehicleLibraryValidator::sanitizeText),
                 )
+                if (VehicleLibraryValidator.isMisattributedGenericDocSource(cleanedRef)) {
+                    warnings += "检测到通用 Android 文档充当车型专属证据（${decoded.id}）：${cleanedRef.title}"
+                }
+                cleanedRef
             }
 
             val seenStepIds = mutableSetOf<String>()

@@ -97,6 +97,13 @@
   <string name="vl_session_read_title">目前裝置讀取結果</string>
   <string name="vl_session_read_disconnected">目前未連線裝置，不會顯示歷史快取結果。完成前置步驟後點擊「前往連線車機」。</string>
   <string name="vl_session_read_waiting">已建立工作階段 #%1$d（%2$s），等待本次工作階段回傳真實唯讀基礎資料（不沿用舊快取）。</string>
+  <string name="vl_session_badge_refreshing">重新整理中</string>
+  <string name="vl_session_badge_refresh_failed">重新整理失敗</string>
+  <string name="vl_session_read_refreshing">正在重新讀取本次工作階段 #%1$d（%2$s）的唯讀基礎資料…</string>
+  <string name="vl_session_read_refresh_failed">本次工作階段 #%1$d 重新讀取失敗，未沿用舊資料作為本次成功結果。</string>
+  <string name="vl_session_read_refresh_failed_at">本次工作階段 #%1$d 於 %2$s 重新讀取失敗，未沿用舊資料作為本次成功結果。</string>
+  <string name="vl_session_historical_during_refresh">上次成功歷史紀錄（%1$s · 重新整理進行中，非本次最新結果）</string>
+  <string name="vl_session_historical_after_failure">上次成功歷史紀錄（%1$s · 僅供歷史參考，本次重新整理已失敗）</string>
   <string name="vl_session_read_success">本次工作階段 #%1$d 讀取成功</string>
   <string name="vl_session_read_partial">本次工作階段 #%1$d 部分讀取（成功 %2$d 項 / 失敗 %3$d 項）</string>
   <string name="vl_session_read_failed">本次工作階段 #%1$d 唯讀採集失敗（%2$d 項異常）</string>

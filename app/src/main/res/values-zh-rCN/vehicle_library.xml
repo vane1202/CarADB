@@ -97,6 +97,13 @@
   <string name="vl_session_read_title">当前设备读取结果</string>
   <string name="vl_session_read_disconnected">当前未连接设备，不会显示历史缓存结果。完成前置步骤后点击「前往连接车机」。</string>
   <string name="vl_session_read_waiting">已建立会话 #%1$d（%2$s），等待本次会话返回真实只读基础数据（不沿用旧缓存）。</string>
+  <string name="vl_session_badge_refreshing">刷新中</string>
+  <string name="vl_session_badge_refresh_failed">刷新失败</string>
+  <string name="vl_session_read_refreshing">正在重新读取本次会话 #%1$d（%2$s）的只读基础数据…</string>
+  <string name="vl_session_read_refresh_failed">本次会话 #%1$d 重新读取失败，未沿用旧数据作为本次成功结果。</string>
+  <string name="vl_session_read_refresh_failed_at">本次会话 #%1$d 于 %2$s 重新读取失败，未沿用旧数据作为本次成功结果。</string>
+  <string name="vl_session_historical_during_refresh">上次成功历史记录（%1$s · 刷新进行中，非本次最新结果）</string>
+  <string name="vl_session_historical_after_failure">上次成功历史记录（%1$s · 仅作历史参考，本次刷新已失败）</string>
   <string name="vl_session_read_success">本次会话 #%1$d 读取成功</string>
   <string name="vl_session_read_partial">本次会话 #%1$d 部分读取（成功 %2$d 项 / 失败 %3$d 项）</string>
   <string name="vl_session_read_failed">本次会话 #%1$d 只读采集失败（%2$d 项异常）</string>

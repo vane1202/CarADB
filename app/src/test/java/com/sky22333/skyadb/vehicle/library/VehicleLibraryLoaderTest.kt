@@ -112,14 +112,14 @@ class VehicleLibraryLoaderTest {
             assertFalse("${profile.id} Wireless must not be VERIFIED", profile.wirelessEvidence.status == CapabilityStatus.VERIFIED)
         }
 
-        // Verify incomplete models are honestly flagged.
+        // Verify incomplete models are honestly flagged (including CA-0011 after source re-verification).
         assertEquals(
-            setOf("CA-0005", "CA-0007", "CA-0009"),
+            setOf("CA-0005", "CA-0007", "CA-0009", "CA-0011"),
             result.profiles.filter { it.completeness == ProfileCompleteness.INCOMPLETE }.map { it.id }.toSet(),
         )
         // Verify CA-0010 is strictly separated from CA-0001 and has vendor branches.
         val h6Gen3 = result.profiles.first { it.id == "CA-0010" }
-        assertEquals("9.0", h6Gen3.androidRelease)
+        assertTrue(h6Gen3.androidRelease.orEmpty().contains("CA-0001"))
         assertEquals(7, VehicleLibraryStateCodec.visibleSteps(h6Gen3, mapOf("vendor_unit" to "adayo_100a")).size)
         assertEquals(7, VehicleLibraryStateCodec.visibleSteps(h6Gen3, mapOf("vendor_unit" to "aptiv_403a")).size)
         assertNotNull(h6Gen3.wirelessGuide)
@@ -150,6 +150,76 @@ class VehicleLibraryLoaderTest {
         assertFalse(h6Summary.contains("VIN", ignoreCase = true))
         assertFalse(h6Summary.contains("TUID", ignoreCase = true))
         assertFalse(h6Summary.contains("ICCID", ignoreCase = true))
+    }
+
+    @Test
+    fun builtInProfilesHaveNoMisattributedGenericDocsOrInternalPlanningTermsAndCa0011IsIncomplete() {
+        val root = realAssetsDir()
+        val result = VehicleLibraryLoader(DirAssetTextSource(root)).load()
+
+        // 1. Generic Android ADB documentation must never be disguised as vehicle-specific evidence.
+        val vehicleSpecificTitleHints = listOf(
+            "吉利", "长安", "奇瑞", "哈弗", "星越", "博越", "星瑞", "逸动", "艾瑞泽", "瑞虎",
+            "CS75", "CS55", "梧桐", "银河", "雄狮", "华阳", "安波福",
+            "汽车之家", "新浪", "易车", "52pojie", "掘金", "博客园",
+        )
+        val misattributed = mutableListOf<String>()
+        result.profiles.forEach { profile ->
+            profile.sources.forEach { src ->
+                val url = src.url.orEmpty()
+                if (url.contains("developer.android.com", ignoreCase = true)) {
+                    val hasCarSpecificTitle = vehicleSpecificTitleHints.any { hint ->
+                        src.title.contains(hint, ignoreCase = true)
+                    }
+                    val hasCarSpecificProven = vehicleSpecificTitleHints.any { hint ->
+                        src.provenSteps.orEmpty().contains(hint, ignoreCase = true)
+                    }
+                    if (src.type != "official_docs" || hasCarSpecificTitle || hasCarSpecificProven) {
+                        misattributed += "${profile.id}: type=${src.type}, title=${src.title}, url=$url"
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "Found generic Android docs masquerading as vehicle-specific evidence:\n${misattributed.joinToString("\n")}",
+            misattributed.isEmpty(),
+        )
+
+        // 2. CA-0011 (2nd-gen CS55 PLUS) must not reuse CS75 PLUS thread 94097297 and must be marked incomplete.
+        val cs55 = result.profiles.first { it.id == "CA-0011" }
+        assertEquals(ProfileCompleteness.INCOMPLETE, cs55.completeness)
+        assertTrue("CA-0011 must declare missingGaps", cs55.missingGaps.isNotEmpty())
+        assertEquals(CapabilityStatus.UNKNOWN, cs55.usbEvidence.status)
+        assertFalse(
+            "CA-0011 must not link 2021 CS75 PLUS thread 94097297",
+            cs55.sources.any { it.url.orEmpty().contains("94097297") },
+        )
+
+        // 3. Actionable vs incomplete counts after CA-0011 downgrade: 7 actionable, 4 incomplete.
+        assertEquals(
+            setOf("CA-0001", "CA-0002", "CA-0003", "CA-0004", "CA-0006", "CA-0008", "CA-0010"),
+            result.profiles.filter { it.completeness == ProfileCompleteness.ACTIONABLE }.map { it.id }.toSet(),
+        )
+        assertEquals(
+            setOf("CA-0005", "CA-0007", "CA-0009", "CA-0011"),
+            result.profiles.filter { it.completeness == ProfileCompleteness.INCOMPLETE }.map { it.id }.toSet(),
+        )
+
+        // 4. Internal scheduling / batch wording must not leak into user-facing offline profiles or guides.
+        val leakedTerms = mutableListOf<String>()
+        root.walkTopDown()
+            .filter { it.isFile && (it.extension == "json" || it.extension == "md") }
+            .forEach { file ->
+                val text = file.readText(Charsets.UTF_8)
+                val hits = VehicleLibraryValidator.findInternalPlanningTerms(text)
+                if (hits.isNotEmpty()) {
+                    leakedTerms += "${file.name}: $hits"
+                }
+            }
+        assertTrue(
+            "Internal batch/substitute wording leaked into user-facing assets: $leakedTerms",
+            leakedTerms.isEmpty(),
+        )
     }
 
     @Test
@@ -217,6 +287,51 @@ class VehicleLibraryLoaderTest {
         assertNotNull(result.guides["CA-9999"])
         assertTrue(result.guides["CA-9999"]!!.sections.isEmpty())
         assertTrue(result.warnings.size >= 6)
+    }
+
+    @Test
+    fun loaderEmitsWarningWhenGenericAndroidDocsAreMisattributedAsVehicleEvidence() {
+        val source = MapAssetTextSource(
+            mapOf(
+                "manifest.json" to """
+                    {
+                      "schemaVersion": 2,
+                      "contentVersion": "2",
+                      "profiles": ["profiles/CA-8888.json"]
+                    }
+                """.trimIndent(),
+                "profiles/CA-8888.json" to """
+                    {
+                      "schemaVersion": 2,
+                      "contentVersion": "2",
+                      "id": "CA-8888",
+                      "displayTitle": "测试车型",
+                      "sources": [
+                        {
+                          "type": "community_cross_check",
+                          "title": "汽车之家吉利星越L硬件规格复核",
+                          "url": "https://developer.android.com/tools/adb?hl=zh-cn",
+                          "provenSteps": "星越L 12.3 英寸屏与左侧数据口"
+                        },
+                        {
+                          "type": "official_docs",
+                          "title": "Android 调试桥（adb）官方文档",
+                          "url": "https://developer.android.com/tools/adb?hl=zh-cn",
+                          "provenSteps": "通用 Android USB 调试授权与标准只读协议"
+                        }
+                      ]
+                    }
+                """.trimIndent(),
+            ),
+        )
+        val result = VehicleLibraryLoader(source).load()
+        assertEquals(1, result.profiles.size)
+        assertEquals(
+            "Expected exactly 1 misattribution warning (generic official_docs must be allowed), got: ${result.warnings}",
+            1,
+            result.warnings.size,
+        )
+        assertTrue(result.warnings.single().contains("通用 Android 文档"))
     }
 
     @Test

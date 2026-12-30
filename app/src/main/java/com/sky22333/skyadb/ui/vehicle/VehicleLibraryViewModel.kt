@@ -6,6 +6,7 @@ import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.DeviceInfo
 import com.sky22333.skyadb.repository.AdbRepository
+import com.sky22333.skyadb.vehicle.VehicleReadState
 import com.sky22333.skyadb.vehicle.VehicleSnapshot
 import com.sky22333.skyadb.vehicle.library.CapabilityStatus
 import com.sky22333.skyadb.vehicle.library.ConnectedDeviceIdentity
@@ -20,6 +21,7 @@ import com.sky22333.skyadb.vehicle.library.VehicleLibraryProfile
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryRepository
 import com.sky22333.skyadb.vehicle.library.VehicleMatchResult
 import com.sky22333.skyadb.vehicle.library.VehicleStatusFilter
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -60,7 +62,9 @@ data class VehicleLibraryUiState(
 class VehicleLibraryViewModel(
     private val libraryRepository: VehicleLibraryRepository = AppServices.vehicleLibraryRepository,
     private val adbRepository: AdbRepository = AppServices.adbRepository,
+    workScopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
+    private val workScope: CoroutineScope = workScopeOverride ?: viewModelScope
     private val mutableState = MutableStateFlow(VehicleLibraryUiState())
     val uiState: StateFlow<VehicleLibraryUiState> = mutableState.asStateFlow()
 
@@ -70,12 +74,13 @@ class VehicleLibraryViewModel(
         val sessionId: Long? = null,
         val identity: ConnectedDeviceIdentity? = null,
         val snapshot: VehicleSnapshot? = null,
+        val readState: VehicleReadState? = null,
     )
 
     private var latestConnection = LiveConnectionSnapshot()
 
     init {
-        viewModelScope.launch {
+        workScope.launch {
             val loaded = libraryRepository.loadIfNeeded()
             mutableState.update { current ->
                 applyDerived(
@@ -91,7 +96,7 @@ class VehicleLibraryViewModel(
             }
         }
 
-        viewModelScope.launch {
+        workScope.launch {
             libraryRepository.localState.collect { local ->
                 mutableState.update { current ->
                     applyDerived(current.copy(localState = local))
@@ -100,13 +105,14 @@ class VehicleLibraryViewModel(
         }
 
         // Passive read-only observation: never initiates connect, refresh, shell, network, or AI calls.
-        viewModelScope.launch {
+        workScope.launch {
             combine(
                 adbRepository.recentDevices,
                 adbRepository.selectedDeviceInfo,
                 adbRepository.vehicleSessionId,
                 adbRepository.currentVehicleSnapshot,
-            ) { devices, info, sessionId, snapshot ->
+                adbRepository.currentVehicleReadState,
+            ) { devices, info, sessionId, snapshot, readState ->
                 val connectedDevice = devices.firstOrNull { it.connectionState == ConnectionState.Connected }
                 val isConnected = connectedDevice != null && sessionId != null
                 if (!isConnected) {
@@ -118,6 +124,7 @@ class VehicleLibraryViewModel(
                         sessionId = sessionId,
                         identity = info.toConnectedIdentity(),
                         snapshot = snapshot,
+                        readState = readState,
                     )
                 }
             }.collect { live ->
@@ -163,7 +170,7 @@ class VehicleLibraryViewModel(
             applyDerived(current.copy(selectedProfileId = profileId, selectedDetailTab = resetTab))
         }
         if (recordRecent) {
-            viewModelScope.launch { libraryRepository.localStore.recordView(profileId) }
+            workScope.launch { libraryRepository.localStore.recordView(profileId) }
         }
     }
 
@@ -172,29 +179,29 @@ class VehicleLibraryViewModel(
     }
 
     fun toggleFavorite(profileId: String) {
-        viewModelScope.launch { libraryRepository.localStore.toggleFavorite(profileId) }
+        workScope.launch { libraryRepository.localStore.toggleFavorite(profileId) }
     }
 
     fun toggleStepChecked(profile: VehicleLibraryProfile, stepId: String) {
-        viewModelScope.launch {
+        workScope.launch {
             libraryRepository.localStore.toggleStepChecked(profile, stepId)
         }
     }
 
     fun selectBranch(profileId: String, groupId: String, branchId: String) {
-        viewModelScope.launch {
+        workScope.launch {
             libraryRepository.localStore.selectBranch(profileId, groupId, branchId)
         }
     }
 
     fun acknowledgeStepsReviewed(profile: VehicleLibraryProfile) {
-        viewModelScope.launch {
+        workScope.launch {
             libraryRepository.localStore.acknowledgeStepsReviewed(profile)
         }
     }
 
     fun resetStepChecks(profile: VehicleLibraryProfile) {
-        viewModelScope.launch {
+        workScope.launch {
             libraryRepository.localStore.resetStepChecks(profile)
         }
     }
@@ -206,7 +213,7 @@ class VehicleLibraryViewModel(
         toolVersion: String,
         note: String,
     ) {
-        viewModelScope.launch {
+        workScope.launch {
             libraryRepository.localStore.addFieldRecord(
                 profileId = profileId,
                 capabilityName = capabilityName,
@@ -218,7 +225,7 @@ class VehicleLibraryViewModel(
     }
 
     fun deleteFieldRecord(recordId: String) {
-        viewModelScope.launch { libraryRepository.localStore.deleteFieldRecord(recordId) }
+        workScope.launch { libraryRepository.localStore.deleteFieldRecord(recordId) }
     }
 
     private fun applyDerived(state: VehicleLibraryUiState): VehicleLibraryUiState {
@@ -242,6 +249,7 @@ class VehicleLibraryViewModel(
             snapshot = latestConnection.snapshot,
             selectedProfile = state.selectedProfile,
             allProfiles = state.profiles,
+            readState = latestConnection.readState,
         )
         return state.copy(
             filteredProfiles = filtered,
