@@ -244,12 +244,12 @@ class VehicleLibraryUiTest {
             scrollToTag("vl_search_input")
             compose.onNodeWithContentDescription(appString(R.string.vl_clear_search)).performClick()
 
-            // VT05/VT06/VT10/VT11: Open H6 detail, copy public info, click go-connect, toggle step by stable ID & reset, copy cmd
+            // VT05/VT06/VT10/VT11: Open H6 detail, copy public info via header more menu, click go-connect, toggle step by stable ID & confirm reset, copy cmd
             scrollToTag("vl_profile_CA-0001")
             compose.onNodeWithTag("vl_profile_CA-0001").performClick()
             val clipboard = AppServices.context.getSystemService(ClipboardManager::class.java)
 
-            scrollToTag("vl_copy_info_btn")
+            compose.onNodeWithTag("vl_more_menu_btn").performClick()
             compose.onNodeWithTag("vl_copy_info_btn").performClick()
             compose.waitUntil(5_000) {
                 clipboard.primaryClip?.getItemAt(0)?.text?.toString()?.contains("android=8.1.0") == true
@@ -257,18 +257,18 @@ class VehicleLibraryUiTest {
             val copied = clipboard.primaryClip!!.getItemAt(0).text.toString()
             assertFalse(copied.contains("VIN", ignoreCase = true))
 
-            scrollToTag("vl_go_connect_btn")
-            compose.onNodeWithTag("vl_go_connect_btn").performClick()
+            compose.onNodeWithTag("vl_go_connect_btn").assertIsDisplayed().performClick()
             assertEquals(1, connectClicks)
 
-            // Toggle step by stable step ID & reset
-            scrollToTag("vl_step_ca0001-step-1")
+            // Toggle step by stable step ID & reset via more menu secondary confirmation
+            scrollToTag("vl_step_toggle_ca0001-step-1")
             compose.onNodeWithTag("vl_step_toggle_ca0001-step-1").performClick()
             compose.runOnIdle {
                 assertEquals(setOf("ca0001-step-1"), uiState.value.localState.stepProgress["CA-0001"]?.checkedStepIds)
             }
-            scrollToTag("vl_steps_reset")
+            compose.onNodeWithTag("vl_more_menu_btn").performClick()
             compose.onNodeWithTag("vl_steps_reset").performClick()
+            compose.onNodeWithTag("vl_reset_confirm_btn").performClick()
             compose.runOnIdle {
                 assertTrue(uiState.value.localState.stepProgress["CA-0001"]?.checkedStepIds.isNullOrEmpty())
             }
@@ -277,7 +277,9 @@ class VehicleLibraryUiTest {
             scrollToTag("vl_recovery_card")
             compose.onNodeWithTag("vl_recovery_card").assertIsDisplayed()
 
-            // Copy allowlisted read-only command (copy only, never execute)
+            // Expand read-only commands and copy allowlisted command (copy only, never execute)
+            scrollToTag("vl_readonly_cmds_card")
+            compose.onNodeWithTag("vl_readonly_cmds_card").performClick()
             scrollToText("getprop ro.product.manufacturer")
             compose.onAllNodes(hasText(appString(R.string.vl_copy_cmd_btn))).onFirst().performClick()
             compose.waitUntil(5_000) {
@@ -285,13 +287,11 @@ class VehicleLibraryUiTest {
             }
 
             // Switch to Tech archive tab via stable testTag
-            scrollToTag("vl_tab_guide")
             compose.onNodeWithTag("vl_tab_guide").performClick()
             scrollToText(appString(R.string.vl_sources_title))
             compose.onNodeWithText(appString(R.string.vl_sources_title)).assertIsDisplayed()
 
             // Switch to Troubleshooting tab and verify log entry callback
-            scrollToTag("vl_tab_troubleshoot")
             compose.onNodeWithTag("vl_tab_troubleshoot").performClick()
             scrollToTag("vl_troubleshoot_charge_only")
             compose.onNodeWithTag("vl_troubleshoot_charge_only").assertIsDisplayed()
@@ -300,7 +300,6 @@ class VehicleLibraryUiTest {
             compose.runOnIdle { assertEquals(1, diagClicks) }
 
             // Switch to Test records tab and verify built-in baseline
-            scrollToTag("vl_tab_records")
             compose.onNodeWithTag("vl_tab_records").performClick()
             scrollToText("USB ADB / 只读查询")
             compose.onNodeWithText("USB ADB / 只读查询").assertIsDisplayed()
@@ -401,7 +400,7 @@ class VehicleLibraryUiTest {
             compose.runOnIdle {
                 uiState.value = uiState.value.copy(sessionReadStatus = CurrentSessionReadStatus.Disconnected)
             }
-            compose.onNodeWithText(appString(R.string.vl_session_read_disconnected)).assertIsDisplayed()
+            compose.onNodeWithText(appString(R.string.vl_bottom_disconnected)).assertIsDisplayed()
             compose.onNodeWithText("DENIED").assertDoesNotExist()
         }
     }
@@ -542,15 +541,13 @@ class VehicleLibraryUiTest {
                 }
             }
             compose.onNodeWithText(appString(R.string.vl_title)).assertIsDisplayed()
-            scrollToTag("vl_copy_info_btn", listIndex = -1)
-            val copyBounds = compose.onNodeWithTag("vl_copy_info_btn").assertIsDisplayed()
+            val detailBounds = compose.onNodeWithTag("vl_detail_pane").assertIsDisplayed()
                 .fetchSemanticsNode().boundsInRoot
             scrollToTag("vl_profile_CA-0001", listIndex = 0)
             val listBounds = compose.onNodeWithTag("vl_profile_CA-0001").assertIsDisplayed()
                 .fetchSemanticsNode().boundsInRoot
-            assertTrue("Expected right detail pane to sit right of left list pane", copyBounds.left > listBounds.right)
+            assertTrue("Expected right detail pane to sit right of left list pane", detailBounds.left >= listBounds.right)
 
-            scrollToTag("vl_tab_quick", listIndex = -1)
             compose.onNodeWithTag("vl_tab_quick").assertIsDisplayed()
         }
     }
@@ -573,8 +570,7 @@ class VehicleLibraryUiTest {
         compose.waitUntil(10_000) {
             compose.onAllNodes(hasTestTag("vl_detail_pane")).fetchSemanticsNodes().isNotEmpty()
         }
-        scrollToTag("vl_go_connect_btn")
-        compose.onNodeWithTag("vl_go_connect_btn").performClick()
+        compose.onNodeWithTag("vl_go_connect_btn").assertIsDisplayed().performClick()
 
         // Home screen shows return banner and returns right back to CA-0001 detail
         compose.waitUntil(10_000) {

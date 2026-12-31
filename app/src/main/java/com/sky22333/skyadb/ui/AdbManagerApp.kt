@@ -171,9 +171,13 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
     var pairingHost by rememberSaveable { mutableStateOf("") }
     var pairingPort by rememberSaveable { mutableStateOf("") }
     var pendingVehicleLibraryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingVehicleReturnStepId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingVehicleReturnTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var vehicleLibraryDetailOpen by rememberSaveable { mutableStateOf(false) }
     var returnVehicleProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var returnVehicleProfileTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnVehicleStepId by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnVehicleTab by rememberSaveable { mutableIntStateOf(0) }
     var vehicleCenterInitialTab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(current, selectedTab) {
@@ -306,10 +310,16 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     returnVehicleProfileTitle = returnVehicleProfileTitle,
                                     onReturnToVehicleLibrary = {
                                         val targetId = returnVehicleProfileId
+                                        val targetStep = returnVehicleStepId
+                                        val targetTab = returnVehicleTab
                                         returnVehicleProfileId = null
                                         returnVehicleProfileTitle = null
+                                        returnVehicleStepId = null
+                                        returnVehicleTab = 0
                                         if (!targetId.isNullOrBlank()) {
                                             pendingVehicleLibraryId = targetId
+                                            pendingVehicleReturnStepId = targetStep
+                                            pendingVehicleReturnTab = targetTab
                                             vehicleLibraryDetailOpen = true
                                         }
                                         selectTab(AppDestination.VehicleLibrary.route)
@@ -343,15 +353,24 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                 AppDestination.VehicleLibrary.route -> VehicleLibraryScreen(
                                     bottomPadding = 0.dp,
                                     initialProfileId = pendingVehicleLibraryId,
-                                    onInitialProfileConsumed = { pendingVehicleLibraryId = null },
+                                    initialStepId = pendingVehicleReturnStepId,
+                                    initialTab = pendingVehicleReturnTab,
+                                    onInitialProfileConsumed = {
+                                        pendingVehicleLibraryId = null
+                                        pendingVehicleReturnStepId = null
+                                        pendingVehicleReturnTab = null
+                                    },
                                     narrowDetailOpen = vehicleLibraryDetailOpen,
                                     onNarrowDetailVisibleChanged = { vehicleLibraryDetailOpen = it },
-                                    onGoConnectClick = { profileId, profileTitle, _ ->
-                                        // Keep selected profile & detail state so returning restores the exact guide.
+                                    onGoConnectClick = { profileId, profileTitle, fromStepId ->
+                                        // Keep selected profile, step anchor & tab so returning restores exact guide spot.
                                         returnVehicleProfileId = profileId
                                         returnVehicleProfileTitle = profileTitle
+                                        returnVehicleStepId = fromStepId
+                                        returnVehicleTab = 0
                                         selectTab(AppDestination.Home.route)
                                     },
+                                    onOpenDeviceClick = { selectTab(AppDestination.Device.route) },
                                     onOpenLaunchersClick = { navigate(CarLaunchersRoute) },
                                     onOpenDiagnosticsClick = { navigate(DiagnosticsRoute) },
                                 )

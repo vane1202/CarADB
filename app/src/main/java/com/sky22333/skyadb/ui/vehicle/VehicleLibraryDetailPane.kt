@@ -2,27 +2,42 @@ package com.sky22333.skyadb.ui.vehicle
 
 import android.content.ClipData
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,37 +47,49 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.sky22333.skyadb.R
+import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.ui.components.AppIcons
-import com.sky22333.skyadb.ui.components.Button
 import com.sky22333.skyadb.ui.components.EmptyState
-import com.sky22333.skyadb.ui.components.FlatButton
-import com.sky22333.skyadb.ui.components.SectionHeader
+import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
+import com.sky22333.skyadb.ui.components.HalcyonPillButton
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.theme.AppDimens
+import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import com.sky22333.skyadb.ui.theme.Success
 import com.sky22333.skyadb.ui.theme.Warning
 import com.sky22333.skyadb.vehicle.library.CapabilityStatus
 import com.sky22333.skyadb.vehicle.library.ChannelEvidence
 import com.sky22333.skyadb.vehicle.library.CurrentSessionReadStatus
 import com.sky22333.skyadb.vehicle.library.HistoricalReadSnapshot
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.sky22333.skyadb.vehicle.library.LocalFieldTestRecord
 import com.sky22333.skyadb.vehicle.library.ProfileCompleteness
 import com.sky22333.skyadb.vehicle.library.ReadOnlyCommandAllowlist
@@ -86,17 +113,21 @@ import com.sky22333.skyadb.vehicle.library.VehicleWirelessGuide
 import com.sky22333.skyadb.vehicle.library.VersionApplicabilityStatus
 import com.sky22333.skyadb.vehicle.library.buildRedactedFieldFeedback
 import com.sky22333.skyadb.vehicle.library.publicTechSummary
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
 
-@OptIn(ExperimentalLayoutApi::class)
+private val DetailReadableMaxWidth = 720.dp
+private val DetailSheetRadius = 16.dp
+
 @Composable
 internal fun VehicleDetailPane(
     profile: VehicleLibraryProfile,
@@ -114,13 +145,26 @@ internal fun VehicleDetailPane(
     onAddFieldRecord: (capabilityName: String, status: CapabilityStatus, toolVersion: String, note: String) -> Unit,
     onDeleteFieldRecord: (String) -> Unit,
     modifier: Modifier = Modifier,
+    sessionKind: AdbSessionKind = AdbSessionKind.None,
+    returnAnchorStepId: String? = null,
+    returnAnchorNonce: Int = 0,
+    onReturnAnchorConsumed: () -> Unit = {},
+    showBackButton: Boolean = false,
+    applyStatusBarPadding: Boolean = false,
+    onBackClick: (() -> Unit)? = null,
+    onOpenDeviceClick: () -> Unit = {},
     onOpenLaunchersClick: () -> Unit = {},
     onOpenDiagnosticsClick: () -> Unit = {},
 ) {
+    val colors = CarAdbTheme.colors
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
     var showAddRecordDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var showResetConfirmDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var showFullTitleDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var moreMenuExpanded by remember(profile.id) { mutableStateOf(false) }
 
     val isFavorite = profile.id in localState.favoriteIds
     val progress = localState.stepProgress[profile.id]
@@ -131,16 +175,89 @@ internal fun VehicleDetailPane(
     val visibleCheckedCount = remember(visibleSteps, resolvedProgress.activeCheckedIds) {
         visibleSteps.count { it.id in resolvedProgress.activeCheckedIds }
     }
+    val stages = remember(profile, resolvedProgress) {
+        VehicleDetailStageModel.buildStages(profile, resolvedProgress)
+    }
+    val accessBanner = remember(profile, resolvedProgress) {
+        VehicleDetailStageModel.resolveAccessBanner(profile, resolvedProgress)
+    }
     val localRecords = remember(localState.fieldTestRecords, profile.id) {
         localState.fieldTestRecords.filter { it.profileId == profile.id }
     }
     val troubleshootItems = remember(profile) {
         VehicleTroubleshootingCatalog.mergedFor(profile)
     }
+    val safeCommands = remember(profile) {
+        ReadOnlyCommandAllowlist.filterAllowed(profile.readOnlyQueryCommands)
+    }
+
+    // Per-profile, per-tab scroll states so switching tabs retains each tab's position without cross-profile bleed.
+    val tabListStates = remember(profile.id) { List(4) { LazyListState() } }
+    val activeListState = tabListStates[selectedTab.coerceIn(0, 3)]
+    val headerCollapsed by remember(activeListState) {
+        derivedStateOf {
+            activeListState.firstVisibleItemIndex > 0 || activeListState.firstVisibleItemScrollOffset > 36
+        }
+    }
+
+    // Quick-connect accordion state (keyed by profile.id so switching vehicles resets cleanly without leaking).
+    val initialFocus = remember(profile.id) {
+        VehicleDetailStageModel.resolveFocusTarget(
+            profile = profile,
+            stages = stages,
+            resolvedProgress = resolvedProgress,
+            returnAnchorStepId = returnAnchorStepId,
+        )
+    }
+    var expandedStageKey by rememberSaveable(profile.id) { mutableStateOf(initialFocus.stageKey) }
+    var activeStepId by rememberSaveable(profile.id) { mutableStateOf(initialFocus.stepId) }
+    var expandedDetailStepIds by rememberSaveable(profile.id) { mutableStateOf(emptySet<String>()) }
+    var recoveryExpanded by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var wirelessExpanded by rememberSaveable(profile.id) { mutableStateOf(initialFocus.focusWireless) }
+    var commandsExpanded by rememberSaveable(profile.id) { mutableStateOf(false) }
+    var sessionDetailsExpanded by rememberSaveable(profile.id) { mutableStateOf(true) }
+
+    // Apply return anchor when returning from Home ("返回车型教程"), then consume once.
+    LaunchedEffect(profile.id, returnAnchorNonce, returnAnchorStepId) {
+        if (returnAnchorNonce <= 0 || returnAnchorStepId.isNullOrBlank()) return@LaunchedEffect
+        val target = VehicleDetailStageModel.resolveFocusTarget(
+            profile = profile,
+            stages = stages,
+            resolvedProgress = resolvedProgress,
+            returnAnchorStepId = returnAnchorStepId,
+        )
+        if (target.focusWireless) {
+            wirelessExpanded = true
+            expandedStageKey = null
+        } else {
+            expandedStageKey = target.stageKey
+            activeStepId = target.stepId
+        }
+        onReturnAnchorConsumed()
+    }
+
+    // When branch changes, ensure expandedStageKey & activeStepId remain valid for current visibleSteps.
+    LaunchedEffect(profile.id, resolvedProgress.selectedBranches) {
+        val currentStepValid = activeStepId != null && visibleSteps.any { it.id == activeStepId }
+        val currentStageValid = expandedStageKey == null || stages.any { it.key == expandedStageKey }
+        if (!currentStageValid) {
+            val fallback = VehicleDetailStageModel.resolveFocusTarget(profile, stages, resolvedProgress, null)
+            expandedStageKey = fallback.stageKey
+            activeStepId = fallback.stepId
+        } else if (!currentStepValid && expandedStageKey != null) {
+            val openStage = stages.firstOrNull { it.key == expandedStageKey }
+            activeStepId = openStage?.let {
+                VehicleDetailStageModel.activeStepInStage(it, null, resolvedProgress).id
+            }
+        }
+    }
 
     val copiedInfoToast = stringResource(R.string.vl_copied_info)
     val copiedCmdToast = stringResource(R.string.vl_copied_cmd)
     val copiedFeedbackToast = stringResource(R.string.vl_copied_feedback)
+    val copyInfoLabel = stringResource(R.string.vl_copy_device_info)
+    val copyFeedbackLabel = stringResource(R.string.vl_copy_feedback)
+    val copyCmdLabel = stringResource(R.string.vl_copy_cmd_btn)
 
     fun copyText(label: String, text: String, toastMessage: String) {
         scope.launch {
@@ -149,293 +266,206 @@ internal fun VehicleDetailPane(
         }
     }
 
-    val copyInfoLabel = stringResource(R.string.vl_copy_device_info)
-    val copyFeedbackLabel = stringResource(R.string.vl_copy_feedback)
-    val copyCmdLabel = stringResource(R.string.vl_copy_cmd_btn)
+    val canResetSteps = resolvedProgress.activeCheckedIds.isNotEmpty() ||
+        resolvedProgress.obsoleteCheckedStepIds.isNotEmpty()
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .background(colors.bg)
             .testTag("vl_detail_pane"),
-        contentPadding = PaddingValues(AppDimens.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(AppDimens.SectionGap),
     ) {
-        item(key = "header-${profile.id}") {
-            ProfileHeaderCard(
+        val isShortHeight = maxHeight < 420.dp
+        val compactHeader = headerCollapsed || isShortHeight
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            VehicleDetailHeader(
                 profile = profile,
                 isFavorite = isFavorite,
+                collapsed = compactHeader,
+                showBackButton = showBackButton,
+                applyStatusBarPadding = applyStatusBarPadding,
+                canResetSteps = canResetSteps,
+                moreMenuExpanded = moreMenuExpanded,
+                onMoreMenuExpandedChange = { moreMenuExpanded = it },
+                onBackClick = onBackClick,
                 onToggleFavorite = onToggleFavorite,
+                onShowFullTitle = { showFullTitleDialog = true },
                 onCopyInfo = {
+                    moreMenuExpanded = false
                     copyText(copyInfoLabel, profile.publicTechSummary(), copiedInfoToast)
                 },
-                onGoConnectClick = { onGoConnectClick(null) },
-                onOpenLaunchersClick = onOpenLaunchersClick,
+                onOpenLaunchers = {
+                    moreMenuExpanded = false
+                    onOpenLaunchersClick()
+                },
+                onRequestResetSteps = {
+                    moreMenuExpanded = false
+                    showResetConfirmDialog = true
+                },
             )
-        }
 
-        // Separated live session read result card (never conflated with tutorial check progress).
-        item(key = "session-read-${profile.id}") {
-            CurrentSessionReadCard(
-                status = sessionReadStatus,
-                onGoConnectClick = { onGoConnectClick(null) },
-                onOpenDiagnosticsClick = onOpenDiagnosticsClick,
-            )
-        }
-
-        item(key = "tabs-${profile.id}") {
-            DetailTabStrip(
+            VehicleDetailTabBar(
                 selectedTab = selectedTab,
                 onTabSelected = onTabSelected,
             )
-        }
 
-        when (selectedTab) {
-            0 -> {
-                item(key = "steps-summary-${profile.id}") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader(
-                            title = "${stringResource(R.string.vl_tutorial_progress_title)} · ${
-                                stringResource(
-                                    R.string.vl_steps_progress,
-                                    visibleCheckedCount,
-                                    visibleSteps.size,
-                                )
-                            }",
-                            description = stringResource(R.string.vl_steps_check_note),
-                            trailing = {
-                                FlatButton(
-                                    onClick = onResetSteps,
-                                    enabled = resolvedProgress.activeCheckedIds.isNotEmpty() ||
-                                        resolvedProgress.obsoleteCheckedStepIds.isNotEmpty(),
-                                    modifier = Modifier.testTag("vl_steps_reset"),
-                                ) {
-                                    Text(stringResource(R.string.vl_steps_reset))
+            when (selectedTab) {
+                0 -> {
+                    val goConnectStepId = VehicleDetailStageModel.currentStepIdForGoConnect(
+                        stages = stages,
+                        expandedStageKey = expandedStageKey,
+                        activeStepId = activeStepId,
+                        visibleSteps = visibleSteps,
+                    )
+                    val dockAction = @Composable {
+                        QuickConnectActionDock(
+                            accessBanner = accessBanner,
+                            sessionReadStatus = sessionReadStatus,
+                            sessionKind = sessionKind,
+                            sessionDetailsExpanded = sessionDetailsExpanded,
+                            hasWirelessGuide = profile.wirelessGuide != null,
+                            pinned = !isShortHeight,
+                            onGoConnectClick = { onGoConnectClick(goConnectStepId) },
+                            onOpenDeviceClick = onOpenDeviceClick,
+                            onToggleSessionDetails = { sessionDetailsExpanded = !sessionDetailsExpanded },
+                            onOpenArchiveTab = { onTabSelected(1) },
+                            onOpenTroubleshootTab = { onTabSelected(2) },
+                            onOpenWirelessOrTroubleshoot = {
+                                if (profile.wirelessGuide != null) {
+                                    wirelessExpanded = true
+                                } else {
+                                    onTabSelected(2)
                                 }
                             },
                         )
-                        if (resolvedProgress.needsReview) {
-                            ReviewBanner(
-                                reviewCount = resolvedProgress.reviewNeededStepIds.size,
-                                obsoleteCount = resolvedProgress.obsoleteCheckedStepIds.size,
-                                onMarkReviewed = onMarkStepsReviewed,
-                            )
-                        }
                     }
-                }
 
-                // Optional mutually exclusive branch selector (only matching path is shown & counted).
-                val branchGroups = profile.branchOptions.groupBy { it.groupId }
-                if (branchGroups.isNotEmpty()) {
-                    item(key = "branches-${profile.id}") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            branchGroups.forEach { (groupId, options) ->
-                                BranchSelectorCard(
-                                    options = options,
-                                    selectedBranchId = resolvedProgress.selectedBranches[groupId],
-                                    onSelect = { branchId -> onSelectBranch(groupId, branchId) },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                items(
-                    items = visibleSteps,
-                    key = { "${profile.id}-step-${it.id}" },
-                ) { step ->
-                    QuickStepCard(
-                        step = step,
-                        checked = step.id in resolvedProgress.activeCheckedIds,
-                        needsReview = step.id in resolvedProgress.reviewNeededStepIds,
-                        onToggleChecked = { onToggleStep(step.id) },
-                        onGoConnectClick = if (step.stepNumber == 5) {
-                            { onGoConnectClick(step.id) }
-                        } else {
-                            null
-                        },
-                    )
-                }
-
-                // Persistent "结束与恢复" card
-                val recovery = profile.recoveryGuide
-                if (recovery != null) {
-                    item(key = "recovery-${profile.id}") {
-                        RecoveryGuideCard(guide = recovery)
-                    }
-                }
-
-                // Optional wireless branch (only when evidenced)
-                val wireless = profile.wirelessGuide
-                if (wireless != null) {
-                    item(key = "wireless-${profile.id}") {
-                        WirelessBranchCard(
-                            guide = wireless,
-                            checkedIds = resolvedProgress.activeCheckedIds,
-                            onToggleStep = onToggleStep,
-                            onGoConnectClick = { onGoConnectClick("wireless") },
-                        )
-                    }
-                }
-
-                val safeCommands = ReadOnlyCommandAllowlist.filterAllowed(profile.readOnlyQueryCommands)
-                if (safeCommands.isNotEmpty()) {
-                    item(key = "readonly-cmds-${profile.id}") {
-                        ReadOnlyCommandsCard(
-                            commands = safeCommands,
-                            onCopyCommand = { cmd -> copyText(copyCmdLabel, cmd, copiedCmdToast) },
-                        )
-                    }
-                }
-            }
-
-            1 -> {
-                val sections = guide?.sections.orEmpty()
-                if (sections.isEmpty()) {
-                    item(key = "guide-empty-${profile.id}") {
-                        EmptyState(title = stringResource(R.string.vl_guide_empty))
-                    }
-                } else {
-                    items(
-                        items = sections,
-                        key = { "${profile.id}-sec-${it.title}" },
-                    ) { section ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            insideMargin = PaddingValues(16.dp),
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = section.title,
-                                    style = MiuixTheme.textStyles.subtitle,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                section.blocks.forEach { block ->
-                                    when (block) {
-                                        is VehicleGuideBlock.Paragraph -> Text(
-                                            text = block.text,
-                                            style = MiuixTheme.textStyles.body2,
-                                        )
-                                        is VehicleGuideBlock.Bullet -> Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Text("•", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.primary)
-                                            Text(block.text, style = MiuixTheme.textStyles.body2, modifier = Modifier.weight(1f))
-                                        }
-                                        is VehicleGuideBlock.Callout -> Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(
-                                                    MiuixTheme.colorScheme.secondaryContainer,
-                                                    RoundedCornerShape(8.dp),
-                                                )
-                                                .padding(10.dp),
-                                        ) {
-                                            Text(block.text, style = MiuixTheme.textStyles.footnote1)
-                                        }
-                                    }
+                    QuickConnectTab(
+                        profile = profile,
+                        resolvedProgress = resolvedProgress,
+                        stages = stages,
+                        accessBanner = accessBanner,
+                        visibleCheckedCount = visibleCheckedCount,
+                        sessionReadStatus = sessionReadStatus,
+                        sessionKind = sessionKind,
+                        sessionDetailsExpanded = sessionDetailsExpanded,
+                        onToggleSessionDetails = { sessionDetailsExpanded = !sessionDetailsExpanded },
+                        expandedStageKey = expandedStageKey,
+                        activeStepId = activeStepId,
+                        expandedDetailStepIds = expandedDetailStepIds,
+                        recoveryExpanded = recoveryExpanded,
+                        wirelessExpanded = wirelessExpanded,
+                        commandsExpanded = commandsExpanded,
+                        safeCommands = safeCommands,
+                        listState = tabListStates[0],
+                        inlineBottomDock = if (isShortHeight) dockAction else null,
+                        onToggleStage = { stageKey ->
+                            if (expandedStageKey == stageKey) {
+                                expandedStageKey = null
+                            } else {
+                                expandedStageKey = stageKey
+                                val openedStage = stages.firstOrNull { it.key == stageKey }
+                                if (openedStage != null) {
+                                    activeStepId = VehicleDetailStageModel.activeStepInStage(
+                                        stage = openedStage,
+                                        preferredStepId = activeStepId,
+                                        resolvedProgress = resolvedProgress,
+                                    ).id
                                 }
                             }
-                        }
-                    }
-                }
-
-                item(key = "sources-${profile.id}") {
-                    SourcesCard(sources = profile.sources)
-                }
-            }
-
-            2 -> {
-                item(key = "troubleshoot-intro-${profile.id}") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(12.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.vl_troubleshoot_intro),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        },
+                        onSelectStepInStage = { stepId -> activeStepId = stepId },
+                        onToggleStepDetail = { stepId ->
+                            expandedDetailStepIds = if (stepId in expandedDetailStepIds) {
+                                expandedDetailStepIds - stepId
+                            } else {
+                                expandedDetailStepIds + stepId
+                            }
+                        },
+                        onToggleStepChecked = { stepId ->
+                            val wasChecked = stepId in resolvedProgress.activeCheckedIds
+                            val nextChecked = if (wasChecked) {
+                                resolvedProgress.activeCheckedIds - stepId
+                            } else {
+                                resolvedProgress.activeCheckedIds + stepId
+                            }
+                            onToggleStep(stepId)
+                            val nextTarget = VehicleDetailStageModel.resolveTargetAfterCheck(
+                                stages = stages,
+                                visibleSteps = visibleSteps,
+                                checkedIdsAfterToggle = nextChecked,
+                                toggledStepId = stepId,
+                                becameChecked = !wasChecked,
                             )
-                            FlatButton(onClick = onOpenDiagnosticsClick, primary = true) {
-                                Text(stringResource(R.string.vl_open_redacted_logs))
-                            }
-                        }
-                    }
-                }
-                items(
-                    items = troubleshootItems,
-                    key = { "${profile.id}-ts-${it.id}" },
-                ) { item ->
-                    TroubleshootCard(
-                        item = item,
+                            expandedStageKey = nextTarget.stageKey
+                            activeStepId = nextTarget.stepId
+                        },
+                        onSelectBranch = onSelectBranch,
+                        onMarkStepsReviewed = onMarkStepsReviewed,
+                        onToggleRecovery = { recoveryExpanded = !recoveryExpanded },
+                        onToggleWireless = { wirelessExpanded = !wirelessExpanded },
+                        onToggleCommands = { commandsExpanded = !commandsExpanded },
+                        onCopyCommand = { cmd -> copyText(copyCmdLabel, cmd, copiedCmdToast) },
+                        onGoConnectClick = onGoConnectClick,
+                        onOpenArchiveTab = { onTabSelected(1) },
+                        onOpenTroubleshootTab = { onTabSelected(2) },
                         onOpenDiagnosticsClick = onOpenDiagnosticsClick,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
-                }
-            }
 
-            3 -> {
-                item(key = "cap-header-${profile.id}") {
-                    SectionHeader(
-                        title = stringResource(R.string.vl_capabilities_title),
-                        description = stringResource(R.string.vl_capabilities_hint),
-                    )
-                }
-                items(
-                    items = profile.capabilities,
-                    key = { "${profile.id}-cap-${it.id}" },
-                ) { cap ->
-                    CapabilityCard(cap)
-                }
-                item(key = "local-records-header-${profile.id}") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HorizontalDivider()
-                        SectionHeader(
-                            title = stringResource(R.string.vl_local_records_title),
-                            description = stringResource(R.string.vl_local_records_hint),
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                onClick = { showAddRecordDialog = true },
-                                colors = ButtonDefaults.buttonColorsPrimary(),
-                            ) {
-                                Text(stringResource(R.string.vl_add_record))
-                            }
-                            Button(
-                                onClick = {
-                                    val text = buildRedactedFieldFeedback(profile, localRecords)
-                                    copyText(copyFeedbackLabel, text, copiedFeedbackToast)
-                                },
-                            ) {
-                                Text(stringResource(R.string.vl_copy_feedback))
-                            }
-                        }
+                    if (!isShortHeight) {
+                        dockAction()
                     }
                 }
-                if (localRecords.isEmpty()) {
-                    item(key = "local-records-empty-${profile.id}") {
-                        Text(
-                            text = stringResource(R.string.vl_local_records_empty),
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                } else {
-                    items(
-                        items = localRecords,
-                        key = { "local-${it.id}" },
-                    ) { record ->
-                        LocalRecordCard(
-                            record = record,
-                            onDelete = { onDeleteFieldRecord(record.id) },
-                        )
-                    }
-                }
+
+                1 -> TechArchiveTab(
+                    profile = profile,
+                    guide = guide,
+                    listState = tabListStates[1],
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+
+                2 -> TroubleshootTab(
+                    profile = profile,
+                    items = troubleshootItems,
+                    listState = tabListStates[2],
+                    onOpenDiagnosticsClick = onOpenDiagnosticsClick,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+
+                3 -> FieldRecordsTab(
+                    profile = profile,
+                    localRecords = localRecords,
+                    listState = tabListStates[3],
+                    onAddRecordClick = { showAddRecordDialog = true },
+                    onCopyFeedbackClick = {
+                        val text = buildRedactedFieldFeedback(profile, localRecords)
+                        copyText(copyFeedbackLabel, text, copiedFeedbackToast)
+                    },
+                    onDeleteRecord = onDeleteFieldRecord,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             }
         }
+    }
+
+    if (showResetConfirmDialog) {
+        ResetProgressConfirmDialog(
+            profileTitle = profile.displayTitle,
+            onDismiss = { showResetConfirmDialog = false },
+            onConfirm = {
+                showResetConfirmDialog = false
+                onResetSteps()
+            },
+        )
+    }
+
+    if (showFullTitleDialog) {
+        FullTitleDialog(
+            profile = profile,
+            onDismiss = { showFullTitleDialog = false },
+        )
     }
 
     if (showAddRecordDialog) {
@@ -450,58 +480,1742 @@ internal fun VehicleDetailPane(
 }
 
 @Composable
-private fun DetailTabStrip(
-    selectedTab: Int,
-    onTabSelected: (Int) -> Unit,
+private fun VehicleDetailHeader(
+    profile: VehicleLibraryProfile,
+    isFavorite: Boolean,
+    collapsed: Boolean,
+    showBackButton: Boolean,
+    applyStatusBarPadding: Boolean,
+    canResetSteps: Boolean,
+    moreMenuExpanded: Boolean,
+    onMoreMenuExpandedChange: (Boolean) -> Unit,
+    onBackClick: (() -> Unit)?,
+    onToggleFavorite: () -> Unit,
+    onShowFullTitle: () -> Unit,
+    onCopyInfo: () -> Unit,
+    onOpenLaunchers: () -> Unit,
+    onRequestResetSteps: () -> Unit,
 ) {
-    val tabs = listOf(
-        Triple(0, R.string.vl_tab_quick, "vl_tab_quick"),
-        Triple(1, R.string.vl_tab_guide, "vl_tab_guide"),
-        Triple(2, R.string.vl_tab_troubleshoot, "vl_tab_troubleshoot"),
-        Triple(3, R.string.vl_tab_records, "vl_tab_records"),
-    )
+    val colors = CarAdbTheme.colors
+    val confirmedSubtitle = remember(profile) {
+        VehicleDetailStageModel.buildConfirmedSystemSubtitle(profile)
+    }
+    var titleOverflowed by remember(profile.id, collapsed) { mutableStateOf(false) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .background(Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom)))
+            .then(if (applyStatusBarPadding) Modifier.statusBarsPadding() else Modifier)
+            .padding(
+                start = if (showBackButton) 6.dp else 16.dp,
+                end = 6.dp,
+                top = if (collapsed) 6.dp else 8.dp,
+                bottom = if (collapsed) 8.dp else 12.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        tabs.forEach { (index, labelRes, tag) ->
-            val isSelected = selectedTab == index
-            val bg = if (isSelected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer
-            val fg = if (isSelected) Color.White else MiuixTheme.colorScheme.onSurface
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(bg)
-                    .testTag(tag)
-                    .semantics { selected = isSelected }
-                    .clickable(role = Role.Tab, onClick = { onTabSelected(index) })
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
+        if (showBackButton && onBackClick != null) {
+            HalcyonHeroIconButton(
+                onClick = onBackClick,
+                modifier = Modifier.testTag("vl_narrow_back"),
             ) {
-                Text(
-                    text = stringResource(labelRes),
-                    color = fg,
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                Icon(
+                    imageVector = MiuixIcons.Back,
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = colors.onHero,
+                    modifier = Modifier.size(18.dp),
                 )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (titleOverflowed) {
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, onClick = onShowFullTitle)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    } else {
+                        Modifier.padding(horizontal = 4.dp)
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = profile.displayTitle,
+                color = colors.onHero,
+                fontSize = if (collapsed) 16.sp else 17.5.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = if (collapsed) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { result -> titleOverflowed = result.hasVisualOverflow },
+            )
+            if (!collapsed && confirmedSubtitle.isNotBlank()) {
+                Text(
+                    text = confirmedSubtitle,
+                    color = colors.onHeroSecondary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (titleOverflowed && !collapsed) {
+                Text(
+                    text = stringResource(R.string.vl_view_full_title),
+                    color = Color(0xFF66F0C8),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.testTag("vl_full_title_trigger"),
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            HalcyonHeroIconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.testTag("vl_favorite_btn"),
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) AppIcons.StarFilled else AppIcons.StarOutline,
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.vl_favorite_remove else R.string.vl_favorite_add,
+                    ),
+                    tint = if (isFavorite) Color(0xFF66F0C8) else colors.onHero,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Box {
+                val moreDesc = stringResource(R.string.vl_more_actions)
+                HalcyonHeroIconButton(
+                    onClick = { onMoreMenuExpandedChange(!moreMenuExpanded) },
+                    modifier = Modifier
+                        .testTag("vl_more_menu_btn")
+                        .semantics { contentDescription = moreDesc },
+                ) {
+                    Text(
+                        text = "⋮",
+                        color = colors.onHero,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                if (moreMenuExpanded) {
+                    Popup(
+                        alignment = Alignment.TopEnd,
+                        offset = IntOffset(0, 110),
+                        onDismissRequest = { onMoreMenuExpandedChange(false) },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        val menuShape = RoundedCornerShape(14.dp)
+                        Column(
+                            modifier = Modifier
+                                .widthIn(min = 188.dp, max = 260.dp)
+                                .shadow(8.dp, menuShape)
+                                .clip(menuShape)
+                                .background(colors.surface)
+                                .border(BorderStroke(1.dp, colors.border), menuShape)
+                                .padding(vertical = 4.dp)
+                                .testTag("vl_more_menu_popup"),
+                        ) {
+                            HeaderMenuRow(
+                                label = stringResource(R.string.vl_copy_device_info),
+                                enabled = true,
+                                danger = false,
+                                onClick = onCopyInfo,
+                                modifier = Modifier.testTag("vl_copy_info_btn"),
+                            )
+                            HeaderMenuRow(
+                                label = stringResource(R.string.vl_launchers_entry),
+                                enabled = true,
+                                danger = false,
+                                onClick = onOpenLaunchers,
+                                modifier = Modifier.testTag("vl_launchers_menu_item"),
+                            )
+                            HorizontalDivider(color = colors.border)
+                            HeaderMenuRow(
+                                label = stringResource(R.string.vl_steps_reset),
+                                enabled = canResetSteps,
+                                danger = true,
+                                onClick = onRequestResetSteps,
+                                modifier = Modifier.testTag("vl_steps_reset"),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+@Composable
+private fun HeaderMenuRow(
+    label: String,
+    enabled: Boolean,
+    danger: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    val textColor = when {
+        !enabled -> colors.text3
+        danger -> colors.danger
+        else -> colors.text
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun VehicleDetailTabBar(
+    selectedTab: Int,
+    onTabSelected: (Int) -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val tabs = listOf(
+        Triple(0, stringResource(R.string.vl_tab_quick), "vl_tab_quick"),
+        Triple(1, stringResource(R.string.vl_tab_guide), "vl_tab_guide"),
+        Triple(2, stringResource(R.string.vl_tab_troubleshoot), "vl_tab_troubleshoot"),
+        Triple(3, stringResource(R.string.vl_tab_records), "vl_tab_records"),
+    )
+    val fontScale = LocalDensity.current.fontScale
+    val scrollState = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val longestLabel = tabs.maxOf { it.second.length }
+            val useHorizontalScroll = maxWidth < 360.dp || fontScale > 1.15f || (longestLabel > 6 && maxWidth < 480.dp)
+
+            LaunchedEffect(selectedTab, useHorizontalScroll, scrollState.maxValue) {
+                if (useHorizontalScroll && scrollState.maxValue > 0) {
+                    val target = (scrollState.maxValue * selectedTab) / 3
+                    scrollState.animateScrollTo(target)
+                }
+            }
+
+            if (useHorizontalScroll) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(scrollState)
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    tabs.forEach { (index, label, tag) ->
+                        DetailTabButton(
+                            label = label,
+                            selected = selectedTab == index,
+                            onClick = { onTabSelected(index) },
+                            modifier = Modifier
+                                .testTag(tag)
+                                .padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp),
+                ) {
+                    tabs.forEach { (index, label, tag) ->
+                        DetailTabButton(
+                            label = label,
+                            selected = selectedTab == index,
+                            onClick = { onTabSelected(index) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag(tag),
+                        )
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = colors.border, thickness = 1.dp)
+    }
+}
+
+@Composable
+private fun DetailTabButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) colors.accentText else colors.text2,
+            fontSize = 13.5.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .width(30.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
+                    .background(colors.accent),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickConnectTab(
+    profile: VehicleLibraryProfile,
+    resolvedProgress: com.sky22333.skyadb.vehicle.library.ResolvedStepProgress,
+    stages: List<VehicleGuideStage>,
+    accessBanner: VehicleAccessBannerSummary,
+    visibleCheckedCount: Int,
+    sessionReadStatus: CurrentSessionReadStatus,
+    sessionKind: AdbSessionKind,
+    sessionDetailsExpanded: Boolean,
+    onToggleSessionDetails: () -> Unit,
+    expandedStageKey: String?,
+    activeStepId: String?,
+    expandedDetailStepIds: Set<String>,
+    recoveryExpanded: Boolean,
+    wirelessExpanded: Boolean,
+    commandsExpanded: Boolean,
+    safeCommands: List<String>,
+    listState: LazyListState,
+    inlineBottomDock: (@Composable () -> Unit)?,
+    onToggleStage: (String) -> Unit,
+    onSelectStepInStage: (String) -> Unit,
+    onToggleStepDetail: (String) -> Unit,
+    onToggleStepChecked: (String) -> Unit,
+    onSelectBranch: (String, String) -> Unit,
+    onMarkStepsReviewed: () -> Unit,
+    onToggleRecovery: () -> Unit,
+    onToggleWireless: () -> Unit,
+    onToggleCommands: () -> Unit,
+    onCopyCommand: (String) -> Unit,
+    onGoConnectClick: (String?) -> Unit,
+    onOpenArchiveTab: () -> Unit,
+    onOpenTroubleshootTab: () -> Unit,
+    onOpenDiagnosticsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    val visibleSteps = resolvedProgress.visibleSteps
+    val allChecked = visibleSteps.isNotEmpty() && visibleCheckedCount == visibleSteps.size
+    val showLiveSessionPanel = sessionReadStatus !is CurrentSessionReadStatus.Disconnected ||
+        sessionKind == AdbSessionKind.UsbFastboot
+    val firstStageExpanded = stages.firstOrNull()?.key == expandedStageKey &&
+        stages.firstOrNull()?.kind == VehicleGuideStageKind.VERIFY_VERSION
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = DetailReadableMaxWidth)
+                .fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 10.dp,
+                bottom = 20.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            // 1. Single concise access evidence strip
+            item(key = "access-evidence-${profile.id}") {
+                Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                    AccessEvidenceStrip(banner = accessBanner)
+                }
+            }
+
+            // 2. Live session panel ONLY when connected / reading / failed / Fastboot
+            if (showLiveSessionPanel) {
+                item(key = "live-session-${profile.id}") {
+                    Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                        LiveSessionStatusPanel(
+                            status = sessionReadStatus,
+                            sessionKind = sessionKind,
+                            expanded = sessionDetailsExpanded,
+                            onToggleExpanded = onToggleSessionDetails,
+                            onOpenDiagnosticsClick = onOpenDiagnosticsClick,
+                        )
+                    }
+                }
+            }
+
+            // 3. Guide section title + operator check progress
+            item(key = "guide-header-${profile.id}") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 2.dp, end = 2.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.vl_guide_section_title),
+                        color = colors.text,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (visibleSteps.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.vl_steps_progress, visibleCheckedCount, visibleSteps.size),
+                            color = colors.text2,
+                            fontSize = 12.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.testTag("vl_progress_counter"),
+                        )
+                    }
+                }
+            }
+
+            // Pending review banner (when step content updated or replaced)
+            if (resolvedProgress.needsReview) {
+                item(key = "review-banner-${profile.id}") {
+                    Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                        ReviewBanner(
+                            reviewCount = resolvedProgress.reviewNeededStepIds.size,
+                            obsoleteCount = resolvedProgress.obsoleteCheckedStepIds.size,
+                            onMarkReviewed = onMarkStepsReviewed,
+                        )
+                    }
+                }
+            }
+
+            // All steps checked banner (operator record, still reviewable)
+            if (allChecked) {
+                item(key = "all-checked-${profile.id}") {
+                    DetailSurface(
+                        borderColor = colors.accent.copy(alpha = 0.45f),
+                        backgroundColor = colors.accentContainer.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .testTag("vl_all_steps_checked"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "✓ ${stringResource(R.string.vl_all_steps_checked_title)}",
+                                color = colors.accentText,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(R.string.vl_all_steps_checked_note),
+                                color = colors.text2,
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Persistent applicability exclusion warning when user switches away from Stage 1
+            val generationNote = profile.generationNote?.takeIf(String::isNotBlank)
+            if (generationNote != null && !firstStageExpanded) {
+                item(key = "scope-warning-${profile.id}") {
+                    WarningNoticeBox(
+                        prefix = "⚠",
+                        label = stringResource(R.string.vl_scope_warning_label),
+                        body = generationNote,
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .testTag("vl_scope_warning"),
+                    )
+                }
+            }
+
+            // Restricted branch banner (e.g. CA-0010 Aptiv 403A)
+            if (accessBanner.isRestrictedPath) {
+                item(key = "restricted-banner-${profile.id}") {
+                    WarningNoticeBox(
+                        prefix = "⛔",
+                        label = stringResource(R.string.vl_access_channel_restricted),
+                        body = stringResource(R.string.vl_restricted_branch_notice),
+                        danger = true,
+                        modifier = Modifier
+                            .padding(bottom = 10.dp)
+                            .testTag("vl_restricted_branch_notice"),
+                    )
+                }
+            }
+
+            // 4. Seamless single-surface 4-stage accordion (per-stage LazyColumn items for smooth scroll & focus)
+            if (stages.isEmpty()) {
+                item(key = "stages-empty-${profile.id}") {
+                    DetailSurface(modifier = Modifier.padding(bottom = 12.dp)) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            EmptyState(
+                                title = stringResource(R.string.vl_steps_empty_title),
+                                message = stringResource(R.string.vl_steps_empty_desc),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HalcyonPillButton(
+                                    text = stringResource(R.string.vl_tab_guide),
+                                    onClick = onOpenArchiveTab,
+                                    primary = true,
+                                )
+                                HalcyonPillButton(
+                                    text = stringResource(R.string.vl_tab_troubleshoot),
+                                    onClick = onOpenTroubleshootTab,
+                                    primary = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = stages,
+                    key = { _, stage -> "${profile.id}-stage-${stage.key}" },
+                ) { index, stage ->
+                    val isFirst = index == 0
+                    val isLast = index == stages.lastIndex
+                    val stageShape = RoundedCornerShape(
+                        topStart = if (isFirst) DetailSheetRadius else 0.dp,
+                        topEnd = if (isFirst) DetailSheetRadius else 0.dp,
+                        bottomStart = if (isLast) DetailSheetRadius else 0.dp,
+                        bottomEnd = if (isLast) DetailSheetRadius else 0.dp,
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = if (isLast) 12.dp else 0.dp)
+                            .clip(stageShape)
+                            .background(colors.surface)
+                            .border(BorderStroke(1.dp, colors.border), stageShape)
+                            .testTag("vl_stage_card_${stage.key}"),
+                    ) {
+                        StageAccordionItem(
+                            profile = profile,
+                            stage = stage,
+                            expanded = expandedStageKey == stage.key,
+                            activeStepId = activeStepId,
+                            resolvedProgress = resolvedProgress,
+                            accessBanner = accessBanner,
+                            expandedDetailStepIds = expandedDetailStepIds,
+                            onToggleStage = { onToggleStage(stage.key) },
+                            onSelectStep = onSelectStepInStage,
+                            onToggleStepDetail = onToggleStepDetail,
+                            onToggleStepChecked = onToggleStepChecked,
+                            onSelectBranch = onSelectBranch,
+                        )
+                    }
+                }
+            }
+
+            // Incomplete profile gap card (e.g. CA-0005, 0007, 0009, 0011)
+            if (profile.completeness == ProfileCompleteness.INCOMPLETE) {
+                item(key = "incomplete-gaps-${profile.id}") {
+                    DetailSurface(
+                        borderColor = colors.warning.copy(alpha = 0.45f),
+                        backgroundColor = colors.warningContainer.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .testTag("vl_incomplete_notice"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = "⚠ ${stringResource(R.string.vl_missing_gaps_title)}",
+                                color = colors.warning,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = stringResource(R.string.vl_incomplete_guide_notice),
+                                color = colors.text,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                            )
+                            profile.missingGaps.forEach { gap ->
+                                Text(
+                                    text = "• $gap",
+                                    color = colors.text2,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 18.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Collapsible secondary references (Recovery / Wireless / Copy-only Read-only commands)
+            val hasExtras = profile.recoveryGuide != null || profile.wirelessGuide != null || safeCommands.isNotEmpty()
+            if (hasExtras) {
+                item(key = "extras-header-${profile.id}") {
+                    Text(
+                        text = stringResource(R.string.vl_extra_sections_title),
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 2.dp, top = 4.dp, bottom = 8.dp),
+                    )
+                }
+
+                item(key = "extras-sheet-${profile.id}") {
+                    DetailSurface(modifier = Modifier.padding(bottom = 12.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            var renderedExtra = false
+
+                            profile.recoveryGuide?.let { recovery ->
+                                renderedExtra = true
+                                CollapsibleReferenceRow(
+                                    title = stringResource(R.string.vl_recovery_title),
+                                    badge = { CapabilityStatusBadge(recovery.verificationStatus) },
+                                    expanded = recoveryExpanded,
+                                    onToggle = onToggleRecovery,
+                                    modifier = Modifier.testTag("vl_recovery_card"),
+                                ) {
+                                    RecoveryGuideBody(guide = recovery)
+                                }
+                            }
+
+                            profile.wirelessGuide?.let { wireless ->
+                                if (renderedExtra) HorizontalDivider(color = colors.border)
+                                renderedExtra = true
+                                CollapsibleReferenceRow(
+                                    title = stringResource(R.string.vl_wireless_branch_title),
+                                    badge = { CapabilityStatusBadge(wireless.supportedEvidence) },
+                                    expanded = wirelessExpanded,
+                                    onToggle = onToggleWireless,
+                                    modifier = Modifier.testTag("vl_wireless_branch_card"),
+                                ) {
+                                    WirelessGuideBody(
+                                        guide = wireless,
+                                        checkedIds = resolvedProgress.activeCheckedIds,
+                                        onToggleStep = onToggleStepChecked,
+                                        onGoConnectClick = { onGoConnectClick("wireless") },
+                                    )
+                                }
+                            }
+
+                            if (safeCommands.isNotEmpty()) {
+                                if (renderedExtra) HorizontalDivider(color = colors.border)
+                                CollapsibleReferenceRow(
+                                    title = stringResource(R.string.vl_readonly_cmds_title),
+                                    badge = null,
+                                    expanded = commandsExpanded,
+                                    onToggle = onToggleCommands,
+                                    modifier = Modifier.testTag("vl_readonly_cmds_card"),
+                                ) {
+                                    ReadOnlyCommandsBody(
+                                        commands = safeCommands,
+                                        onCopyCommand = onCopyCommand,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // On short landscape / split-screen / cramped heights, bottom CTA scrolls cleanly with content.
+            if (inlineBottomDock != null) {
+                item(key = "inline-bottom-dock-${profile.id}") {
+                    inlineBottomDock()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessEvidenceStrip(banner: VehicleAccessBannerSummary) {
+    val colors = CarAdbTheme.colors
+    val channelTitle = when (banner.level) {
+        VehicleAccessEvidenceLevel.BRANCH_RESTRICTED -> stringResource(R.string.vl_access_channel_restricted)
+        VehicleAccessEvidenceLevel.INCOMPLETE_DATA -> stringResource(R.string.vl_access_channel_incomplete)
+        VehicleAccessEvidenceLevel.WIRELESS_ONLY_REPORTED -> stringResource(R.string.vl_access_channel_wireless)
+        else -> stringResource(R.string.vl_access_channel_usb)
+    }
+    val badgeText = when (banner.level) {
+        VehicleAccessEvidenceLevel.USB_VERIFIED -> stringResource(R.string.vl_access_badge_usb_verified)
+        VehicleAccessEvidenceLevel.USB_OBSERVED -> stringResource(R.string.vl_access_badge_usb_observed)
+        VehicleAccessEvidenceLevel.USB_COMMUNITY_REPORTED -> stringResource(R.string.vl_access_badge_community)
+        VehicleAccessEvidenceLevel.WIRELESS_ONLY_REPORTED -> stringResource(R.string.vl_access_badge_wireless_reported)
+        VehicleAccessEvidenceLevel.INCOMPLETE_DATA -> stringResource(R.string.vl_access_badge_incomplete)
+        VehicleAccessEvidenceLevel.BRANCH_RESTRICTED -> stringResource(R.string.vl_access_badge_restricted)
+        VehicleAccessEvidenceLevel.UNVERIFIED -> stringResource(R.string.vl_access_badge_unverified)
+    }
+    val badgeFg = when (banner.level) {
+        VehicleAccessEvidenceLevel.USB_VERIFIED -> colors.accentText
+        VehicleAccessEvidenceLevel.USB_OBSERVED -> colors.info
+        VehicleAccessEvidenceLevel.BRANCH_RESTRICTED -> colors.danger
+        VehicleAccessEvidenceLevel.INCOMPLETE_DATA,
+        VehicleAccessEvidenceLevel.USB_COMMUNITY_REPORTED,
+        VehicleAccessEvidenceLevel.WIRELESS_ONLY_REPORTED -> colors.warning
+        VehicleAccessEvidenceLevel.UNVERIFIED -> colors.text2
+    }
+    val badgeBg = when (banner.level) {
+        VehicleAccessEvidenceLevel.USB_VERIFIED -> colors.accentContainer
+        VehicleAccessEvidenceLevel.USB_OBSERVED -> colors.infoContainer
+        VehicleAccessEvidenceLevel.BRANCH_RESTRICTED -> colors.dangerContainer
+        VehicleAccessEvidenceLevel.INCOMPLETE_DATA,
+        VehicleAccessEvidenceLevel.USB_COMMUNITY_REPORTED,
+        VehicleAccessEvidenceLevel.WIRELESS_ONLY_REPORTED -> colors.warningContainer
+        VehicleAccessEvidenceLevel.UNVERIFIED -> colors.surface2
+    }
+
+    val badgeContent = @Composable {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(badgeBg)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(badgeFg),
+            )
+            Text(
+                text = badgeText,
+                color = badgeFg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+
+    DetailSurface(modifier = Modifier.testTag("vl_access_evidence_strip")) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+        ) {
+            val fontScale = LocalDensity.current.fontScale
+            val stackStrip = maxWidth < 300.dp || (fontScale > 1.15f && maxWidth < 360.dp)
+            if (stackStrip) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = channelTitle,
+                        color = colors.text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    badgeContent()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = channelTitle,
+                        color = colors.text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    badgeContent()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StageAccordionItem(
+    profile: VehicleLibraryProfile,
+    stage: VehicleGuideStage,
+    expanded: Boolean,
+    activeStepId: String?,
+    resolvedProgress: com.sky22333.skyadb.vehicle.library.ResolvedStepProgress,
+    accessBanner: VehicleAccessBannerSummary,
+    expandedDetailStepIds: Set<String>,
+    onToggleStage: () -> Unit,
+    onSelectStep: (String) -> Unit,
+    onToggleStepDetail: (String) -> Unit,
+    onToggleStepChecked: (String) -> Unit,
+    onSelectBranch: (String, String) -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val stageCheckedCount = stage.steps.count { it.id in resolvedProgress.activeCheckedIds }
+    val stageComplete = stage.steps.isNotEmpty() && stageCheckedCount == stage.steps.size
+    val stageHasReview = stage.steps.any { it.id in resolvedProgress.reviewNeededStepIds }
+    val stageTitle = when (stage.kind) {
+        VehicleGuideStageKind.VERIFY_VERSION -> stringResource(R.string.vl_stage_verify_version)
+        VehicleGuideStageKind.PREPARE_GEAR -> stringResource(R.string.vl_stage_prepare_gear)
+        VehicleGuideStageKind.CHOOSE_ENTRY -> stringResource(R.string.vl_stage_choose_entry)
+        VehicleGuideStageKind.CONNECT_AND_VERIFY -> stringResource(R.string.vl_stage_connect_verify)
+        VehicleGuideStageKind.RAW_STEP -> stage.rawTitle.orEmpty()
+    }
+    val expandStateDesc = stringResource(
+        if (expanded) R.string.vl_state_expanded else R.string.vl_state_collapsed,
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 50.dp)
+                .testTag("vl_stage_${stage.key}")
+                .semantics { stateDescription = expandStateDesc }
+                .clickable(role = Role.Button, onClick = onToggleStage)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            stageComplete -> colors.accent
+                            expanded -> colors.accentContainer
+                            else -> colors.surface2
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (stageComplete) {
+                    Icon(
+                        imageVector = AppIcons.Check,
+                        contentDescription = null,
+                        tint = colors.onAccent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                } else {
+                    Text(
+                        text = stage.displayNumber.toString(),
+                        color = if (expanded) colors.accentText else colors.text2,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Text(
+                text = stageTitle,
+                color = colors.text,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = if (expanded) FontWeight.Bold else FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+
+            if (stageHasReview) {
+                StatusTag(
+                    text = stringResource(R.string.vl_step_review_tag),
+                    color = colors.warning,
+                )
+            } else if (stage.steps.size > 1) {
+                Text(
+                    text = "$stageCheckedCount/${stage.steps.size}",
+                    color = if (stageComplete) colors.accentText else colors.text3,
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+
+            Text(
+                text = if (expanded) "⌃" else "⌄",
+                color = colors.text2,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Attach matching branch selector inside its relevant stage (e.g., Stage 3)
+                stage.branchGroupIds.forEach { groupId ->
+                    val options = profile.branchOptions.filter { it.groupId == groupId }
+                    if (options.isNotEmpty()) {
+                        InlineBranchSelector(
+                            options = options,
+                            selectedBranchId = resolvedProgress.selectedBranches[groupId],
+                            onSelect = { branchId -> onSelectBranch(groupId, branchId) },
+                        )
+                    }
+                }
+
+                // Guardrail for Stage 4 on restricted branch (e.g. CA-0010 Aptiv 403A)
+                if (stage.kind == VehicleGuideStageKind.CONNECT_AND_VERIFY && accessBanner.isRestrictedPath) {
+                    WarningNoticeBox(
+                        prefix = "⚠",
+                        label = stringResource(R.string.vl_access_channel_restricted),
+                        body = stringResource(R.string.vl_restricted_branch_notice),
+                        danger = true,
+                    )
+                }
+
+                val activeStep = VehicleDetailStageModel.activeStepInStage(
+                    stage = stage,
+                    preferredStepId = activeStepId,
+                    resolvedProgress = resolvedProgress,
+                )
+
+                stage.steps.forEachIndexed { idx, step ->
+                    val isCurrent = step.id == activeStep.id
+                    val checked = step.id in resolvedProgress.activeCheckedIds
+                    val needsReview = step.id in resolvedProgress.reviewNeededStepIds
+                    if (idx > 0) {
+                        HorizontalDivider(color = colors.border.copy(alpha = 0.7f))
+                    }
+                    if (isCurrent) {
+                        ActiveQuickStepBody(
+                            step = step,
+                            showStepTitle = stage.steps.size > 1,
+                            showGenerationWarning = stage.kind == VehicleGuideStageKind.VERIFY_VERSION &&
+                                !profile.generationNote.isNullOrBlank(),
+                            generationNote = profile.generationNote,
+                            checked = checked,
+                            needsReview = needsReview,
+                            detailsExpanded = step.id in expandedDetailStepIds,
+                            onToggleDetails = { onToggleStepDetail(step.id) },
+                            onToggleChecked = { onToggleStepChecked(step.id) },
+                        )
+                    } else {
+                        CompactSiblingStepRow(
+                            step = step,
+                            checked = checked,
+                            needsReview = needsReview,
+                            onExpand = { onSelectStep(step.id) },
+                            onToggleChecked = { onToggleStepChecked(step.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineBranchSelector(
+    options: List<VehicleBranchOption>,
+    selectedBranchId: String?,
+    onSelect: (String) -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val current = options.firstOrNull { it.branchId == selectedBranchId } ?: options.firstOrNull()
+    val shape = RoundedCornerShape(12.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface2.copy(alpha = 0.65f))
+            .border(BorderStroke(1.dp, colors.border), shape)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val groupTitle = options.firstOrNull()?.groupTitle.orEmpty()
+        if (groupTitle.isNotBlank()) {
+            Text(
+                text = groupTitle,
+                color = colors.text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        options.forEach { option ->
+            val isSelected = option.branchId == current?.branchId
+            val optShape = RoundedCornerShape(10.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(optShape)
+                    .background(if (isSelected) colors.accentContainer else colors.surface)
+                    .border(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) colors.accent else colors.border,
+                        shape = optShape,
+                    )
+                    .testTag("vl_branch_${option.branchId}")
+                    .semantics { selected = isSelected }
+                    .clickable(role = Role.RadioButton, onClick = { onSelect(option.branchId) })
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = if (isSelected) 5.dp else 1.5.dp,
+                            color = if (isSelected) colors.accent else colors.text3,
+                            shape = CircleShape,
+                        ),
+                )
+                Text(
+                    text = option.label,
+                    color = if (isSelected) colors.accentText else colors.text,
+                    fontSize = 13.5.sp,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        current?.description?.takeIf(String::isNotBlank)?.let { desc ->
+            Text(
+                text = desc,
+                color = colors.text2,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        Text(
+            text = stringResource(R.string.vl_branch_default_note),
+            color = colors.text3,
+            fontSize = 11.5.sp,
+            lineHeight = 16.sp,
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileHeaderCard(
-    profile: VehicleLibraryProfile,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
-    onCopyInfo: () -> Unit,
-    onGoConnectClick: () -> Unit,
-    onOpenLaunchersClick: () -> Unit,
+private fun ActiveQuickStepBody(
+    step: VehicleQuickStep,
+    showStepTitle: Boolean,
+    showGenerationWarning: Boolean,
+    generationNote: String?,
+    checked: Boolean,
+    needsReview: Boolean,
+    detailsExpanded: Boolean,
+    onToggleDetails: () -> Unit,
+    onToggleChecked: () -> Unit,
 ) {
+    val colors = CarAdbTheme.colors
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("vl_step_${step.id}"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (needsReview) {
+            StatusTag(
+                text = stringResource(R.string.vl_step_review_tag),
+                color = colors.warning,
+            )
+        }
+
+        if (showStepTitle && step.title.isNotBlank()) {
+            Text(
+                text = "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${step.title}",
+                color = colors.text,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        val actorLabel = stringResource(step.actor.labelRes())
+        val stepMeta = if (step.menuPath.isNotBlank()) {
+            "$actorLabel · ${step.menuPath}"
+        } else {
+            "$actorLabel · ${stringResource(R.string.vl_step_label, step.stepNumber)}"
+        }
+        Text(
+            text = stepMeta,
+            color = colors.text2,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontFamily = FontFamily.Monospace,
+        )
+
+        if (step.action.isNotBlank()) {
+            Text(
+                text = step.action,
+                color = colors.text,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+            )
+        }
+
+        if (step.expectedResult.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.vl_step_expected_prefix, step.expectedResult),
+                color = colors.text2,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp,
+            )
+        }
+
+        // Combined safety & applicability callout (always visible before action buttons, never truncated or hidden)
+        val hasGenWarn = showGenerationWarning && !generationNote.isNullOrBlank()
+        val hasAuthWarn = step.requiresAuthorization && !step.authorizationNote.isNullOrBlank()
+        val hasStopWarn = step.stopConditions.isNotBlank()
+        if (hasGenWarn || hasAuthWarn || hasStopWarn) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.warningContainer.copy(alpha = 0.65f))
+                    .border(1.dp, colors.warning.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (hasGenWarn) {
+                    Text(
+                        text = "⚠ ${generationNote.orEmpty()}",
+                        color = colors.warning,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (hasAuthWarn) {
+                    Text(
+                        text = "⚠ ${stringResource(R.string.vl_step_auth_required)}：${step.authorizationNote.orEmpty()}",
+                        color = colors.warning,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (hasStopWarn) {
+                    Text(
+                        text = "⛔ ${stringResource(R.string.vl_step_stop)}：${step.stopConditions}",
+                        color = colors.danger,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+        }
+
+        if (detailsExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surface2.copy(alpha = 0.65f))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CapabilityStatusBadge(step.evidenceStatus)
+                }
+                if (step.preconditions.isNotBlank()) {
+                    StepDetailLine(stringResource(R.string.vl_step_preconditions), step.preconditions)
+                }
+                if (step.onFailure.isNotBlank()) {
+                    StepDetailLine(stringResource(R.string.vl_step_on_failure), step.onFailure)
+                }
+                if (step.sourceRef.isNotBlank()) {
+                    StepDetailLine(stringResource(R.string.vl_step_source), step.sourceRef)
+                }
+            }
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            HalcyonPillButton(
+                text = stringResource(
+                    if (detailsExpanded) R.string.vl_step_detail_collapse else R.string.vl_step_detail_expand,
+                ),
+                onClick = onToggleDetails,
+                primary = false,
+                modifier = Modifier.testTag("vl_step_detail_toggle_${step.id}"),
+            )
+
+            val checkLabel = if (checked) {
+                "✓ ${stringResource(R.string.vl_step_checked_action)}"
+            } else {
+                stringResource(R.string.vl_step_check_action)
+            }
+            HalcyonPillButton(
+                text = checkLabel,
+                onClick = onToggleChecked,
+                primary = !checked,
+                modifier = Modifier
+                    .testTag("vl_step_toggle_${step.id}")
+                    .semantics {
+                        toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactSiblingStepRow(
+    step: VehicleQuickStep,
+    checked: Boolean,
+    needsReview: Boolean,
+    onExpand: () -> Unit,
+    onToggleChecked: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("vl_step_${step.id}")
+            .clickable(role = Role.Button, onClick = onExpand)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+                .testTag("vl_step_toggle_${step.id}")
+                .semantics {
+                    toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                }
+                .clickable(role = Role.Checkbox, onClick = onToggleChecked),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (checked) colors.accent else Color.Transparent)
+                    .border(
+                        width = 1.5.dp,
+                        color = if (checked) colors.accent else colors.text3,
+                        shape = RoundedCornerShape(6.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(
+                        imageVector = AppIcons.Check,
+                        contentDescription = null,
+                        tint = colors.onAccent,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${step.title}",
+                color = if (checked) colors.text2 else colors.text,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            if (needsReview) {
+                Text(
+                    text = stringResource(R.string.vl_step_review_tag),
+                    color = colors.warning,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        Text(
+            text = "⌄",
+            color = colors.text3,
+            fontSize = 15.sp,
+        )
+    }
+}
+
+@Composable
+private fun QuickConnectActionDock(
+    accessBanner: VehicleAccessBannerSummary,
+    sessionReadStatus: CurrentSessionReadStatus,
+    sessionKind: AdbSessionKind,
+    sessionDetailsExpanded: Boolean,
+    hasWirelessGuide: Boolean,
+    pinned: Boolean,
+    onGoConnectClick: () -> Unit,
+    onOpenDeviceClick: () -> Unit,
+    onToggleSessionDetails: () -> Unit,
+    onOpenArchiveTab: () -> Unit,
+    onOpenTroubleshootTab: () -> Unit,
+    onOpenWirelessOrTroubleshoot: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val isFastboot = sessionKind == AdbSessionKind.UsbFastboot
+    val isDisconnected = sessionReadStatus is CurrentSessionReadStatus.Disconnected && !isFastboot
+
+    val statusText = when {
+        isFastboot -> stringResource(R.string.vl_bottom_fastboot)
+        sessionReadStatus is CurrentSessionReadStatus.Disconnected -> stringResource(R.string.vl_bottom_disconnected)
+        sessionReadStatus is CurrentSessionReadStatus.WaitingForRead ->
+            stringResource(R.string.vl_bottom_waiting_read, sessionReadStatus.sessionId)
+        sessionReadStatus is CurrentSessionReadStatus.Refreshing ->
+            stringResource(R.string.vl_bottom_refreshing, sessionReadStatus.sessionId)
+        sessionReadStatus is CurrentSessionReadStatus.RefreshFailed ->
+            stringResource(R.string.vl_bottom_read_failed, sessionReadStatus.sessionId)
+        sessionReadStatus is CurrentSessionReadStatus.Available -> when (sessionReadStatus.outcome) {
+            SessionReadOutcome.SUCCESS -> stringResource(R.string.vl_bottom_read_success, sessionReadStatus.sessionId)
+            SessionReadOutcome.PARTIAL -> stringResource(
+                R.string.vl_bottom_read_partial,
+                sessionReadStatus.sessionId,
+                sessionReadStatus.succeededFields.size,
+                sessionReadStatus.failedFields.size,
+            )
+            SessionReadOutcome.FAILED -> stringResource(R.string.vl_bottom_read_failed, sessionReadStatus.sessionId)
+        }
+        else -> stringResource(R.string.vl_bottom_disconnected)
+    }
+
+    val statusColor = when {
+        isFastboot -> colors.warning
+        sessionReadStatus is CurrentSessionReadStatus.RefreshFailed -> colors.danger
+        sessionReadStatus is CurrentSessionReadStatus.Available -> when (sessionReadStatus.outcome) {
+            SessionReadOutcome.SUCCESS -> colors.accentText
+            SessionReadOutcome.PARTIAL -> colors.warning
+            SessionReadOutcome.FAILED -> colors.danger
+        }
+        else -> colors.text2
+    }
+
+    val containerModifier = if (pinned) {
+        Modifier
+            .fillMaxWidth()
+            .background(colors.surface)
+    } else {
+        val shape = RoundedCornerShape(DetailSheetRadius)
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface)
+            .border(BorderStroke(1.dp, colors.border), shape)
+    }
+
+    Column(modifier = containerModifier) {
+        if (pinned) {
+            HorizontalDivider(color = colors.border, thickness = 1.dp)
+        }
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = DetailReadableMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = statusText,
+                    color = statusColor,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (isDisconnected) Modifier.testTag("vl_session_read_card") else Modifier,
+                )
+
+                when {
+                    isFastboot -> {
+                        PrimaryDockButton(
+                            text = "${stringResource(R.string.vl_go_connect)} →",
+                            onClick = onGoConnectClick,
+                            modifier = Modifier.testTag("vl_go_connect_btn"),
+                        )
+                    }
+                    sessionReadStatus is CurrentSessionReadStatus.WaitingForRead -> {
+                        PrimaryDockButton(
+                            text = stringResource(R.string.vl_action_view_device_details),
+                            onClick = onOpenDeviceClick,
+                            modifier = Modifier.testTag("vl_view_device_btn"),
+                        )
+                    }
+                    sessionReadStatus is CurrentSessionReadStatus.Refreshing -> {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    sessionReadStatus is CurrentSessionReadStatus.Available ||
+                        sessionReadStatus is CurrentSessionReadStatus.RefreshFailed -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PrimaryDockButton(
+                                text = stringResource(
+                                    if (sessionDetailsExpanded) R.string.vl_action_hide_read_result
+                                    else R.string.vl_action_view_read_result,
+                                ),
+                                onClick = onToggleSessionDetails,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("vl_toggle_read_result_btn"),
+                            )
+                            HalcyonPillButton(
+                                text = stringResource(R.string.vl_action_view_device_details),
+                                onClick = onOpenDeviceClick,
+                                primary = false,
+                            )
+                        }
+                    }
+                    accessBanner.isIncompleteProfile -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PrimaryDockButton(
+                                text = stringResource(R.string.vl_action_view_archive_gaps),
+                                onClick = onOpenArchiveTab,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("vl_incomplete_cta_btn"),
+                            )
+                            HalcyonPillButton(
+                                text = stringResource(R.string.vl_tab_troubleshoot),
+                                onClick = onOpenTroubleshootTab,
+                                primary = false,
+                            )
+                        }
+                    }
+                    accessBanner.isRestrictedPath -> {
+                        PrimaryDockButton(
+                            text = stringResource(
+                                if (hasWirelessGuide) R.string.vl_action_view_wireless_or_troubleshoot
+                                else R.string.vl_action_view_troubleshoot,
+                            ),
+                            onClick = onOpenWirelessOrTroubleshoot,
+                            modifier = Modifier.testTag("vl_restricted_cta_btn"),
+                        )
+                    }
+                    else -> {
+                        PrimaryDockButton(
+                            text = "${stringResource(R.string.vl_go_connect)} →",
+                            onClick = onGoConnectClick,
+                            modifier = Modifier.testTag("vl_go_connect_btn"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrimaryDockButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(shape)
+            .background(colors.brand)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = colors.onBrand,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun LiveSessionStatusPanel(
+    status: CurrentSessionReadStatus,
+    sessionKind: AdbSessionKind,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onOpenDiagnosticsClick: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val isFastboot = sessionKind == AdbSessionKind.UsbFastboot
+
+    DetailSurface(
+        borderColor = when {
+            isFastboot -> colors.warning.copy(alpha = 0.5f)
+            status is CurrentSessionReadStatus.RefreshFailed -> colors.danger.copy(alpha = 0.5f)
+            status is CurrentSessionReadStatus.Available && status.outcome == SessionReadOutcome.SUCCESS ->
+                colors.accent.copy(alpha = 0.45f)
+            else -> colors.border
+        },
+        modifier = Modifier.testTag("vl_session_read_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onToggleExpanded),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.vl_session_read_title),
+                    color = colors.text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                when {
+                    isFastboot -> StatusTag(
+                        text = "Fastboot",
+                        color = colors.warning,
+                    )
+                    status is CurrentSessionReadStatus.WaitingForRead -> StatusTag(
+                        text = "#${status.sessionId}",
+                        color = colors.info,
+                    )
+                    status is CurrentSessionReadStatus.Refreshing -> StatusTag(
+                        text = stringResource(R.string.vl_session_badge_refreshing),
+                        color = colors.info,
+                    )
+                    status is CurrentSessionReadStatus.RefreshFailed -> StatusTag(
+                        text = stringResource(R.string.vl_session_badge_refresh_failed),
+                        color = colors.danger,
+                    )
+                    status is CurrentSessionReadStatus.Available -> {
+                        val badgeColor = when (status.outcome) {
+                            SessionReadOutcome.SUCCESS -> colors.success
+                            SessionReadOutcome.PARTIAL -> colors.warning
+                            SessionReadOutcome.FAILED -> colors.danger
+                        }
+                        val label = when (status.outcome) {
+                            SessionReadOutcome.SUCCESS -> stringResource(R.string.vl_session_badge_success)
+                            SessionReadOutcome.PARTIAL -> stringResource(R.string.vl_session_badge_partial)
+                            SessionReadOutcome.FAILED -> stringResource(R.string.vl_session_badge_failed)
+                        }
+                        StatusTag(
+                            text = label,
+                            color = badgeColor,
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+
+            if (isFastboot) {
+                Text(
+                    text = stringResource(R.string.vl_bottom_fastboot),
+                    color = colors.warning,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+                return@DetailSurface
+            }
+
+            when (status) {
+                CurrentSessionReadStatus.Disconnected -> Unit
+                is CurrentSessionReadStatus.WaitingForRead -> {
+                    Text(
+                        text = stringResource(R.string.vl_session_read_waiting, status.sessionId, status.deviceLabel),
+                        color = colors.text2,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
+                }
+                is CurrentSessionReadStatus.Refreshing -> {
+                    Text(
+                        text = stringResource(R.string.vl_session_read_refreshing, status.sessionId, status.deviceLabel),
+                        color = colors.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    status.previousSnapshot?.let { historical ->
+                        HistoricalSnapshotBox(
+                            historical = historical,
+                            caption = stringResource(
+                                R.string.vl_session_historical_during_refresh,
+                                formatSessionTime(historical.capturedAtMillis),
+                            ),
+                        )
+                    }
+                }
+                is CurrentSessionReadStatus.RefreshFailed -> {
+                    val failTime = status.failedAtMillis?.let(::formatSessionTime).orEmpty()
+                    Text(
+                        text = if (failTime.isNotBlank()) {
+                            stringResource(R.string.vl_session_read_refresh_failed_at, status.sessionId, failTime)
+                        } else {
+                            stringResource(R.string.vl_session_read_refresh_failed, status.sessionId)
+                        },
+                        color = colors.danger,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 19.sp,
+                    )
+                    status.previousSnapshot?.let { historical ->
+                        HistoricalSnapshotBox(
+                            historical = historical,
+                            caption = stringResource(
+                                R.string.vl_session_historical_after_failure,
+                                formatSessionTime(historical.capturedAtMillis),
+                            ),
+                        )
+                    }
+                    HalcyonPillButton(
+                        text = stringResource(R.string.vl_open_redacted_logs),
+                        onClick = onOpenDiagnosticsClick,
+                        primary = false,
+                    )
+                }
+                is CurrentSessionReadStatus.Available -> {
+                    val summaryText = when (status.outcome) {
+                        SessionReadOutcome.SUCCESS -> stringResource(R.string.vl_session_read_success, status.sessionId)
+                        SessionReadOutcome.PARTIAL -> stringResource(
+                            R.string.vl_session_read_partial,
+                            status.sessionId,
+                            status.succeededFields.size,
+                            status.failedFields.size,
+                        )
+                        SessionReadOutcome.FAILED -> stringResource(
+                            R.string.vl_session_read_failed,
+                            status.sessionId,
+                            status.failedFields.size,
+                        )
+                    }
+                    Text(
+                        text = summaryText,
+                        color = colors.text,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    val relationText = when (status.relationToSelectedProfile) {
+                        SessionProfileRelation.EXACT_MATCH -> stringResource(R.string.vl_session_relation_exact)
+                        SessionProfileRelation.FIRMWARE_UNVERIFIED_MATCH -> stringResource(R.string.vl_session_relation_unverified)
+                        SessionProfileRelation.POSSIBLE_MATCH -> stringResource(R.string.vl_session_relation_possible)
+                        SessionProfileRelation.DIFFERENT_OR_UNKNOWN_DEVICE -> stringResource(R.string.vl_session_relation_different)
+                    }
+                    val relationColor = when (status.relationToSelectedProfile) {
+                        SessionProfileRelation.EXACT_MATCH -> colors.success
+                        SessionProfileRelation.FIRMWARE_UNVERIFIED_MATCH,
+                        SessionProfileRelation.POSSIBLE_MATCH -> colors.warning
+                        SessionProfileRelation.DIFFERENT_OR_UNKNOWN_DEVICE -> colors.danger
+                    }
+                    Text(
+                        text = relationText,
+                        color = relationColor,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                    )
+
+                    if (expanded) {
+                        if (status.succeededFields.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.vl_session_succeeded_items),
+                                color = colors.success,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            status.succeededFields.forEach { item ->
+                                AdaptiveInfoRow(item.label, item.value)
+                            }
+                        }
+                        if (status.failedFields.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.vl_session_failed_items),
+                                color = colors.danger,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            status.failedFields.forEach { item ->
+                                AdaptiveInfoRow(item.label, item.error.name)
+                            }
+                            HalcyonPillButton(
+                                text = stringResource(R.string.vl_open_redacted_logs),
+                                onClick = onOpenDiagnosticsClick,
+                                primary = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TechArchiveTab(
+    profile: VehicleLibraryProfile,
+    guide: VehicleGuideDocument?,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
     val unconfirmed = stringResource(R.string.vl_unconfirmed)
     val androidText = buildString {
         append(profile.androidRelease ?: unconfirmed)
@@ -524,182 +2238,268 @@ private fun ProfileHeaderCard(
         profile.device,
     ).joinToString(" / ").ifBlank { unconfirmed }
     val cpuRamText = listOfNotNull(profile.cpu, profile.ram).joinToString(" / ").ifBlank { unconfirmed }
+    val extraFirmwareIds = remember(profile) {
+        VehicleDetailStageModel.deduplicatedFirmwareIdentifiers(profile)
+    }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(16.dp),
+    var sdkNoteExpanded by rememberSaveable(profile.id) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.CarLibrary,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = MiuixTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = profile.displayTitle,
-                        style = MiuixTheme.textStyles.title3,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = "${profile.id} · ${profile.year} · ${profile.trim} · ${stringResource(R.string.vl_updated_at, profile.lastUpdated)}",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                IconButton(onClick = onToggleFavorite) {
-                    Icon(
-                        imageVector = if (isFavorite) AppIcons.StarFilled else AppIcons.StarOutline,
-                        contentDescription = stringResource(
-                            if (isFavorite) R.string.vl_favorite_remove else R.string.vl_favorite_add,
-                        ),
-                        tint = if (isFavorite) Warning else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
-
-            // Separate USB and Wireless channel evidence badges + version / completeness tags
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ChannelStatusTag(
-                    channelLabel = stringResource(R.string.vl_channel_usb),
-                    status = profile.usbEvidence.status,
-                )
-                ChannelStatusTag(
-                    channelLabel = stringResource(R.string.vl_channel_wireless),
-                    status = profile.wirelessEvidence.status,
-                )
-                if (profile.completeness == ProfileCompleteness.INCOMPLETE) {
-                    StatusTag(
-                        text = stringResource(R.string.vl_incomplete_badge),
-                        color = Warning,
-                    )
-                }
-                VersionStatusTag(profile.usbEvidence)
-                if (profile.wirelessEvidence.versionStatus != profile.usbEvidence.versionStatus) {
-                    VersionStatusTag(profile.wirelessEvidence)
-                }
-            }
-
-            if (profile.completeness == ProfileCompleteness.INCOMPLETE && profile.missingGaps.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Warning.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.vl_missing_gaps_title),
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Warning,
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = DetailReadableMaxWidth)
+                .fillMaxSize()
+                .testTag("vl_archive_tab"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Group 1: Basic profile info (ID, lastUpdated, year/trim, applicable versions, generation note)
+            item(key = "archive-basic-${profile.id}") {
+                ArchiveGroupSurface(title = stringResource(R.string.vl_archive_group_basic)) {
+                    AdaptiveInfoRow(stringResource(R.string.vl_archive_profile_id), profile.id)
+                    AdaptiveInfoRow(stringResource(R.string.vl_archive_updated), profile.lastUpdated.ifBlank { unconfirmed })
+                    AdaptiveInfoRow(stringResource(R.string.vl_field_year_trim), "${profile.year} · ${profile.trim}")
+                    if (profile.applicableVersions.isNotBlank()) {
+                        AdaptiveInfoRow(stringResource(R.string.vl_field_applicable_versions), profile.applicableVersions)
+                    }
+                    profile.generationNote?.takeIf(String::isNotBlank)?.let { note ->
+                        WarningNoticeBox(
+                            prefix = "⚠",
+                            label = stringResource(R.string.vl_scope_warning_label),
+                            body = note,
                         )
-                        profile.missingGaps.forEach { gap ->
-                            Text("• $gap", style = MiuixTheme.textStyles.footnote1)
+                    }
+                    if (profile.completeness == ProfileCompleteness.INCOMPLETE && profile.missingGaps.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.vl_missing_gaps_title),
+                                color = colors.warning,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            profile.missingGaps.forEach { gap ->
+                                Text("• $gap", color = colors.text2, fontSize = 12.5.sp, lineHeight = 18.sp)
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.vl_read_only_notice),
+                        color = colors.text3,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                }
+            }
+
+            // Group 2: System & firmware
+            item(key = "archive-system-${profile.id}") {
+                ArchiveGroupSurface(title = stringResource(R.string.vl_archive_group_system)) {
+                    AdaptiveInfoRow(stringResource(R.string.vl_field_platform), profile.platform ?: unconfirmed)
+                    AdaptiveInfoRow(stringResource(R.string.vl_field_android), androidText)
+                    profile.sdkNote?.takeIf(String::isNotBlank)?.let { note ->
+                        ExpandableNoteRow(
+                            title = stringResource(R.string.vl_archive_sdk_note_toggle),
+                            body = note,
+                            expanded = sdkNoteExpanded,
+                            onToggle = { sdkNoteExpanded = !sdkNoteExpanded },
+                        )
+                    }
+                    AdaptiveInfoRow(stringResource(R.string.vl_field_abi), profile.abi ?: unconfirmed)
+                    extraFirmwareIds.forEach { (key, value) ->
+                        AdaptiveInfoRow(key, value)
+                    }
+                }
+            }
+
+            // Group 3: Hardware & storage (/data strictly separated from total storage)
+            item(key = "archive-hardware-${profile.id}") {
+                ArchiveGroupSurface(title = stringResource(R.string.vl_archive_group_hardware)) {
+                    AdaptiveInfoRow(stringResource(R.string.vl_field_display), displayText)
+                    AdaptiveInfoRow(
+                        stringResource(R.string.vl_field_total_storage),
+                        profile.totalStorageLabel ?: profile.storageLabel ?: unconfirmed,
+                    )
+                    AdaptiveInfoRow(
+                        stringResource(R.string.vl_field_data_partition),
+                        profile.dataPartitionLabel ?: unconfirmed,
+                    )
+                    Text(
+                        text = stringResource(R.string.vl_archive_storage_note),
+                        color = colors.text3,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    AdaptiveInfoRow(stringResource(R.string.vl_field_cpu_ram), cpuRamText)
+                }
+            }
+
+            // Group 4: Device identifiers (appears strictly ONCE; USB hint explicitly marked non-unique)
+            item(key = "archive-identity-${profile.id}") {
+                ArchiveGroupSurface(title = stringResource(R.string.vl_archive_group_identity)) {
+                    AdaptiveInfoRow(stringResource(R.string.vl_field_identifiers), idsText)
+                    profile.usbHintName?.takeIf(String::isNotBlank)?.let { hint ->
+                        AdaptiveInfoRow(stringResource(R.string.vl_field_usb_hint), hint)
+                        Text(
+                            text = stringResource(R.string.vl_archive_usb_hint_note),
+                            color = colors.text3,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                        )
+                    }
+                }
+            }
+
+            // Markdown offline guide sections (all preserved verbatim)
+            val sections = guide?.sections.orEmpty()
+            if (sections.isEmpty()) {
+                item(key = "guide-empty-${profile.id}") {
+                    DetailSurface {
+                        Box(modifier = Modifier.padding(16.dp)) {
+                            EmptyState(title = stringResource(R.string.vl_guide_empty))
+                        }
+                    }
+                }
+            } else {
+                item(key = "guide-sections-header-${profile.id}") {
+                    Text(
+                        text = stringResource(R.string.vl_archive_markdown_title),
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+                    )
+                }
+                items(
+                    items = sections,
+                    key = { "${profile.id}-sec-${it.title}" },
+                ) { section ->
+                    DetailSurface {
+                        Column(
+                            modifier = Modifier.padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = section.title,
+                                color = colors.text,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            section.blocks.forEach { block ->
+                                when (block) {
+                                    is VehicleGuideBlock.Paragraph -> Text(
+                                        text = block.text,
+                                        color = colors.text,
+                                        fontSize = 14.sp,
+                                        lineHeight = 22.sp,
+                                    )
+                                    is VehicleGuideBlock.Bullet -> Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text("•", color = colors.accentText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = block.text,
+                                            color = colors.text,
+                                            fontSize = 14.sp,
+                                            lineHeight = 22.sp,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    is VehicleGuideBlock.Callout -> Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colors.surface2)
+                                            .padding(10.dp),
+                                    ) {
+                                        Text(
+                                            text = block.text,
+                                            color = colors.text2,
+                                            fontSize = 13.sp,
+                                            lineHeight = 19.sp,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            if (profile.evidenceSummary.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MiuixTheme.colorScheme.secondaryContainer, RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                ) {
-                    Text(profile.evidenceSummary, style = MiuixTheme.textStyles.footnote1)
+            // Sources & verification log
+            item(key = "sources-${profile.id}") {
+                SourcesCard(sources = profile.sources)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TroubleshootTab(
+    profile: VehicleLibraryProfile,
+    items: List<VehicleTroubleshootItem>,
+    listState: LazyListState,
+    onOpenDiagnosticsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    var expandedId by rememberSaveable(profile.id) { mutableStateOf(items.firstOrNull()?.id) }
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = DetailReadableMaxWidth)
+                .fillMaxSize()
+                .testTag("vl_troubleshoot_tab"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "troubleshoot-intro-${profile.id}") {
+                DetailSurface {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.vl_troubleshoot_intro),
+                            color = colors.text2,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        )
+                        HalcyonPillButton(
+                            text = stringResource(R.string.vl_open_redacted_logs),
+                            onClick = onOpenDiagnosticsClick,
+                            primary = true,
+                        )
+                    }
                 }
             }
 
-            profile.generationNote?.takeIf(String::isNotBlank)?.let { note ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Warning.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                ) {
-                    Text(note, style = MiuixTheme.textStyles.footnote1, color = Warning)
-                }
-            }
-
-            HorizontalDivider()
-
-            InfoRow(stringResource(R.string.vl_field_year_trim), "${profile.year} · ${profile.trim}")
-            InfoRow(stringResource(R.string.vl_field_platform), profile.platform ?: unconfirmed)
-            if (profile.applicableVersions.isNotBlank()) {
-                InfoRow(stringResource(R.string.vl_field_applicable_versions), profile.applicableVersions)
-            }
-            InfoRow(stringResource(R.string.vl_field_android), androidText)
-            profile.sdkNote?.let { note ->
-                Text(note, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            }
-            InfoRow(stringResource(R.string.vl_field_abi), profile.abi ?: unconfirmed)
-            InfoRow(stringResource(R.string.vl_field_identifiers), idsText)
-            profile.usbHintName?.let {
-                InfoRow(stringResource(R.string.vl_field_usb_hint), it)
-            }
-            InfoRow(stringResource(R.string.vl_field_display), displayText)
-            // Always display total storage and /data partition separately.
-            InfoRow(
-                stringResource(R.string.vl_field_total_storage),
-                profile.totalStorageLabel ?: profile.storageLabel ?: unconfirmed,
-            )
-            InfoRow(
-                stringResource(R.string.vl_field_data_partition),
-                profile.dataPartitionLabel ?: unconfirmed,
-            )
-            InfoRow(stringResource(R.string.vl_field_cpu_ram), cpuRamText)
-            profile.firmwareIdentifiers.forEach { (key, value) ->
-                InfoRow(key, value)
-            }
-
-            Text(
-                text = stringResource(R.string.vl_read_only_notice),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = onGoConnectClick,
-                    minHeight = 44.dp,
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                    modifier = Modifier.testTag("vl_go_connect_btn"),
-                ) {
-                    Text(stringResource(R.string.vl_go_connect))
-                }
-                Button(
-                    onClick = onCopyInfo,
-                    minHeight = 44.dp,
-                    modifier = Modifier.testTag("vl_copy_info_btn"),
-                ) {
-                    Text(stringResource(R.string.vl_copy_device_info))
-                }
-                Button(
-                    onClick = onOpenLaunchersClick,
-                    minHeight = 44.dp,
-                ) {
-                    Text(stringResource(R.string.vl_launchers_entry))
+            item(key = "troubleshoot-sheet-${profile.id}") {
+                DetailSurface {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        items.forEachIndexed { idx, item ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = colors.border)
+                            }
+                            TroubleshootAccordionRow(
+                                item = item,
+                                expanded = expandedId == item.id,
+                                onToggle = {
+                                    expandedId = if (expandedId == item.id) null else item.id
+                                },
+                                onOpenDiagnosticsClick = onOpenDiagnosticsClick,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -707,197 +2507,628 @@ private fun ProfileHeaderCard(
 }
 
 @Composable
-private fun CurrentSessionReadCard(
-    status: CurrentSessionReadStatus,
-    onGoConnectClick: () -> Unit,
+private fun TroubleshootAccordionRow(
+    item: VehicleTroubleshootItem,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onOpenDiagnosticsClick: () -> Unit,
 ) {
-    Card(
+    val colors = CarAdbTheme.colors
+    val stateDesc = stringResource(if (expanded) R.string.vl_state_expanded else R.string.vl_state_collapsed)
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("vl_session_read_card"),
-        insideMargin = PaddingValues(14.dp),
+            .testTag("vl_troubleshoot_${item.id}"),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 54.dp)
+                .semantics { stateDescription = stateDesc }
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 15.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    text = stringResource(R.string.vl_session_read_title),
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.SemiBold,
+                    text = item.title,
+                    color = colors.text,
+                    fontSize = 15.sp,
+                    fontWeight = if (expanded) FontWeight.Bold else FontWeight.SemiBold,
                 )
-                when (status) {
-                    CurrentSessionReadStatus.Disconnected -> StatusTag(
-                        text = stringResource(R.string.vl_status_badge_unknown),
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                item.errorCategory?.takeIf(String::isNotBlank)?.let { cat ->
+                    Text(
+                        text = cat,
+                        color = colors.text3,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
                     )
-                    is CurrentSessionReadStatus.WaitingForRead -> StatusTag(
-                        text = "#${status.sessionId}",
-                        color = MiuixTheme.colorScheme.primary,
+                }
+            }
+            Text(
+                text = if (expanded) "⌃" else "⌄",
+                color = colors.text2,
+                fontSize = 16.sp,
+            )
+        }
+
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 15.dp, end = 15.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StepDetailLine(stringResource(R.string.vl_troubleshoot_symptom), item.symptom)
+                if (item.firstChecks.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.vl_troubleshoot_first_checks),
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    is CurrentSessionReadStatus.Refreshing -> StatusTag(
-                        text = stringResource(R.string.vl_session_badge_refreshing),
-                        color = MiuixTheme.colorScheme.primary,
+                    item.firstChecks.forEach { check ->
+                        Text("• $check", color = colors.text, fontSize = 14.sp, lineHeight = 21.sp)
+                    }
+                }
+                if (item.nextSteps.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.vl_troubleshoot_next_steps),
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    is CurrentSessionReadStatus.RefreshFailed -> StatusTag(
-                        text = stringResource(R.string.vl_session_badge_refresh_failed),
-                        color = MiuixTheme.colorScheme.error,
+                    item.nextSteps.forEach { next ->
+                        Text("• $next", color = colors.text, fontSize = 14.sp, lineHeight = 21.sp)
+                    }
+                }
+                WarningNoticeBox(
+                    prefix = "⛔",
+                    label = stringResource(R.string.vl_troubleshoot_stop),
+                    body = item.stopConditions,
+                    danger = true,
+                )
+                if (item.showRedactedLogEntry) {
+                    HalcyonPillButton(
+                        text = stringResource(R.string.vl_open_redacted_logs),
+                        onClick = onOpenDiagnosticsClick,
+                        primary = true,
+                        modifier = Modifier.testTag("vl_troubleshoot_logs_${item.id}"),
                     )
-                    is CurrentSessionReadStatus.Available -> {
-                        val badgeColor = when (status.outcome) {
-                            SessionReadOutcome.SUCCESS -> Success
-                            SessionReadOutcome.PARTIAL -> Warning
-                            SessionReadOutcome.FAILED -> MiuixTheme.colorScheme.error
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FieldRecordsTab(
+    profile: VehicleLibraryProfile,
+    localRecords: List<LocalFieldTestRecord>,
+    listState: LazyListState,
+    onAddRecordClick: () -> Unit,
+    onCopyFeedbackClick: () -> Unit,
+    onDeleteRecord: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .widthIn(max = DetailReadableMaxWidth)
+                .fillMaxSize()
+                .testTag("vl_records_tab"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Part 1: Archive verification evidence (USB & Wireless strictly separated)
+            item(key = "evidence-header-${profile.id}") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.vl_evidence_section_title),
+                        color = colors.text,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.vl_evidence_section_hint),
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                    )
+                }
+            }
+
+            item(key = "channel-evidence-${profile.id}") {
+                DetailSurface {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ChannelEvidenceRow(
+                            title = stringResource(R.string.vl_evidence_usb_title),
+                            evidence = profile.usbEvidence,
+                        )
+                        HorizontalDivider(color = colors.border)
+                        ChannelEvidenceRow(
+                            title = stringResource(R.string.vl_evidence_wireless_title),
+                            evidence = profile.wirelessEvidence,
+                        )
+                        if (profile.evidenceSummary.isNotBlank()) {
+                            HorizontalDivider(color = colors.border)
+                            Text(
+                                text = profile.evidenceSummary,
+                                color = colors.text2,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                modifier = Modifier.padding(14.dp),
+                            )
                         }
-                        StatusTag(
-                            text = when (status.outcome) {
-                                SessionReadOutcome.SUCCESS -> "成功"
-                                SessionReadOutcome.PARTIAL -> "部分读取"
-                                SessionReadOutcome.FAILED -> "读取失败"
-                            },
-                            color = badgeColor,
+                    }
+                }
+            }
+
+            if (profile.capabilities.isNotEmpty()) {
+                item(key = "cap-header-${profile.id}") {
+                    Text(
+                        text = stringResource(R.string.vl_evidence_pending_items),
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 2.dp, top = 2.dp),
+                    )
+                }
+                items(
+                    items = profile.capabilities,
+                    key = { "${profile.id}-cap-${it.id}" },
+                ) { cap ->
+                    CapabilityCard(cap)
+                }
+            }
+
+            // Part 2: My Local Field Records (strictly separate from archive baseline)
+            item(key = "local-records-header-${profile.id}") {
+                Column(
+                    modifier = Modifier.padding(top = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HorizontalDivider(color = colors.border)
+                    Text(
+                        text = stringResource(R.string.vl_local_records_title),
+                        color = colors.text,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.vl_local_records_hint),
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        HalcyonPillButton(
+                            text = stringResource(R.string.vl_add_record),
+                            onClick = onAddRecordClick,
+                            primary = true,
+                            modifier = Modifier.testTag("vl_add_record_btn"),
+                        )
+                        HalcyonPillButton(
+                            text = stringResource(R.string.vl_copy_feedback),
+                            onClick = onCopyFeedbackClick,
+                            primary = false,
+                            modifier = Modifier.testTag("vl_copy_feedback_btn"),
                         )
                     }
                 }
             }
 
-            when (status) {
-                CurrentSessionReadStatus.Disconnected -> {
-                    Text(
-                        text = stringResource(R.string.vl_session_read_disconnected),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                is CurrentSessionReadStatus.WaitingForRead -> {
-                    Text(
-                        text = stringResource(R.string.vl_session_read_waiting, status.sessionId, status.deviceLabel),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                is CurrentSessionReadStatus.Refreshing -> {
-                    Text(
-                        text = stringResource(R.string.vl_session_read_refreshing, status.sessionId, status.deviceLabel),
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    status.previousSnapshot?.let { historical ->
-                        HistoricalSnapshotBox(
-                            historical = historical,
-                            caption = stringResource(
-                                R.string.vl_session_historical_during_refresh,
-                                formatSessionTime(historical.capturedAtMillis),
-                            ),
-                        )
-                    }
-                }
-                is CurrentSessionReadStatus.RefreshFailed -> {
-                    val failTime = status.failedAtMillis?.let(::formatSessionTime).orEmpty()
-                    Text(
-                        text = if (failTime.isNotBlank()) {
-                            stringResource(R.string.vl_session_read_refresh_failed_at, status.sessionId, failTime)
-                        } else {
-                            stringResource(R.string.vl_session_read_refresh_failed, status.sessionId)
-                        },
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.error,
-                    )
-                    status.previousSnapshot?.let { historical ->
-                        HistoricalSnapshotBox(
-                            historical = historical,
-                            caption = stringResource(
-                                R.string.vl_session_historical_after_failure,
-                                formatSessionTime(historical.capturedAtMillis),
-                            ),
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlatButton(onClick = onGoConnectClick, primary = true) {
-                            Text(stringResource(R.string.vl_go_connect))
-                        }
-                        FlatButton(onClick = onOpenDiagnosticsClick) {
-                            Text(stringResource(R.string.vl_open_redacted_logs))
-                        }
-                    }
-                }
-                is CurrentSessionReadStatus.Available -> {
-                    val summaryText = when (status.outcome) {
-                        SessionReadOutcome.SUCCESS -> stringResource(R.string.vl_session_read_success, status.sessionId)
-                        SessionReadOutcome.PARTIAL -> stringResource(
-                            R.string.vl_session_read_partial,
-                            status.sessionId,
-                            status.succeededFields.size,
-                            status.failedFields.size,
-                        )
-                        SessionReadOutcome.FAILED -> stringResource(
-                            R.string.vl_session_read_failed,
-                            status.sessionId,
-                            status.failedFields.size,
-                        )
-                    }
-                    Text(
-                        text = summaryText,
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    val relationText = when (status.relationToSelectedProfile) {
-                        SessionProfileRelation.EXACT_MATCH -> stringResource(R.string.vl_session_relation_exact)
-                        SessionProfileRelation.FIRMWARE_UNVERIFIED_MATCH -> stringResource(R.string.vl_session_relation_unverified)
-                        SessionProfileRelation.POSSIBLE_MATCH -> stringResource(R.string.vl_session_relation_possible)
-                        SessionProfileRelation.DIFFERENT_OR_UNKNOWN_DEVICE -> stringResource(R.string.vl_session_relation_different)
-                    }
-                    val relationColor = when (status.relationToSelectedProfile) {
-                        SessionProfileRelation.EXACT_MATCH -> Success
-                        SessionProfileRelation.FIRMWARE_UNVERIFIED_MATCH,
-                        SessionProfileRelation.POSSIBLE_MATCH -> Warning
-                        SessionProfileRelation.DIFFERENT_OR_UNKNOWN_DEVICE -> MiuixTheme.colorScheme.error
-                    }
-                    Text(
-                        text = relationText,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = relationColor,
-                    )
-
-                    if (status.succeededFields.isNotEmpty()) {
+            if (localRecords.isEmpty()) {
+                item(key = "local-records-empty-${profile.id}") {
+                    DetailSurface {
                         Text(
-                            text = stringResource(R.string.vl_session_succeeded_items),
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Success,
+                            text = stringResource(R.string.vl_local_records_empty),
+                            color = colors.text2,
+                            fontSize = 13.5.sp,
+                            modifier = Modifier.padding(14.dp),
                         )
-                        status.succeededFields.forEach { item ->
-                            InfoRow(item.label, item.value)
-                        }
-                    }
-
-                    if (status.failedFields.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.vl_session_failed_items),
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.error,
-                        )
-                        status.failedFields.forEach { item ->
-                            InfoRow(item.label, item.error.name)
-                        }
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlatButton(onClick = onGoConnectClick, primary = true) {
-                            Text(stringResource(R.string.vl_go_connect))
-                        }
-                        if (status.failedFields.isNotEmpty()) {
-                            FlatButton(onClick = onOpenDiagnosticsClick) {
-                                Text(stringResource(R.string.vl_open_redacted_logs))
-                            }
-                        }
                     }
                 }
+            } else {
+                items(
+                    items = localRecords,
+                    key = { "local-${it.id}" },
+                ) { record ->
+                    LocalRecordCard(
+                        record = record,
+                        onDelete = { onDeleteRecord(record.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChannelEvidenceRow(
+    title: String,
+    evidence: ChannelEvidence,
+) {
+    val colors = CarAdbTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                CapabilityStatusBadge(evidence.status)
+                VersionStatusTag(evidence)
+            }
+        }
+        if (evidence.summary.isNotBlank()) {
+            Text(
+                text = evidence.summary,
+                color = colors.text2,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailSurface(
+    modifier: Modifier = Modifier,
+    backgroundColor: Color = CarAdbTheme.colors.surface,
+    borderColor: Color = CarAdbTheme.colors.border,
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(DetailSheetRadius)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(backgroundColor)
+            .border(BorderStroke(1.dp, borderColor), shape),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ArchiveGroupSurface(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    DetailSurface {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            HorizontalDivider(color = colors.border)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveInfoRow(label: String, value: String) {
+    val colors = CarAdbTheme.colors
+    val stack = value.length > 26 || value.contains('\n')
+    if (stack) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(
+                text = label,
+                color = colors.text2,
+                fontSize = 12.5.sp,
+            )
+            Text(
+                text = value,
+                color = colors.text,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(0.9f),
+                color = colors.text2,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp,
+            )
+            Text(
+                text = value,
+                modifier = Modifier.weight(1.3f),
+                textAlign = TextAlign.End,
+                color = colors.text,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpandableNoteRow(
+    title: String,
+    body: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surface2.copy(alpha = 0.65f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 44.dp)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                color = colors.accentText,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = if (expanded) "⌃" else "⌄",
+                color = colors.text2,
+                fontSize = 14.sp,
+            )
+        }
+        if (expanded) {
+            Text(
+                text = body,
+                color = colors.text2,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WarningNoticeBox(
+    prefix: String,
+    label: String?,
+    body: String,
+    modifier: Modifier = Modifier,
+    danger: Boolean = false,
+) {
+    val colors = CarAdbTheme.colors
+    val fg = if (danger) colors.danger else colors.warning
+    val bg = if (danger) colors.dangerContainer else colors.warningContainer
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg.copy(alpha = 0.7f))
+            .border(1.dp, fg.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        if (!label.isNullOrBlank()) {
+            Text(
+                text = "$prefix $label",
+                color = fg,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = body,
+                color = colors.text,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+        } else {
+            Text(
+                text = "$prefix $body",
+                color = fg,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleReferenceRow(
+    title: String,
+    badge: (@Composable () -> Unit)?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val stateDesc = stringResource(if (expanded) R.string.vl_state_expanded else R.string.vl_state_collapsed)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 52.dp)
+                .semantics { stateDescription = stateDesc }
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 15.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            badge?.invoke()
+            Text(
+                text = if (expanded) "⌃" else "⌄",
+                color = colors.text2,
+                fontSize = 16.sp,
+            )
+        }
+        if (expanded) {
+            Box(modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 14.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecoveryGuideBody(guide: VehicleRecoveryGuide) {
+    val colors = CarAdbTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        guide.steps.forEachIndexed { idx, line ->
+            Text(
+                text = "${idx + 1}. $line",
+                color = colors.text,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+            )
+        }
+        if (guide.verificationNote.isNotBlank()) {
+            WarningNoticeBox(
+                prefix = "⚠",
+                label = null,
+                body = guide.verificationNote,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WirelessGuideBody(
+    guide: VehicleWirelessGuide,
+    checkedIds: Set<String>,
+    onToggleStep: (String) -> Unit,
+    onGoConnectClick: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (guide.pairingPortNote.isNotBlank()) {
+            StepDetailLine(stringResource(R.string.vl_wireless_pairing_port), guide.pairingPortNote)
+        }
+        if (guide.connectPortNote.isNotBlank()) {
+            StepDetailLine(stringResource(R.string.vl_wireless_connect_port), guide.connectPortNote)
+        }
+        if (guide.note.isNotBlank()) {
+            Text(
+                text = guide.note,
+                color = colors.text2,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+        }
+        guide.steps.forEach { step ->
+            var detailsOpen by rememberSaveable(step.id) { mutableStateOf(false) }
+            HorizontalDivider(color = colors.border)
+            ActiveQuickStepBody(
+                step = step,
+                showStepTitle = true,
+                showGenerationWarning = false,
+                generationNote = null,
+                checked = step.id in checkedIds,
+                needsReview = false,
+                detailsExpanded = detailsOpen,
+                onToggleDetails = { detailsOpen = !detailsOpen },
+                onToggleChecked = { onToggleStep(step.id) },
+            )
+        }
+        if (guide.steps.isNotEmpty()) {
+            HalcyonPillButton(
+                text = stringResource(R.string.vl_go_connect),
+                onClick = onGoConnectClick,
+                primary = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReadOnlyCommandsBody(
+    commands: List<String>,
+    onCopyCommand: (String) -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.vl_readonly_cmds_hint),
+            color = colors.text2,
+            fontSize = 12.5.sp,
+            lineHeight = 18.sp,
+        )
+        commands.forEach { cmd ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = cmd,
+                    modifier = Modifier.weight(1f),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.5.sp,
+                    color = colors.text,
+                )
+                HalcyonPillButton(
+                    text = stringResource(R.string.vl_copy_cmd_btn),
+                    onClick = { onCopyCommand(cmd) },
+                    primary = false,
+                )
             }
         }
     }
@@ -908,22 +3139,23 @@ private fun HistoricalSnapshotBox(
     historical: HistoricalReadSnapshot,
     caption: String,
 ) {
-    Box(
+    val colors = CarAdbTheme.colors
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Warning.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.warningContainer.copy(alpha = 0.65f))
             .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = caption,
-                style = MiuixTheme.textStyles.footnote1,
-                fontWeight = FontWeight.SemiBold,
-                color = Warning,
-            )
-            historical.succeededFields.take(4).forEach { item ->
-                InfoRow(item.label, item.value)
-            }
+        Text(
+            text = caption,
+            color = colors.warning,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        historical.succeededFields.take(4).forEach { item ->
+            AdaptiveInfoRow(item.label, item.value)
         }
     }
 }
@@ -933,392 +3165,35 @@ private fun formatSessionTime(millis: Long): String {
     return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(millis))
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun BranchSelectorCard(
-    options: List<VehicleBranchOption>,
-    selectedBranchId: String?,
-    onSelect: (String) -> Unit,
-) {
-    val title = options.firstOrNull()?.groupTitle.orEmpty()
-    val current = options.firstOrNull { it.branchId == selectedBranchId } ?: options.firstOrNull()
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (title.isNotBlank()) {
-                Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                options.forEach { option ->
-                    FilterPill(
-                        label = option.label,
-                        selected = option.branchId == current?.branchId,
-                        onClick = { onSelect(option.branchId) },
-                        modifier = Modifier.testTag("vl_branch_${option.branchId}"),
-                    )
-                }
-            }
-            current?.description?.takeIf(String::isNotBlank)?.let { desc ->
-                Text(
-                    text = desc,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(0.9f),
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        Text(
-            text = value,
-            modifier = Modifier.weight(1.3f),
-            textAlign = TextAlign.End,
-            style = MiuixTheme.textStyles.body2,
-        )
-    }
-}
-
 @Composable
 private fun ReviewBanner(
     reviewCount: Int,
     obsoleteCount: Int,
     onMarkReviewed: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vl_review_banner"),
-        insideMargin = PaddingValues(12.dp),
+    val colors = CarAdbTheme.colors
+    DetailSurface(
+        borderColor = colors.warning.copy(alpha = 0.5f),
+        backgroundColor = colors.warningContainer.copy(alpha = 0.55f),
+        modifier = Modifier.testTag("vl_review_banner"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = stringResource(R.string.vl_steps_review_warning, reviewCount, obsoleteCount),
-                modifier = Modifier.weight(1f),
-                style = MiuixTheme.textStyles.footnote1,
-                color = Warning,
+                text = "⚠ ${stringResource(R.string.vl_steps_review_warning, reviewCount, obsoleteCount)}",
+                color = colors.text,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
             )
-            FlatButton(onClick = onMarkReviewed, primary = true) {
-                Text(stringResource(R.string.vl_steps_mark_reviewed))
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickStepCard(
-    step: VehicleQuickStep,
-    checked: Boolean,
-    needsReview: Boolean,
-    onToggleChecked: () -> Unit,
-    onGoConnectClick: (() -> Unit)? = null,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vl_step_${step.id}"),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("vl_step_toggle_${step.id}")
-                    .clickable(role = Role.Checkbox, onClick = onToggleChecked),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(
-                            if (checked) MiuixTheme.colorScheme.primary else Color.Transparent,
-                        )
-                        .border(
-                            width = 1.5.dp,
-                            color = if (checked) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.outline,
-                            shape = RoundedCornerShape(6.dp),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (checked) {
-                        Icon(
-                            imageVector = AppIcons.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = Color.White,
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        StatusTag(
-                            text = stringResource(step.actor.labelRes()),
-                            color = MiuixTheme.colorScheme.primary,
-                        )
-                        CapabilityStatusBadge(step.evidenceStatus)
-                        if (needsReview) {
-                            StatusTag(
-                                text = stringResource(R.string.vl_step_review_tag),
-                                color = Warning,
-                            )
-                        }
-                    }
-                    Text(
-                        text = "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${step.title}",
-                        style = MiuixTheme.textStyles.subtitle,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-
-            if (step.preconditions.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_step_preconditions), step.preconditions)
-            }
-            if (step.menuPath.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_step_menu), step.menuPath)
-            }
-            if (step.action.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_step_action), step.action)
-            }
-            if (step.expectedResult.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_step_expected), step.expectedResult)
-            }
-            if (step.onFailure.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_step_on_failure), step.onFailure)
-            }
-            if (step.stopConditions.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_step_stop), step.stopConditions, highlightColor = MiuixTheme.colorScheme.error)
-            }
-            if (step.sourceRef.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_step_source), step.sourceRef)
-            }
-            if (step.requiresAuthorization && !step.authorizationNote.isNullOrBlank()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Warning.copy(alpha = 0.14f), RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(R.string.vl_step_auth_required),
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Warning,
-                        )
-                        Text(step.authorizationNote, style = MiuixTheme.textStyles.footnote1)
-                    }
-                }
-            }
-            if (onGoConnectClick != null) {
-                Button(
-                    onClick = onGoConnectClick,
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                    minHeight = 42.dp,
-                ) {
-                    Text(stringResource(R.string.vl_go_connect))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RecoveryGuideCard(guide: VehicleRecoveryGuide) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vl_recovery_card"),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.vl_recovery_title),
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                CapabilityStatusBadge(guide.verificationStatus)
-            }
-            guide.steps.forEachIndexed { idx, line ->
-                Text(
-                    text = "${idx + 1}. $line",
-                    style = MiuixTheme.textStyles.body2,
-                )
-            }
-            if (guide.verificationNote.isNotBlank()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Warning.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
-                        .padding(10.dp),
-                ) {
-                    Text(
-                        text = guide.verificationNote,
-                        style = MiuixTheme.textStyles.footnote1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun WirelessBranchCard(
-    guide: VehicleWirelessGuide,
-    checkedIds: Set<String>,
-    onToggleStep: (String) -> Unit,
-    onGoConnectClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vl_wireless_branch_card"),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.vl_wireless_branch_title),
-                    modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                CapabilityStatusBadge(guide.supportedEvidence)
-            }
-            if (guide.pairingPortNote.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_wireless_pairing_port), guide.pairingPortNote)
-            }
-            if (guide.connectPortNote.isNotBlank()) {
-                StepDetailLine(stringResource(R.string.vl_wireless_connect_port), guide.connectPortNote)
-            }
-            if (guide.note.isNotBlank()) {
-                Text(
-                    text = guide.note,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            guide.steps.forEach { step ->
-                QuickStepCard(
-                    step = step,
-                    checked = step.id in checkedIds,
-                    needsReview = false,
-                    onToggleChecked = { onToggleStep(step.id) },
-                )
-            }
-            if (guide.steps.isNotEmpty()) {
-                FlatButton(onClick = onGoConnectClick, primary = true) {
-                    Text(stringResource(R.string.vl_go_connect))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TroubleshootCard(
-    item: VehicleTroubleshootItem,
-    onOpenDiagnosticsClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("vl_troubleshoot_${item.id}"),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = item.title,
-                    modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                item.errorCategory?.takeIf(String::isNotBlank)?.let { cat ->
-                    StatusTag(text = cat, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
-            }
-            StepDetailLine(stringResource(R.string.vl_troubleshoot_symptom), item.symptom)
-            if (item.firstChecks.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.vl_troubleshoot_first_checks),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontWeight = FontWeight.Medium,
-                )
-                item.firstChecks.forEach { check ->
-                    Text("• $check", style = MiuixTheme.textStyles.body2)
-                }
-            }
-            if (item.nextSteps.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.vl_troubleshoot_next_steps),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontWeight = FontWeight.Medium,
-                )
-                item.nextSteps.forEach { next ->
-                    Text("• $next", style = MiuixTheme.textStyles.body2)
-                }
-            }
-            StepDetailLine(
-                stringResource(R.string.vl_troubleshoot_stop),
-                item.stopConditions,
-                highlightColor = MiuixTheme.colorScheme.error,
+            HalcyonPillButton(
+                text = stringResource(R.string.vl_steps_mark_reviewed),
+                onClick = onMarkReviewed,
+                primary = true,
             )
-            if (item.showRedactedLogEntry) {
-                FlatButton(
-                    onClick = onOpenDiagnosticsClick,
-                    primary = true,
-                    modifier = Modifier.testTag("vl_troubleshoot_logs_${item.id}"),
-                ) {
-                    Text(stringResource(R.string.vl_open_redacted_logs))
-                }
-            }
         }
     }
 }
@@ -1329,68 +3204,42 @@ private fun StepDetailLine(
     value: String,
     highlightColor: Color? = null,
 ) {
+    val colors = CarAdbTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text = label,
-            style = MiuixTheme.textStyles.footnote1,
-            color = highlightColor ?: MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontWeight = FontWeight.Medium,
+            color = highlightColor ?: colors.text2,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
         )
         Text(
             text = value,
-            style = MiuixTheme.textStyles.body2,
+            color = colors.text,
+            fontSize = 13.5.sp,
+            lineHeight = 20.sp,
         )
-    }
-}
-
-@Composable
-private fun ReadOnlyCommandsCard(
-    commands: List<String>,
-    onCopyCommand: (String) -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionHeader(
-                title = stringResource(R.string.vl_readonly_cmds_title),
-                description = stringResource(R.string.vl_readonly_cmds_hint),
-            )
-            commands.forEach { cmd ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 40.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = cmd,
-                        modifier = Modifier.weight(1f),
-                        fontFamily = FontFamily.Monospace,
-                        style = MiuixTheme.textStyles.footnote1,
-                    )
-                    FlatButton(onClick = { onCopyCommand(cmd) }, primary = true) {
-                        Text(stringResource(R.string.vl_copy_cmd_btn))
-                    }
-                }
-            }
-        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SourcesCard(sources: List<VehicleSourceRef>) {
+    val colors = CarAdbTheme.colors
     val uriHandler = LocalUriHandler.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader(title = stringResource(R.string.vl_sources_title))
-            sources.forEach { source ->
+    DetailSurface {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.vl_sources_title),
+                color = colors.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            HorizontalDivider(color = colors.border)
+            sources.forEachIndexed { idx, source ->
+                if (idx > 0) HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1400,24 +3249,17 @@ private fun SourcesCard(sources: List<VehicleSourceRef>) {
                         Text(
                             text = source.title,
                             modifier = Modifier.weight(1f),
-                            style = MiuixTheme.textStyles.body2,
+                            color = colors.text,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         val safeUrl = source.url?.takeIf(VehicleLibraryValidator::isSafeExternalHttpsUrl)
                         if (safeUrl != null) {
-                            FlatButton(onClick = { uriHandler.openUri(safeUrl) }, primary = true) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(stringResource(R.string.vl_open_source))
-                                    Icon(
-                                        imageVector = AppIcons.OpenExternal,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                }
-                            }
+                            HalcyonPillButton(
+                                text = stringResource(R.string.vl_open_source),
+                                onClick = { uriHandler.openUri(safeUrl) },
+                                primary = false,
+                            )
                         }
                     }
                     FlowRow(
@@ -1425,53 +3267,29 @@ private fun SourcesCard(sources: List<VehicleSourceRef>) {
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         source.date?.takeIf(String::isNotBlank)?.let {
-                            Text(
-                                text = stringResource(R.string.vl_cap_date, it),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
+                            Text(stringResource(R.string.vl_cap_date, it), color = colors.text2, fontSize = 12.sp)
                         }
                         source.checkedDate?.takeIf(String::isNotBlank)?.let {
-                            Text(
-                                text = stringResource(R.string.vl_source_checked_date, it),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
+                            Text(stringResource(R.string.vl_source_checked_date, it), color = colors.text2, fontSize = 12.sp)
                         }
                         if (source.isSingleSource) {
                             StatusTag(
                                 text = stringResource(R.string.vl_source_single_badge),
-                                color = Warning,
+                                color = colors.warning,
                             )
                         }
                     }
                     source.applicableFirmware?.takeIf(String::isNotBlank)?.let {
-                        Text(
-                            text = stringResource(R.string.vl_source_firmware, it),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                        Text(stringResource(R.string.vl_source_firmware, it), color = colors.text2, fontSize = 12.5.sp, lineHeight = 18.sp)
                     }
                     source.provenSteps?.takeIf(String::isNotBlank)?.let {
-                        Text(
-                            text = stringResource(R.string.vl_source_proven, it),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                        Text(stringResource(R.string.vl_source_proven, it), color = colors.text2, fontSize = 12.5.sp, lineHeight = 18.sp)
                     }
                     source.conflictNote?.takeIf(String::isNotBlank)?.let {
-                        Text(
-                            text = stringResource(R.string.vl_source_conflict, it),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = Warning,
-                        )
+                        Text(stringResource(R.string.vl_source_conflict, it), color = colors.warning, fontSize = 12.5.sp, lineHeight = 18.sp)
                     }
                     source.licenseNote?.takeIf(String::isNotBlank)?.let {
-                        Text(
-                            text = it,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
+                        Text(it, color = colors.text3, fontSize = 12.sp, lineHeight = 17.sp)
                     }
                 }
             }
@@ -1481,11 +3299,12 @@ private fun SourcesCard(sources: List<VehicleSourceRef>) {
 
 @Composable
 private fun CapabilityCard(capability: VehicleCapability) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val colors = CarAdbTheme.colors
+    DetailSurface {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1494,34 +3313,23 @@ private fun CapabilityCard(capability: VehicleCapability) {
                 Text(
                     text = capability.name,
                     modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.Medium,
+                    color = colors.text,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 CapabilityStatusBadge(capability.status)
             }
             if (capability.source.isNotBlank()) {
-                Text(
-                    text = stringResource(R.string.vl_cap_source, capability.source),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
+                Text(stringResource(R.string.vl_cap_source, capability.source), color = colors.text2, fontSize = 12.5.sp)
             }
             capability.tool?.takeIf(String::isNotBlank)?.let {
-                Text(
-                    text = stringResource(R.string.vl_cap_tool, it),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
+                Text(stringResource(R.string.vl_cap_tool, it), color = colors.text2, fontSize = 12.5.sp)
             }
             capability.date?.takeIf(String::isNotBlank)?.let {
-                Text(
-                    text = stringResource(R.string.vl_cap_date, it),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
+                Text(stringResource(R.string.vl_cap_date, it), color = colors.text2, fontSize = 12.5.sp)
             }
             capability.note?.takeIf(String::isNotBlank)?.let {
-                Text(text = it, style = MiuixTheme.textStyles.body2)
+                Text(it, color = colors.text, fontSize = 13.5.sp, lineHeight = 20.sp)
             }
         }
     }
@@ -1532,11 +3340,12 @@ private fun LocalRecordCard(
     record: LocalFieldTestRecord,
     onDelete: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val colors = CarAdbTheme.colors
+    DetailSurface(modifier = Modifier.testTag("vl_local_record_${record.id}")) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1545,8 +3354,9 @@ private fun LocalRecordCard(
                 Text(
                     text = record.capabilityName,
                     modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.subtitle,
-                    fontWeight = FontWeight.Medium,
+                    color = colors.text,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
                 CapabilityStatusBadge(record.status)
             }
@@ -1561,16 +3371,134 @@ private fun LocalRecordCard(
                         record.toolVersion.takeIf(String::isNotBlank),
                     ).joinToString(" · "),
                     modifier = Modifier.weight(1f),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = colors.text2,
+                    fontSize = 12.5.sp,
                 )
-                FlatButton(onClick = onDelete) {
-                    Text(stringResource(R.string.vl_delete_record), color = MiuixTheme.colorScheme.error)
-                }
+                HalcyonPillButton(
+                    text = stringResource(R.string.vl_delete_record),
+                    onClick = onDelete,
+                    danger = true,
+                    modifier = Modifier.testTag("vl_delete_record_${record.id}"),
+                )
             }
             if (record.note.isNotBlank()) {
-                Text(text = record.note, style = MiuixTheme.textStyles.body2)
+                Text(record.note, color = colors.text, fontSize = 13.5.sp, lineHeight = 20.sp)
             }
+        }
+    }
+}
+
+@Composable
+private fun ResetProgressConfirmDialog(
+    profileTitle: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.surface)
+                .border(BorderStroke(1.dp, colors.border), shape)
+                .padding(20.dp)
+                .testTag("vl_reset_confirm_dialog"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.vl_reset_confirm_title),
+                color = colors.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = stringResource(R.string.vl_reset_confirm_message, profileTitle),
+                color = colors.text2,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HalcyonPillButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = onDismiss,
+                    primary = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("vl_reset_cancel_btn"),
+                )
+                HalcyonPillButton(
+                    text = stringResource(R.string.vl_reset_confirm_action),
+                    onClick = onConfirm,
+                    danger = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("vl_reset_confirm_btn"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullTitleDialog(
+    profile: VehicleLibraryProfile,
+    onDismiss: () -> Unit,
+) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.surface)
+                .border(BorderStroke(1.dp, colors.border), shape)
+                .padding(20.dp)
+                .testTag("vl_full_title_dialog"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.vl_full_title_dialog_title),
+                color = colors.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = profile.displayTitle,
+                color = colors.text,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (profile.applicableVersions.isNotBlank()) {
+                Text(
+                    text = profile.applicableVersions,
+                    color = colors.text2,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+            }
+            HalcyonPillButton(
+                text = stringResource(R.string.action_confirm),
+                onClick = onDismiss,
+                primary = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -1581,6 +3509,8 @@ private fun AddFieldRecordDialog(
     onDismiss: () -> Unit,
     onSave: (String, CapabilityStatus, String, String) -> Unit,
 ) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(18.dp)
     var capabilityName by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf(CapabilityStatus.OBSERVED) }
     var toolVersion by rememberSaveable { mutableStateOf("") }
@@ -1589,64 +3519,107 @@ private fun AddFieldRecordDialog(
         VehicleLibraryValidator.containsSensitiveData(toolVersion) ||
         VehicleLibraryValidator.containsSensitiveData(note)
 
-    WindowDialog(
-        show = true,
+    Dialog(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.vl_dialog_add_title),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextField(
-                value = capabilityName,
-                onValueChange = { capabilityName = it.take(48) },
-                modifier = Modifier.fillMaxWidth(),
-                label = stringResource(R.string.vl_dialog_capability),
-                singleLine = true,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(colors.surface)
+                    .border(BorderStroke(1.dp, colors.border), shape)
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp)
+                    .testTag("vl_add_record_dialog"),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                CapabilityStatus.entries.forEach { option ->
-                    FilterPill(
-                        label = stringResource(option.labelRes()),
-                        selected = status == option,
-                        onClick = { status = option },
+                Text(
+                    text = stringResource(R.string.vl_dialog_add_title),
+                    color = colors.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                TextField(
+                    value = capabilityName,
+                    onValueChange = { capabilityName = it.take(48) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vl_record_capability_input"),
+                    label = stringResource(R.string.vl_dialog_capability),
+                    singleLine = true,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CapabilityStatus.entries.forEach { option ->
+                        FilterPill(
+                            label = stringResource(option.labelRes()),
+                            selected = status == option,
+                            onClick = { status = option },
+                        )
+                    }
+                }
+                TextField(
+                    value = toolVersion,
+                    onValueChange = { toolVersion = it.take(48) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vl_record_tool_input"),
+                    label = stringResource(R.string.vl_dialog_tool),
+                    singleLine = true,
+                )
+                TextField(
+                    value = note,
+                    onValueChange = { note = it.take(240) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vl_record_note_input"),
+                    label = stringResource(R.string.vl_dialog_note),
+                    minLines = 2,
+                    maxLines = 4,
+                )
+                if (sensitive) {
+                    Text(
+                        text = stringResource(R.string.vl_dialog_sensitive_warn),
+                        color = colors.warning,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
                     )
                 }
-            }
-            TextField(
-                value = toolVersion,
-                onValueChange = { toolVersion = it.take(48) },
-                modifier = Modifier.fillMaxWidth(),
-                label = stringResource(R.string.vl_dialog_tool),
-                singleLine = true,
-            )
-            TextField(
-                value = note,
-                onValueChange = { note = it.take(240) },
-                modifier = Modifier.fillMaxWidth(),
-                label = stringResource(R.string.vl_dialog_note),
-                minLines = 2,
-                maxLines = 4,
-            )
-            if (sensitive) {
-                Text(
-                    text = stringResource(R.string.vl_dialog_sensitive_warn),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = Warning,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-                Button(
-                    onClick = { onSave(capabilityName, status, toolVersion, note) },
-                    enabled = capabilityName.isNotBlank(),
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(stringResource(R.string.vl_dialog_save))
+                    HalcyonPillButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismiss,
+                        primary = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("vl_record_cancel_btn"),
+                    )
+                    HalcyonPillButton(
+                        text = stringResource(R.string.vl_dialog_save),
+                        onClick = { onSave(capabilityName, status, toolVersion, note) },
+                        primary = true,
+                        enabled = capabilityName.isNotBlank(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("vl_record_save_btn"),
+                    )
                 }
             }
         }
@@ -1667,15 +3640,16 @@ internal fun ChannelStatusTag(
 
 @Composable
 private fun VersionStatusTag(evidence: ChannelEvidence) {
+    val colors = CarAdbTheme.colors
     when (evidence.versionStatus) {
         VersionApplicabilityStatus.APPLICABLE -> Unit
         VersionApplicabilityStatus.VERSION_MISMATCH_RISK -> StatusTag(
             text = stringResource(R.string.vl_version_mismatch_badge),
-            color = Warning,
+            color = colors.warning,
         )
         VersionApplicabilityStatus.OBSOLETE_OR_OTA_RESTRICTED -> StatusTag(
             text = stringResource(R.string.vl_version_obsolete_badge),
-            color = MiuixTheme.colorScheme.error,
+            color = colors.danger,
         )
     }
 }
@@ -1716,13 +3690,19 @@ internal fun FilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f) else MiuixTheme.colorScheme.secondaryContainer
-    val fg = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
+    val colors = CarAdbTheme.colors
+    val bg = if (selected) colors.accentContainer else colors.surface2
+    val fg = if (selected) colors.accentText else colors.text
     Box(
         modifier = modifier
-            .heightIn(min = 34.dp)
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) colors.accent else colors.border,
+                shape = RoundedCornerShape(999.dp),
+            )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,

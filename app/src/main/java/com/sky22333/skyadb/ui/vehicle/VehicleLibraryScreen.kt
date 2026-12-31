@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -88,16 +89,21 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun VehicleLibraryScreen(
     bottomPadding: Dp = 0.dp,
     initialProfileId: String? = null,
+    initialStepId: String? = null,
+    initialTab: Int? = null,
     onInitialProfileConsumed: () -> Unit = {},
     narrowDetailOpen: Boolean? = null,
     onNarrowDetailVisibleChanged: (Boolean) -> Unit = {},
     onGoConnectClick: (profileId: String, profileTitle: String, fromStepId: String?) -> Unit = { _, _, _ -> },
+    onOpenDeviceClick: () -> Unit = {},
     onOpenLaunchersClick: () -> Unit = {},
     onOpenDiagnosticsClick: () -> Unit = {},
     viewModel: VehicleLibraryViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var internalNarrowOpen by rememberSaveable { mutableStateOf(false) }
+    var activeReturnStepId by rememberSaveable { mutableStateOf<String?>(null) }
+    var returnAnchorNonce by rememberSaveable { mutableIntStateOf(0) }
     val effectiveNarrowOpen = narrowDetailOpen ?: internalNarrowOpen
 
     fun setNarrowOpen(open: Boolean) {
@@ -105,10 +111,22 @@ fun VehicleLibraryScreen(
         onNarrowDetailVisibleChanged(open)
     }
 
-    LaunchedEffect(initialProfileId, uiState.profiles) {
-        if (initialProfileId.isNullOrBlank() || uiState.profiles.isEmpty()) return@LaunchedEffect
-        viewModel.selectProfile(initialProfileId, recordRecent = true)
-        setNarrowOpen(true)
+    LaunchedEffect(initialProfileId, initialStepId, initialTab, uiState.profiles, uiState.loading) {
+        if (initialProfileId.isNullOrBlank() || uiState.loading) return@LaunchedEffect
+        val found = viewModel.selectProfile(
+            profileId = initialProfileId,
+            recordRecent = true,
+            targetTab = initialTab,
+        )
+        if (found) {
+            activeReturnStepId = initialStepId
+            returnAnchorNonce += 1
+            setNarrowOpen(true)
+        } else {
+            // Missing profile falls back safely to the list rather than opening a wrong vehicle.
+            activeReturnStepId = null
+            setNarrowOpen(false)
+        }
         onInitialProfileConsumed()
     }
 
@@ -117,12 +135,18 @@ fun VehicleLibraryScreen(
         bottomPadding = bottomPadding,
         narrowDetailOpen = effectiveNarrowOpen,
         onNarrowDetailOpenChange = ::setNarrowOpen,
+        returnAnchorStepId = activeReturnStepId,
+        returnAnchorNonce = returnAnchorNonce,
+        onReturnAnchorConsumed = { activeReturnStepId = null },
         onQueryChanged = viewModel::onQueryChanged,
         onBrandSelectionChanged = viewModel::onBrandSelectionChanged,
         onStatusFilterChanged = viewModel::onStatusFilterChanged,
         onFavoritesOnlyChanged = viewModel::onFavoritesOnlyChanged,
         onClearFilters = viewModel::clearFilters,
-        onSelectProfile = { id -> viewModel.selectProfile(id, recordRecent = true) },
+        onSelectProfile = { id ->
+            activeReturnStepId = null
+            viewModel.selectProfile(id, recordRecent = true)
+        },
         onDetailTabSelected = viewModel::onDetailTabSelected,
         onToggleFavorite = viewModel::toggleFavorite,
         onGoConnectClick = { profile, stepId ->
@@ -134,6 +158,7 @@ fun VehicleLibraryScreen(
         onResetSteps = viewModel::resetStepChecks,
         onAddFieldRecord = viewModel::addFieldRecord,
         onDeleteFieldRecord = viewModel::deleteFieldRecord,
+        onOpenDeviceClick = onOpenDeviceClick,
         onOpenLaunchersClick = onOpenLaunchersClick,
         onOpenDiagnosticsClick = onOpenDiagnosticsClick,
     )
@@ -145,6 +170,9 @@ internal fun VehicleLibraryContent(
     bottomPadding: Dp = 0.dp,
     narrowDetailOpen: Boolean = false,
     onNarrowDetailOpenChange: (Boolean) -> Unit = {},
+    returnAnchorStepId: String? = null,
+    returnAnchorNonce: Int = 0,
+    onReturnAnchorConsumed: () -> Unit = {},
     onQueryChanged: (String) -> Unit,
     onBrandSelectionChanged: (VehicleBrandSelection) -> Unit,
     onStatusFilterChanged: (VehicleStatusFilter) -> Unit,
@@ -160,6 +188,7 @@ internal fun VehicleLibraryContent(
     onResetSteps: (VehicleLibraryProfile) -> Unit,
     onAddFieldRecord: (String, String, CapabilityStatus, String, String) -> Unit,
     onDeleteFieldRecord: (String) -> Unit,
+    onOpenDeviceClick: () -> Unit = {},
     onOpenLaunchersClick: () -> Unit = {},
     onOpenDiagnosticsClick: () -> Unit = {},
 ) {
@@ -175,7 +204,8 @@ internal fun VehicleLibraryContent(
             .testTag("vehicle_library_root")
             .padding(bottom = bottomPadding),
     ) {
-        val isWide = maxWidth >= 680.dp
+        val availableWidth = maxWidth
+        val isWide = availableWidth >= 680.dp && maxHeight >= 420.dp
         val showNarrowDetail = !isWide && narrowDetailOpen && uiState.selectedProfile != null
 
         val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
@@ -201,6 +231,8 @@ internal fun VehicleLibraryContent(
                         )
                     },
                 )
+                val listWeight = if (availableWidth < 760.dp) 0.38f else 0.42f
+                val detailWeight = 1f - listWeight
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     VehicleLibraryListPane(
                         uiState = uiState,
@@ -214,11 +246,14 @@ internal fun VehicleLibraryContent(
                         onStatusFilterChanged = onStatusFilterChanged,
                         onFavoritesOnlyChanged = onFavoritesOnlyChanged,
                         onClearFilters = onClearFilters,
-                        onSelectProfile = onSelectProfile,
+                        onSelectProfile = { id ->
+                            onSelectProfile(id)
+                            onNarrowDetailOpenChange(true)
+                        },
                         onToggleFavorite = onToggleFavorite,
                         onOpenLaunchersClick = onOpenLaunchersClick,
                         modifier = Modifier
-                            .weight(0.42f)
+                            .weight(listWeight)
                             .fillMaxHeight(),
                     )
                     Box(
@@ -236,8 +271,16 @@ internal fun VehicleLibraryContent(
                             selectedTab = uiState.selectedDetailTab,
                             onTabSelected = onDetailTabSelected,
                             sessionReadStatus = uiState.sessionReadStatus,
+                            sessionKind = uiState.sessionKind,
+                            returnAnchorStepId = returnAnchorStepId,
+                            returnAnchorNonce = returnAnchorNonce,
+                            onReturnAnchorConsumed = onReturnAnchorConsumed,
+                            showBackButton = false,
+                            applyStatusBarPadding = false,
+                            onBackClick = null,
                             onToggleFavorite = { onToggleFavorite(selected.id) },
                             onGoConnectClick = { stepId -> onGoConnectClick(selected, stepId) },
+                            onOpenDeviceClick = onOpenDeviceClick,
                             onToggleStep = { stepId -> onToggleStep(selected, stepId) },
                             onSelectBranch = { groupId, branchId -> onSelectBranch(selected.id, groupId, branchId) },
                             onMarkStepsReviewed = { onMarkStepsReviewed(selected) },
@@ -249,13 +292,13 @@ internal fun VehicleLibraryContent(
                             onOpenLaunchersClick = onOpenLaunchersClick,
                             onOpenDiagnosticsClick = onOpenDiagnosticsClick,
                             modifier = Modifier
-                                .weight(0.58f)
+                                .weight(detailWeight)
                                 .fillMaxHeight(),
                         )
                     } else {
                         Box(
                             modifier = Modifier
-                                .weight(0.58f)
+                                .weight(detailWeight)
                                 .fillMaxHeight()
                                 .padding(AppDimens.ScreenPadding),
                             contentAlignment = Alignment.Center,
@@ -266,12 +309,6 @@ internal fun VehicleLibraryContent(
                 }
             } else if (showNarrowDetail) {
                 val selected = checkNotNull(uiState.selectedProfile)
-                HalcyonCompactTopBar(
-                    title = selected.displayTitle,
-                    subtitle = "${selected.id} · ${selected.year} · ${selected.trim}",
-                    onBackClick = { onNarrowDetailOpenChange(false) },
-                    backTestTag = "vl_narrow_back",
-                )
                 VehicleDetailPane(
                     profile = selected,
                     guide = uiState.selectedGuide,
@@ -279,8 +316,16 @@ internal fun VehicleLibraryContent(
                     selectedTab = uiState.selectedDetailTab,
                     onTabSelected = onDetailTabSelected,
                     sessionReadStatus = uiState.sessionReadStatus,
+                    sessionKind = uiState.sessionKind,
+                    returnAnchorStepId = returnAnchorStepId,
+                    returnAnchorNonce = returnAnchorNonce,
+                    onReturnAnchorConsumed = onReturnAnchorConsumed,
+                    showBackButton = true,
+                    applyStatusBarPadding = true,
+                    onBackClick = { onNarrowDetailOpenChange(false) },
                     onToggleFavorite = { onToggleFavorite(selected.id) },
                     onGoConnectClick = { stepId -> onGoConnectClick(selected, stepId) },
+                    onOpenDeviceClick = onOpenDeviceClick,
                     onToggleStep = { stepId -> onToggleStep(selected, stepId) },
                     onSelectBranch = { groupId, branchId -> onSelectBranch(selected.id, groupId, branchId) },
                     onMarkStepsReviewed = { onMarkStepsReviewed(selected) },

@@ -173,4 +173,84 @@
   <string name="vl_status_badge_observed">Owner Observed</string>
   <string name="vl_status_badge_verified">CarADB Verified</string>
   <string name="vl_status_badge_failed">Failed</string>
+
+  <!-- V2.1 Vehicle Detail Redesign -->
+  <string name="vl_stage_verify_version">Verify head-unit version</string>
+  <string name="vl_stage_prepare_gear">Prepare phone &amp; cable</string>
+  <string name="vl_stage_choose_entry">Select debug entry</string>
+  <string name="vl_stage_connect_verify">Connect &amp; verify read</string>
+
+  <string name="vl_access_channel_usb">USB access</string>
+  <string name="vl_access_channel_wireless">Wireless ref</string>
+  <string name="vl_access_channel_incomplete">Incomplete data</string>
+  <string name="vl_access_channel_restricted">Restricted path</string>
+
+  <string name="vl_access_badge_usb_verified">Connect &amp; read-only verified</string>
+  <string name="vl_access_badge_usb_observed">Owner observed</string>
+  <string name="vl_access_badge_community">Community ref · Unverified</string>
+  <string name="vl_access_badge_wireless_reported">Wireless ref · Pending</string>
+  <string name="vl_access_badge_incomplete">Prep only · Data incomplete</string>
+  <string name="vl_access_badge_restricted">No standard USB · Restricted</string>
+  <string name="vl_access_badge_unverified">Not yet verified</string>
+
+  <string name="vl_guide_section_title">Access guide</string>
+  <string name="vl_step_detail_expand">View details</string>
+  <string name="vl_step_detail_collapse">Hide details</string>
+  <string name="vl_step_check_action">Check step</string>
+  <string name="vl_step_checked_action">Checked</string>
+  <string name="vl_all_steps_checked_title">All steps checked</string>
+  <string name="vl_all_steps_checked_note">Checkmarks track your local progress only, not live verification. Tap any stage to review.</string>
+  <string name="vl_steps_empty_title">No quick steps available</string>
+  <string name="vl_steps_empty_desc">This profile has no step-by-step guide yet. Check Tech archive or Troubleshooting for known notes.</string>
+  <string name="vl_scope_warning_label">Applicability warning</string>
+  <string name="vl_incomplete_guide_notice">Data is incomplete. Only verified preparation steps are shown; no unverified steps are invented.</string>
+  <string name="vl_restricted_branch_notice">Selected host unit is restricted (no standard USB ADB switch). Generic USB steps below do not prove USB support on this unit.</string>
+  <string name="vl_branch_default_note">Default path is shown first and is not auto-detected. Select manually to match your head unit.</string>
+
+  <string name="vl_bottom_disconnected">Head unit not connected</string>
+  <string name="vl_bottom_fastboot">Fastboot mode active (not ADB ready)</string>
+  <string name="vl_bottom_waiting_read">Connected (#%1$d), not yet read</string>
+  <string name="vl_bottom_refreshing">Reading session #%1$d…</string>
+  <string name="vl_bottom_read_success">Session #%1$d read succeeded</string>
+  <string name="vl_bottom_read_partial">Session #%1$d partial (%2$d OK / %3$d failed)</string>
+  <string name="vl_bottom_read_failed">Session #%1$d read failed</string>
+
+  <string name="vl_action_view_device_details">View device details</string>
+  <string name="vl_action_view_read_result">View read results</string>
+  <string name="vl_action_hide_read_result">Hide read results</string>
+  <string name="vl_action_view_archive_gaps">View archive &amp; gaps</string>
+  <string name="vl_action_view_troubleshoot">View troubleshooting</string>
+  <string name="vl_action_view_wireless_or_troubleshoot">View wireless &amp; troubleshooting</string>
+
+  <string name="vl_more_actions">More actions</string>
+  <string name="vl_view_full_title">Full name</string>
+  <string name="vl_full_title_dialog_title">Full vehicle title</string>
+  <string name="vl_reset_confirm_title">Reset checked steps?</string>
+  <string name="vl_reset_confirm_message">Clears checked steps and review flags for "%1$s" only. Your field records and favorites are preserved.</string>
+  <string name="vl_reset_confirm_action">Reset</string>
+  <string name="vl_state_expanded">Expanded</string>
+  <string name="vl_state_collapsed">Collapsed</string>
+
+  <string name="vl_archive_group_basic">Basic profile</string>
+  <string name="vl_archive_group_system">System &amp; firmware</string>
+  <string name="vl_archive_group_hardware">Hardware &amp; storage</string>
+  <string name="vl_archive_group_identity">Device identifiers</string>
+  <string name="vl_archive_profile_id">Profile ID</string>
+  <string name="vl_archive_updated">Last updated</string>
+  <string name="vl_archive_sdk_note_toggle">View version &amp; SDK note</string>
+  <string name="vl_archive_usb_hint_note">USB hint name is for connection hints only, never a unique vehicle ID.</string>
+  <string name="vl_archive_storage_note">/data partition capacity is separate from total rated storage.</string>
+  <string name="vl_archive_markdown_title">Offline technical notes</string>
+
+  <string name="vl_evidence_section_title">Archive verification evidence</string>
+  <string name="vl_evidence_section_hint">USB and wireless evidence are tracked separately. Archive data never implies a live connection, and user logs never change baseline status.</string>
+  <string name="vl_evidence_usb_title">USB access</string>
+  <string name="vl_evidence_wireless_title">Wireless access</string>
+  <string name="vl_evidence_pending_items">Capability baseline &amp; pending items</string>
+
+  <string name="vl_extra_sections_title">Additional references</string>
+  <string name="vl_step_expected_prefix">Done when: %1$s</string>
+  <string name="vl_session_badge_success">Read OK</string>
+  <string name="vl_session_badge_partial">Partial read</string>
+  <string name="vl_session_badge_failed">Read failed</string>
 </resources>

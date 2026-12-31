@@ -173,4 +173,84 @@
   <string name="vl_status_badge_observed">車主觀察</string>
   <string name="vl_status_badge_verified">CarADB 實車驗證</string>
   <string name="vl_status_badge_failed">失敗</string>
+
+  <!-- V2.1 Vehicle Detail Redesign -->
+  <string name="vl_stage_verify_version">核對車機版本</string>
+  <string name="vl_stage_prepare_gear">準備手機與傳輸線</string>
+  <string name="vl_stage_choose_entry">選擇車機偵錯入口</string>
+  <string name="vl_stage_connect_verify">連線並檢查讀取結果</string>
+
+  <string name="vl_access_channel_usb">USB 接入</string>
+  <string name="vl_access_channel_wireless">無線參考</string>
+  <string name="vl_access_channel_incomplete">資料待補</string>
+  <string name="vl_access_channel_restricted">路徑受限</string>
+
+  <string name="vl_access_badge_usb_verified">連線與唯讀已驗證</string>
+  <string name="vl_access_badge_usb_observed">車主實車觀察</string>
+  <string name="vl_access_badge_community">社群參考 · 未實車驗證</string>
+  <string name="vl_access_badge_wireless_reported">無線參考 · 待驗證</string>
+  <string name="vl_access_badge_incomplete">僅前期準備 · 資料待補</string>
+  <string name="vl_access_badge_restricted">無常規 USB 開關 · 受限</string>
+  <string name="vl_access_badge_unverified">尚未實車驗證</string>
+
+  <string name="vl_guide_section_title">接入指南</string>
+  <string name="vl_step_detail_expand">檢視詳細說明</string>
+  <string name="vl_step_detail_collapse">收合詳細說明</string>
+  <string name="vl_step_check_action">勾選本步</string>
+  <string name="vl_step_checked_action">已勾選</string>
+  <string name="vl_all_steps_checked_title">已勾選全部步驟</string>
+  <string name="vl_all_steps_checked_note">勾選僅代表操作紀錄，不取代實車驗證；隨時可展開任意階段回看。</string>
+  <string name="vl_steps_empty_title">暫無可用接入步驟</string>
+  <string name="vl_steps_empty_desc">目前檔案缺少分步教學，可前往「技術檔案」或「故障排查」核對已知資訊。</string>
+  <string name="vl_scope_warning_label">適用範圍提醒</string>
+  <string name="vl_incomplete_guide_notice">目前檔案資料待補，僅保留已核實的前期準備步驟，不虛構後續操作或完整接入承諾。</string>
+  <string name="vl_restricted_branch_notice">目前所選主機路徑受限（無常規 USB ADB 開關），後續通用步驟不構成該主機支援 USB 的證據，僅在已獲廠商授權偵錯時參考。</string>
+  <string name="vl_branch_default_note">預設顯示首條路徑，不會自動辨識實車桌面或主機，請依實車核對後手動選擇。</string>
+
+  <string name="vl_bottom_disconnected">車機未連線</string>
+  <string name="vl_bottom_fastboot">目前為 Fastboot 模式（非 ADB 就緒）</string>
+  <string name="vl_bottom_waiting_read">已連線（#%1$d），尚未讀取唯讀資料</string>
+  <string name="vl_bottom_refreshing">正在讀取本次工作階段 #%1$d…</string>
+  <string name="vl_bottom_read_success">本次工作階段 #%1$d 讀取成功</string>
+  <string name="vl_bottom_read_partial">本次工作階段 #%1$d 部分讀取（%2$d 成功 / %3$d 失敗）</string>
+  <string name="vl_bottom_read_failed">本次工作階段 #%1$d 讀取失敗</string>
+
+  <string name="vl_action_view_device_details">檢視裝置詳情</string>
+  <string name="vl_action_view_read_result">檢視讀取結果</string>
+  <string name="vl_action_hide_read_result">收合讀取結果</string>
+  <string name="vl_action_view_archive_gaps">檢視技術檔案與缺口</string>
+  <string name="vl_action_view_troubleshoot">檢視故障排查</string>
+  <string name="vl_action_view_wireless_or_troubleshoot">檢視無線說明與排障</string>
+
+  <string name="vl_more_actions">更多操作</string>
+  <string name="vl_view_full_title">檢視全名</string>
+  <string name="vl_full_title_dialog_title">完整車型名稱</string>
+  <string name="vl_reset_confirm_title">重設目前車型勾選進度？</string>
+  <string name="vl_reset_confirm_message">僅清空「%1$s」的步驟勾選與待覆核標記，不會刪除實測紀錄或收藏狀態。</string>
+  <string name="vl_reset_confirm_action">確認重設</string>
+  <string name="vl_state_expanded">已展開</string>
+  <string name="vl_state_collapsed">已摺疊</string>
+
+  <string name="vl_archive_group_basic">基本資料</string>
+  <string name="vl_archive_group_system">系統與韌體</string>
+  <string name="vl_archive_group_hardware">硬體與儲存</string>
+  <string name="vl_archive_group_identity">裝置識別</string>
+  <string name="vl_archive_profile_id">檔案編號</string>
+  <string name="vl_archive_updated">更新日期</string>
+  <string name="vl_archive_sdk_note_toggle">檢視版本與 SDK 註解</string>
+  <string name="vl_archive_usb_hint_note">USB 提示名僅作連線辨識提示，不能作為唯一車型識別。</string>
+  <string name="vl_archive_storage_note">/data 分區容量與整機標稱儲存互相獨立，不可混為一談。</string>
+  <string name="vl_archive_markdown_title">離線技術說明正文</string>
+
+  <string name="vl_evidence_section_title">檔案驗證依據</string>
+  <string name="vl_evidence_section_hint">USB 與無線證據獨立紀錄；檔案驗證紀錄不代表目前車機已連線，使用者實測不修改官方證據等級。</string>
+  <string name="vl_evidence_usb_title">USB 接入</string>
+  <string name="vl_evidence_wireless_title">無線接入</string>
+  <string name="vl_evidence_pending_items">能力基線與待驗證項</string>
+
+  <string name="vl_extra_sections_title">更多接入參考</string>
+  <string name="vl_step_expected_prefix">完成標誌：%1$s</string>
+  <string name="vl_session_badge_success">讀取成功</string>
+  <string name="vl_session_badge_partial">部分讀取</string>
+  <string name="vl_session_badge_failed">讀取失敗</string>
 </resources>

@@ -3,6 +3,7 @@ package com.sky22333.skyadb.ui.vehicle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sky22333.skyadb.AppServices
+import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.DeviceInfo
 import com.sky22333.skyadb.repository.AdbRepository
@@ -45,6 +46,7 @@ data class VehicleLibraryUiState(
     val localState: VehicleLibraryLocalState = VehicleLibraryLocalState(),
     val deviceMatch: VehicleMatchResult = VehicleMatchResult.Disconnected,
     val sessionReadStatus: CurrentSessionReadStatus = CurrentSessionReadStatus.Disconnected,
+    val sessionKind: AdbSessionKind = AdbSessionKind.None,
 ) {
     val selectedProfile: VehicleLibraryProfile?
         get() = profiles.firstOrNull { it.id == selectedProfileId }
@@ -72,6 +74,7 @@ class VehicleLibraryViewModel(
         val connected: Boolean = false,
         val deviceLabel: String? = null,
         val sessionId: Long? = null,
+        val sessionKind: AdbSessionKind = AdbSessionKind.None,
         val identity: ConnectedDeviceIdentity? = null,
         val snapshot: VehicleSnapshot? = null,
         val readState: VehicleReadState? = null,
@@ -114,14 +117,20 @@ class VehicleLibraryViewModel(
                 adbRepository.currentVehicleReadState,
             ) { devices, info, sessionId, snapshot, readState ->
                 val connectedDevice = devices.firstOrNull { it.connectionState == ConnectionState.Connected }
-                val isConnected = connectedDevice != null && sessionId != null
-                if (!isConnected) {
-                    LiveConnectionSnapshot(connected = false)
+                val activeKind = if (connectedDevice != null) adbRepository.sessionKind() else AdbSessionKind.None
+                val isAdbConnected = connectedDevice != null && sessionId != null && activeKind != AdbSessionKind.UsbFastboot
+                if (!isAdbConnected) {
+                    LiveConnectionSnapshot(
+                        connected = false,
+                        deviceLabel = connectedDevice?.name,
+                        sessionKind = activeKind,
+                    )
                 } else {
                     LiveConnectionSnapshot(
                         connected = true,
                         deviceLabel = connectedDevice.name,
                         sessionId = sessionId,
+                        sessionKind = activeKind,
                         identity = info.toConnectedIdentity(),
                         snapshot = snapshot,
                         readState = readState,
@@ -163,15 +172,24 @@ class VehicleLibraryViewModel(
         }
     }
 
-    fun selectProfile(profileId: String, recordRecent: Boolean = true) {
-        if (mutableState.value.profiles.none { it.id == profileId }) return
+    fun selectProfile(
+        profileId: String,
+        recordRecent: Boolean = true,
+        targetTab: Int? = null,
+    ): Boolean {
+        if (mutableState.value.profiles.none { it.id == profileId }) return false
         mutableState.update { current ->
-            val resetTab = if (current.selectedProfileId == profileId) current.selectedDetailTab else 0
-            applyDerived(current.copy(selectedProfileId = profileId, selectedDetailTab = resetTab))
+            val nextTab = when {
+                targetTab != null -> targetTab.coerceIn(0, 3)
+                current.selectedProfileId == profileId -> current.selectedDetailTab
+                else -> 0
+            }
+            applyDerived(current.copy(selectedProfileId = profileId, selectedDetailTab = nextTab))
         }
         if (recordRecent) {
             workScope.launch { libraryRepository.localStore.recordView(profileId) }
         }
+        return true
     }
 
     fun onDetailTabSelected(tabIndex: Int) {
@@ -255,6 +273,7 @@ class VehicleLibraryViewModel(
             filteredProfiles = filtered,
             deviceMatch = match,
             sessionReadStatus = sessionRead,
+            sessionKind = latestConnection.sessionKind,
         )
     }
 
