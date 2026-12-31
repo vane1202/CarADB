@@ -287,6 +287,13 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                     },
                                     onShellClick = { navigate(AppDestination.Shell.route) },
                                     onDiagnosticsClick = { navigate(DiagnosticsRoute) },
+                                    onOpenDeviceClick = { selectTab(AppDestination.Device.route) },
+                                    onOpenVehicleLibrary = { profileId ->
+                                        if (profileId.isNotBlank()) {
+                                            pendingVehicleLibraryId = profileId
+                                        }
+                                        selectTab(AppDestination.VehicleLibrary.route)
+                                    },
                                     discoveredHost = homeHost,
                                     discoveredPort = homePort,
                                     onDiscoveredEndpointConsumed = { homeHost = ""; homePort = "" },
@@ -304,6 +311,7 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                 )
                                 AppDestination.Device.route -> DeviceScreen(
                                     bottomPadding = 0.dp,
+                                    onGoConnectClick = { selectTab(AppDestination.Home.route) },
                                     onAppsClick = { navigate(AppDestination.Apps.route) },
                                     onLocalAppsClick = { navigate(AppDestination.LocalApps.route) },
                                     onInstallClick = { navigate(AppDestination.Install.route) },
@@ -320,7 +328,9 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                                         navigate(VehicleCenterRoute)
                                     },
                                     onOpenVehicleLibrary = { profileId ->
-                                        pendingVehicleLibraryId = profileId
+                                        if (profileId.isNotBlank()) {
+                                            pendingVehicleLibraryId = profileId
+                                        }
                                         selectTab(AppDestination.VehicleLibrary.route)
                                     },
                                 )
@@ -389,7 +399,14 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                     RemoteRoute -> RemoteControlScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     MirrorRoute -> MirrorScreen(onBackClick = ::back)
                     LogsRoute -> SystemLogScreen(bottomPadding = 0.dp, onBackClick = ::back)
-                    PerformanceRoute -> PerformanceScreen(bottomPadding = 0.dp, onBackClick = ::back)
+                    PerformanceRoute -> PerformanceScreen(
+                        bottomPadding = 0.dp,
+                        onBackClick = ::back,
+                        onGoConnectClick = {
+                            selectTab(AppDestination.Home.route)
+                            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                        },
+                    )
                     VehicleCenterRoute -> VehicleCenterScreen(
                         bottomPadding = 0.dp,
                         initialTab = vehicleCenterInitialTab,

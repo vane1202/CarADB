@@ -3,39 +3,37 @@ package com.sky22333.skyadb.ui.performance
 import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -64,10 +62,13 @@ import com.sky22333.skyadb.ui.components.CarAdbRiskBadge
 import com.sky22333.skyadb.ui.components.EmptyState
 import com.sky22333.skyadb.ui.components.HalcyonCurvedHeroBackdrop
 import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
+import com.sky22333.skyadb.ui.components.HalcyonMetricRing
 import com.sky22333.skyadb.ui.components.HalcyonPillButton
 import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusBarSpacer
 import com.sky22333.skyadb.ui.components.HalcyonStatusPill
 import com.sky22333.skyadb.ui.components.SectionHeader
+import com.sky22333.skyadb.ui.device.DeviceConsoleMetrics
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import java.text.SimpleDateFormat
@@ -89,6 +90,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun PerformanceScreen(
     bottomPadding: Dp = 0.dp,
     onBackClick: () -> Unit,
+    onGoConnectClick: () -> Unit = {},
     viewModel: PerformanceViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -117,6 +119,7 @@ fun PerformanceScreen(
         bottomPadding = bottomPadding,
         uiState = uiState,
         onBackClick = onBackClick,
+        onGoConnectClick = onGoConnectClick,
         onSampleNow = viewModel::sampleNow,
         onTogglePolling = viewModel::toggleAutoPolling,
         onPinBaseline = viewModel::pinBaseline,
@@ -137,6 +140,7 @@ internal fun PerformanceContent(
     bottomPadding: Dp = 0.dp,
     uiState: PerformanceUiState,
     onBackClick: () -> Unit,
+    onGoConnectClick: () -> Unit = {},
     onSampleNow: () -> Unit,
     onTogglePolling: () -> Unit,
     onPinBaseline: () -> Unit,
@@ -147,309 +151,417 @@ internal fun PerformanceContent(
     val snapshot = uiState.snapshot
 
     val statusText = when {
-        !uiState.connected -> stringResource(R.string.perf_disconnected_title)
+        !uiState.connected -> stringResource(R.string.perf_offline_meta)
+        !uiState.errorMessage.isNullOrBlank() && snapshot != null ->
+            stringResource(R.string.perf_failed_last_sample, formatClock(snapshot.sampledAtMillis))
         uiState.isPausedInBackground -> stringResource(R.string.perf_polling_paused_bg)
         uiState.isActivelyPolling -> stringResource(R.string.perf_polling_active, uiState.pollingIntervalSeconds)
+        snapshot != null -> stringResource(R.string.perf_paused_last_sample, formatClock(snapshot.sampledAtMillis))
         else -> stringResource(R.string.perf_polling_paused_manual)
     }
 
     val (pillFg, pillBg) = when {
         !uiState.connected -> colors.onHeroSecondary to Color(0x249FB0C4)
+        !uiState.errorMessage.isNullOrBlank() -> Color(0xFFFF7A7A) to Color(0x2AD93B3B)
         uiState.isActivelyPolling -> Color(0xFF4AE8BC) to Color(0x2A00C896)
         else -> Color(0xFFF6C85F) to Color(0x2AF2B636)
     }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 1. Curved Dark Halcyon Hero + Overlapping Control & Core Metrics Panel
-        item(key = "perf_hero_and_controls") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                HalcyonCurvedHeroBackdrop(height = 248.dp)
+        HalcyonStatusBarSpacer()
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // 1. Curved Dark Halcyon Hero + Overlapping Control & Core Metrics Panel
+            item(key = "perf_hero_and_controls") {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    HalcyonCurvedHeroBackdrop(height = if (uiState.connected) 196.dp else 164.dp)
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                HalcyonHeroIconButton(onClick = onBackClick) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Back,
-                                        contentDescription = stringResource(R.string.action_back),
-                                        tint = colors.onHero,
-                                        modifier = Modifier.size(18.dp),
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    HalcyonHeroIconButton(onClick = onBackClick) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Back,
+                                            contentDescription = stringResource(R.string.action_back),
+                                            tint = colors.onHero,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = if (uiState.connected) uiState.deviceName else stringResource(R.string.perf_title),
+                                        color = colors.onHero,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Text(
-                                    text = stringResource(R.string.perf_title),
-                                    color = colors.onHeroSecondary,
-                                    style = MiuixTheme.textStyles.body2,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (snapshot != null) {
+                                        HalcyonHeroIconButton(onClick = onCopySummary) {
+                                            Icon(
+                                                imageVector = MiuixIcons.Copy,
+                                                contentDescription = stringResource(R.string.perf_copy_summary),
+                                                tint = colors.onHero,
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                    }
+                                    HalcyonHeroIconButton(
+                                        enabled = uiState.connected && !uiState.sampling,
+                                        onClick = onSampleNow,
+                                    ) {
+                                        if (uiState.sampling) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = MiuixIcons.Refresh,
+                                                contentDescription = stringResource(R.string.perf_sample_now),
+                                                tint = colors.onHero.copy(alpha = if (uiState.connected) 1f else 0.4f),
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HalcyonStatusPill(
+                                    text = statusText,
+                                    foregroundColor = pillFg,
+                                    backgroundColor = pillBg,
+                                )
                                 if (snapshot != null) {
-                                    HalcyonHeroIconButton(onClick = onCopySummary) {
-                                        Icon(
-                                            imageVector = MiuixIcons.Copy,
-                                            contentDescription = stringResource(R.string.perf_copy_summary),
-                                            tint = colors.onHero,
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
-                                }
-                                HalcyonHeroIconButton(
-                                    enabled = uiState.connected && !uiState.sampling,
-                                    onClick = onSampleNow,
-                                ) {
-                                    if (uiState.sampling) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = MiuixIcons.Refresh,
-                                            contentDescription = stringResource(R.string.perf_sample_now),
-                                            tint = colors.onHero.copy(alpha = if (uiState.connected) 1f else 0.4f),
-                                            modifier = Modifier.size(17.dp),
-                                        )
-                                    }
+                                    Text(
+                                        text = formatClock(snapshot.sampledAtMillis),
+                                        color = colors.onHeroSecondary,
+                                        fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                    )
                                 }
                             }
-                        }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            HalcyonStatusPill(
-                                text = statusText,
-                                foregroundColor = pillFg,
-                                backgroundColor = pillBg,
-                            )
-                            if (snapshot != null) {
+                            if (uiState.connected) {
                                 Text(
-                                    text = formatClock(snapshot.sampledAtMillis),
+                                    text = stringResource(R.string.perf_hero_connected_desc),
                                     color = colors.onHeroSecondary,
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
                                 )
                             }
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = if (uiState.connected) uiState.deviceName else stringResource(R.string.perf_title),
-                                color = colors.onHero,
-                                fontSize = 22.sp,
-                                lineHeight = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.4).sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = if (uiState.connected) {
-                                    "CPU · 内存 · 存储 · Top 进程实时只读探针"
-                                } else {
-                                    stringResource(R.string.perf_disconnected_desc)
-                                },
-                                color = colors.onHeroSecondary,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    HalcyonRecessedPanel(
-                        title = "实时遥测与采样控制",
-                        meta = if (uiState.connected) "R0 只读" else "未连接",
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    ) {
                         if (!uiState.connected) {
-                            CarAdbCard {
-                                EmptyState(
-                                    title = stringResource(R.string.perf_disconnected_title),
-                                    message = stringResource(R.string.perf_disconnected_desc),
-                                )
-                            }
-                        } else {
-                            // Control + Dual Conic Rings Card
-                            val cardShape = RoundedCornerShape(AppDimens.CardRadius)
-                            val insetShape = RoundedCornerShape(AppDimens.ControlRadius)
-                            Column(
+                            // Single merged, width-constrained offline prompt with Go to Connect action
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(cardShape)
-                                    .background(colors.surface)
-                                    .border(BorderStroke(1.dp, colors.border), cardShape),
+                                    .padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                // Inset Control Tile
+                                HalcyonRecessedPanel(
+                                    title = stringResource(R.string.perf_panel_telemetry),
+                                    meta = stringResource(R.string.perf_offline_meta),
+                                    modifier = Modifier.widthIn(max = 520.dp),
+                                ) {
+                                    CarAdbCard {
+                                        EmptyState(
+                                            title = stringResource(R.string.perf_disconnected_title),
+                                            message = stringResource(R.string.perf_disconnected_desc),
+                                            actionLabel = stringResource(R.string.halcyon_go_connect),
+                                            onAction = onGoConnectClick,
+                                            actionTestTag = "perf_offline_go_connect",
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            HalcyonRecessedPanel(
+                                title = stringResource(R.string.perf_panel_telemetry),
+                                meta = stringResource(R.string.halcyon_ro_badge),
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            ) {
+                                val cardShape = RoundedCornerShape(AppDimens.CardRadius)
+                                val insetShape = RoundedCornerShape(AppDimens.ControlRadius)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(12.dp)
-                                        .clip(insetShape)
-                                        .background(Brush.verticalGradient(listOf(colors.insetTileTop, colors.insetTileBottom)))
-                                        .border(BorderStroke(1.dp, colors.border), insetShape)
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        .clip(cardShape)
+                                        .background(colors.surface)
+                                        .border(BorderStroke(1.dp, colors.border), cardShape),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = statusText,
-                                            color = colors.text,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        CarAdbRiskBadge(level = CommandRisk.R0)
-                                    }
-
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        HalcyonPillButton(
-                                            text = stringResource(
-                                                if (uiState.autoPollingEnabled) R.string.perf_pause_polling else R.string.perf_resume_polling,
-                                            ),
-                                            onClick = onTogglePolling,
-                                            primary = !uiState.autoPollingEnabled,
-                                        )
-                                        HalcyonPillButton(
-                                            text = stringResource(R.string.perf_sample_now),
-                                            onClick = onSampleNow,
-                                            enabled = !uiState.sampling,
-                                        )
-                                        if (snapshot != null) {
-                                            HalcyonPillButton(
-                                                text = stringResource(R.string.perf_pin_baseline),
-                                                onClick = onPinBaseline,
-                                                primary = uiState.baseline == null,
-                                            )
-                                        }
-                                        if (uiState.baseline != null) {
-                                            HalcyonPillButton(
-                                                text = stringResource(R.string.perf_clear_baseline),
-                                                onClick = onClearBaseline,
-                                                danger = true,
-                                            )
-                                        }
-                                    }
-
-                                    if (!uiState.errorMessage.isNullOrBlank()) {
-                                        Text(
-                                            text = uiState.errorMessage,
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = colors.danger,
-                                        )
-                                    }
-                                    if (snapshot != null && snapshot.warnings.isNotEmpty()) {
-                                        Text(
-                                            text = snapshot.warnings.joinToString("；"),
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = colors.warning,
-                                        )
-                                    }
-                                }
-
-                                // Dual Rings Row (CPU Load + Memory Usage)
-                                if (snapshot != null && (snapshot.cpu != null || snapshot.memory != null)) {
-                                    val cpuFrac = snapshot.cpu?.usagePercent?.let { (it / 100.0).toFloat().coerceIn(0f, 1f) }
-                                    val cpuMain = snapshot.cpu?.usagePercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"
-                                    val cpuSub = snapshot.cpu?.coreCount?.let { "$it 核" } ?: "--"
-
-                                    val memTotal = snapshot.memory?.totalKiB
-                                    val memUsed = snapshot.memory?.usedKiB
-                                    val memFrac = if (memTotal != null && memTotal > 0L && memUsed != null) {
-                                        (memUsed.toDouble() / memTotal.toDouble()).toFloat().coerceIn(0f, 1f)
-                                    } else null
-                                    val memMain = snapshot.memory?.availableKiB?.let { "${formatMiB(it)} 可用" } ?: "--"
-                                    val memSub = memTotal?.let { "${formatMiB(it)} 总计" } ?: "--"
-
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            .padding(12.dp)
+                                            .clip(insetShape)
+                                            .background(Brush.verticalGradient(listOf(colors.insetTileTop, colors.insetTileBottom)))
+                                            .border(BorderStroke(1.dp, colors.border), insetShape)
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        PerfRingMetric(
-                                            title = stringResource(R.string.perf_cpu_title),
-                                            primaryText = cpuMain,
-                                            secondaryText = cpuSub,
-                                            fraction = cpuFrac,
-                                            dashed = false,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        PerfRingMetric(
-                                            title = stringResource(R.string.perf_mem_title),
-                                            primaryText = memMain,
-                                            secondaryText = memSub,
-                                            fraction = memFrac,
-                                            dashed = true,
-                                            modifier = Modifier.weight(1f),
-                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = statusText,
+                                                color = colors.text,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            CarAdbRiskBadge(level = CommandRisk.R0)
+                                        }
+
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            HalcyonPillButton(
+                                                text = stringResource(
+                                                    if (uiState.autoPollingEnabled) R.string.perf_pause_polling else R.string.perf_resume_polling,
+                                                ),
+                                                onClick = onTogglePolling,
+                                                primary = !uiState.autoPollingEnabled,
+                                            )
+                                            HalcyonPillButton(
+                                                text = stringResource(R.string.perf_sample_now),
+                                                onClick = onSampleNow,
+                                                enabled = !uiState.sampling,
+                                            )
+                                            if (snapshot != null) {
+                                                HalcyonPillButton(
+                                                    text = stringResource(R.string.perf_pin_baseline),
+                                                    onClick = onPinBaseline,
+                                                    primary = uiState.baseline == null,
+                                                )
+                                            }
+                                            if (uiState.baseline != null) {
+                                                HalcyonPillButton(
+                                                    text = stringResource(R.string.perf_clear_baseline),
+                                                    onClick = onClearBaseline,
+                                                    danger = true,
+                                                )
+                                            }
+                                        }
+
+                                        if (!uiState.errorMessage.isNullOrBlank()) {
+                                            Text(
+                                                text = uiState.errorMessage,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = colors.danger,
+                                            )
+                                        }
+                                        if (snapshot != null && snapshot.warnings.isNotEmpty()) {
+                                            Text(
+                                                text = snapshot.warnings.joinToString("；"),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = colors.warning,
+                                            )
+                                        }
+                                    }
+
+                                    // Shared Conic Rings (CPU + Memory + /data Storage)
+                                    if (snapshot != null) {
+                                        val cpuSummary = remember(snapshot.cpu) { DeviceConsoleMetrics.cpuRing(snapshot.cpu) }
+                                        val memSummary = remember(snapshot.memory) { DeviceConsoleMetrics.performanceMemoryRing(snapshot.memory) }
+                                        val storageSummary = remember(snapshot.storage) { DeviceConsoleMetrics.performanceStorageRing(snapshot.storage) }
+
+                                        BoxWithConstraints(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp),
+                                        ) {
+                                            val threeAcross = maxWidth >= 600.dp
+                                            val cpuTitle = stringResource(R.string.perf_cpu_title)
+                                            val cpuPrimary = cpuSummary.usageLabel ?: "—"
+                                            val cpuSecondary = cpuSummary.coreCount?.let {
+                                                stringResource(R.string.home_cores_fmt, it)
+                                            } ?: "—"
+
+                                            val memTitle = stringResource(R.string.perf_mem_title)
+                                            val memPrimary = memSummary.usedLabel?.let {
+                                                stringResource(R.string.perf_mem_used_fmt, it)
+                                            } ?: "—"
+                                            val memSecondary = memSummary.availableLabel?.let {
+                                                stringResource(R.string.perf_mem_avail_fmt, it)
+                                            } ?: (memSummary.totalLabel?.let { stringResource(R.string.perf_mem_total_fmt, it) } ?: "—")
+
+                                            val dataTitle = stringResource(R.string.perf_storage_title)
+                                            val dataPrimary = storageSummary.usedLabel?.let {
+                                                stringResource(R.string.perf_mem_used_fmt, it)
+                                            } ?: "—"
+                                            val dataSecondary = storageSummary.availableLabel?.let {
+                                                stringResource(R.string.perf_mem_avail_fmt, it)
+                                            } ?: "—"
+
+                                            if (threeAcross) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                ) {
+                                                    HalcyonMetricRing(
+                                                        title = cpuTitle,
+                                                        primaryText = cpuPrimary,
+                                                        secondaryText = cpuSecondary,
+                                                        fraction = cpuSummary.usedFraction,
+                                                        dashedTrack = false,
+                                                        accentPrimaryText = true,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    HalcyonMetricRing(
+                                                        title = memTitle,
+                                                        primaryText = memPrimary,
+                                                        secondaryText = memSecondary,
+                                                        fraction = memSummary.usedFraction,
+                                                        dashedTrack = true,
+                                                        accentPrimaryText = true,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    HalcyonMetricRing(
+                                                        title = dataTitle,
+                                                        primaryText = dataPrimary,
+                                                        secondaryText = dataSecondary,
+                                                        fraction = storageSummary.usedFraction,
+                                                        dashedTrack = false,
+                                                        accentPrimaryText = true,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                            } else {
+                                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    ) {
+                                                        HalcyonMetricRing(
+                                                            title = cpuTitle,
+                                                            primaryText = cpuPrimary,
+                                                            secondaryText = cpuSecondary,
+                                                            fraction = cpuSummary.usedFraction,
+                                                            dashedTrack = false,
+                                                            accentPrimaryText = true,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                        HalcyonMetricRing(
+                                                            title = memTitle,
+                                                            primaryText = memPrimary,
+                                                            secondaryText = memSecondary,
+                                                            fraction = memSummary.usedFraction,
+                                                            dashedTrack = true,
+                                                            accentPrimaryText = true,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                    }
+                                                    HalcyonMetricRing(
+                                                        title = dataTitle,
+                                                        primaryText = dataPrimary,
+                                                        secondaryText = dataSecondary,
+                                                        fraction = storageSummary.usedFraction,
+                                                        dashedTrack = false,
+                                                        accentPrimaryText = true,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
 
-                            uiState.comparison?.let { cmp ->
-                                ComparisonCard(comparison = cmp)
+                                uiState.comparison?.let { cmp ->
+                                    ComparisonCard(comparison = cmp)
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        if (uiState.connected && snapshot != null) {
-            // 2. Detailed Hardware Telemetry Panel (CPU / Memory / Storage)
-            item(key = "perf_hardware_cards") {
-                HalcyonRecessedPanel(
-                    title = "硬件子系统明细",
-                    meta = "CPU · 内存 · 存储",
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) {
-                    snapshot.cpu?.let { CpuCard(cpu = it) }
-                    snapshot.memory?.let { MemoryCard(memory = it) }
-                    snapshot.storage?.let { StorageCard(storage = it) }
-                }
-            }
-
-            // 3. Top Processes Panel
-            snapshot.processes?.let { proc ->
-                item(key = "perf_processes") {
-                    HalcyonRecessedPanel(
-                        title = stringResource(R.string.perf_proc_title),
-                        meta = "${proc.totalCount} 进程 · Top ${proc.topProcesses.size}",
-                        modifier = Modifier.padding(horizontal = 12.dp),
+            if (uiState.connected && snapshot != null) {
+                item(key = "perf_subsystems_and_processes") {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
                     ) {
-                        ProcessListCard(processes = proc)
+                        val wide = maxWidth >= 840.dp && snapshot.processes != null
+                        if (wide) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                HalcyonRecessedPanel(
+                                    title = stringResource(R.string.perf_panel_hardware),
+                                    meta = stringResource(R.string.perf_panel_hardware_meta),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    HardwareSubsystemCards(snapshot = snapshot)
+                                }
+                                val proc = snapshot.processes
+                                HalcyonRecessedPanel(
+                                    title = stringResource(R.string.perf_proc_title),
+                                    meta = stringResource(R.string.perf_proc_meta, proc.totalCount, proc.topProcesses.size),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    ProcessListCard(processes = proc)
+                                }
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                HalcyonRecessedPanel(
+                                    title = stringResource(R.string.perf_panel_hardware),
+                                    meta = stringResource(R.string.perf_panel_hardware_meta),
+                                ) {
+                                    HardwareSubsystemCards(snapshot = snapshot)
+                                }
+                                snapshot.processes?.let { proc ->
+                                    HalcyonRecessedPanel(
+                                        title = stringResource(R.string.perf_proc_title),
+                                        meta = stringResource(R.string.perf_proc_meta, proc.totalCount, proc.topProcesses.size),
+                                    ) {
+                                        ProcessListCard(processes = proc)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -458,74 +570,42 @@ internal fun PerformanceContent(
 }
 
 @Composable
-private fun PerfRingMetric(
-    title: String,
-    primaryText: String,
-    secondaryText: String,
-    fraction: Float?,
-    dashed: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = CarAdbTheme.colors
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Canvas(modifier = Modifier.size(50.dp)) {
-            val strokePx = 6.dp.toPx()
-            val inset = strokePx / 2f
-            val arcSize = Size(size.width - strokePx, size.height - strokePx)
-            val topLeft = Offset(inset, inset)
-            drawArc(
-                color = colors.border,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(
-                    width = strokePx,
-                    pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) else null,
-                ),
-            )
-            if (fraction != null && fraction > 0f) {
-                drawArc(
-                    color = colors.accent,
-                    startAngle = -90f,
-                    sweepAngle = 360f * fraction,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                )
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+private fun HardwareSubsystemCards(snapshot: com.sky22333.skyadb.performance.PerformanceSnapshot) {
+    if (snapshot.cpu != null) {
+        CpuCard(cpu = snapshot.cpu)
+    } else {
+        MissingMetricCard(
+            title = stringResource(R.string.perf_cpu_title),
+            reason = stringResource(R.string.perf_metric_missing_cpu),
+        )
+    }
+    if (snapshot.memory != null) {
+        MemoryCard(memory = snapshot.memory)
+    } else {
+        MissingMetricCard(
+            title = stringResource(R.string.perf_mem_title),
+            reason = stringResource(R.string.perf_metric_missing_mem),
+        )
+    }
+    if (snapshot.storage != null) {
+        StorageCard(storage = snapshot.storage)
+    } else {
+        MissingMetricCard(
+            title = stringResource(R.string.perf_storage_title),
+            reason = stringResource(R.string.perf_metric_missing_storage),
+        )
+    }
+}
+
+@Composable
+private fun MissingMetricCard(title: String, reason: String) {
+    CarAdbCard {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SectionHeader(title = title)
             Text(
-                text = title,
-                color = colors.text,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = primaryText,
-                color = colors.accentText,
-                fontSize = 12.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = secondaryText,
-                color = colors.text3,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                text = reason,
+                style = MiuixTheme.textStyles.footnote1,
+                color = CarAdbTheme.colors.text2,
             )
         }
     }
@@ -583,18 +663,26 @@ private fun MemoryCard(memory: MemorySnapshot) {
                 )
             }
             Text(
-                text = stringResource(R.string.perf_mem_total, memory.totalKiB?.let(::formatMiB) ?: notProvided),
+                text = stringResource(R.string.perf_mem_total, memory.totalKiB?.let(DeviceConsoleMetrics::formatMiBOrGiB) ?: notProvided),
                 style = MiuixTheme.textStyles.body2,
                 fontFamily = FontFamily.Monospace,
             )
+            if (used != null) {
+                Text(
+                    text = stringResource(R.string.perf_mem_used_fmt, DeviceConsoleMetrics.formatMiBOrGiB(used)),
+                    style = MiuixTheme.textStyles.body2,
+                    fontFamily = FontFamily.Monospace,
+                    color = colors.accentText,
+                )
+            }
             Text(
-                text = stringResource(R.string.perf_mem_available, memory.availableKiB?.let(::formatMiB) ?: notProvided),
+                text = stringResource(R.string.perf_mem_available, memory.availableKiB?.let(DeviceConsoleMetrics::formatMiBOrGiB) ?: notProvided),
                 style = MiuixTheme.textStyles.body2,
                 fontFamily = FontFamily.Monospace,
             )
             memory.freeKiB?.let { free ->
                 Text(
-                    text = stringResource(R.string.perf_mem_free, formatMiB(free)),
+                    text = stringResource(R.string.perf_mem_free, DeviceConsoleMetrics.formatMiBOrGiB(free)),
                     style = MiuixTheme.textStyles.footnote1,
                     fontFamily = FontFamily.Monospace,
                     color = colors.text2,
@@ -610,16 +698,18 @@ private fun StorageCard(storage: StorageSnapshot) {
     CarAdbCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionHeader(title = stringResource(R.string.perf_storage_title))
-            LinearProgressIndicator(
-                progress = (storage.usedKiB.toDouble() / storage.totalKiB.toDouble()).toFloat().coerceIn(0f, 1f),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (storage.totalKiB > 0L) {
+                LinearProgressIndicator(
+                    progress = (storage.usedKiB.toDouble() / storage.totalKiB.toDouble()).toFloat().coerceIn(0f, 1f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Text(
                 text = stringResource(
                     R.string.perf_storage_detail,
-                    formatMiB(storage.usedKiB),
-                    formatMiB(storage.totalKiB),
-                    formatMiB(storage.availableKiB),
+                    DeviceConsoleMetrics.formatMiBOrGiB(storage.usedKiB),
+                    DeviceConsoleMetrics.formatMiBOrGiB(storage.totalKiB),
+                    DeviceConsoleMetrics.formatMiBOrGiB(storage.availableKiB),
                 ),
                 style = MiuixTheme.textStyles.body2,
                 fontFamily = FontFamily.Monospace,
@@ -645,9 +735,9 @@ private fun ComparisonCard(comparison: PerformanceComparison) {
                 fontFamily = FontFamily.Monospace,
                 color = colors.text2,
             )
-            val cpuText = comparison.cpuDeltaPercent?.let { String.format(Locale.US, "%+.1f%%", it) } ?: "--"
-            val memText = comparison.availableMemoryDeltaKiB?.let { String.format(Locale.US, "%+d MB", it / 1024) } ?: "--"
-            val procText = comparison.processCountDelta?.let { String.format(Locale.US, "%+d", it) } ?: "--"
+            val cpuText = comparison.cpuDeltaPercent?.let { String.format(Locale.US, "%+.1f%%", it) } ?: "—"
+            val memText = comparison.availableMemoryDeltaKiB?.let { String.format(Locale.US, "%+d MB", it / 1024) } ?: "—"
+            val procText = comparison.processCountDelta?.let { String.format(Locale.US, "%+d", it) } ?: "—"
             Text(stringResource(R.string.perf_compare_cpu, cpuText), style = MiuixTheme.textStyles.body2, fontFamily = FontFamily.Monospace)
             Text(stringResource(R.string.perf_compare_mem, memText), style = MiuixTheme.textStyles.body2, fontFamily = FontFamily.Monospace)
             Text(stringResource(R.string.perf_compare_proc, procText), style = MiuixTheme.textStyles.body2, fontFamily = FontFamily.Monospace)
@@ -665,7 +755,7 @@ private fun ComparisonCard(comparison: PerformanceComparison) {
                         text = String.format(Locale.US, "• %s (PID %d): %+.1f MB", diff.name, diff.pid, deltaMb),
                         style = MiuixTheme.textStyles.footnote1,
                         fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -701,9 +791,20 @@ private fun ProcessListCard(processes: ProcessSnapshot) {
 @Composable
 private fun ProcessRow(entry: ProcessEntry) {
     val colors = CarAdbTheme.colors
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val copiedToast = stringResource(R.string.device_console_spec_copied, "PID ${entry.pid}", entry.name)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clickable {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("process", "${entry.name} (PID ${entry.pid})")))
+                    Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
+                }
+            }
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -714,7 +815,7 @@ private fun ProcessRow(entry: ProcessEntry) {
                 style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.Medium,
                 color = colors.text,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -725,7 +826,7 @@ private fun ProcessRow(entry: ProcessEntry) {
             )
         }
         Text(
-            text = formatMiB(entry.rssKiB),
+            text = DeviceConsoleMetrics.formatMiBOrGiB(entry.rssKiB),
             fontSize = 12.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
@@ -744,16 +845,7 @@ private fun MetaLine(sampledAtMillis: Long, source: String) {
     )
 }
 
-private fun formatMiB(kib: Long): String {
-    val mib = kib / 1024.0
-    return if (mib >= 1024.0) {
-        String.format(Locale.US, "%.2f GB", mib / 1024.0)
-    } else {
-        String.format(Locale.US, "%.1f MB", mib)
-    }
-}
-
 private fun formatClock(millis: Long): String {
     if (millis <= 0L) return "--:--:--"
-    return SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(millis))
+    return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(millis))
 }

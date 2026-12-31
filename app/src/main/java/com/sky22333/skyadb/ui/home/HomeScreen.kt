@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sky22333.skyadb.R
-import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.command.CommandRisk
 import com.sky22333.skyadb.model.AdbDevice
 import com.sky22333.skyadb.model.AdbLinkKind
@@ -55,15 +54,19 @@ import com.sky22333.skyadb.ui.components.HalcyonEditorialTile
 import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
 import com.sky22333.skyadb.ui.components.HalcyonPillButton
 import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusBarSpacer
 import com.sky22333.skyadb.ui.components.HalcyonStatusPill
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.diagnostics.TrialSummaryCard
+import com.sky22333.skyadb.ui.state.ConnectionStatusKind
+import com.sky22333.skyadb.ui.state.DeviceSessionPresentationMapper
+import com.sky22333.skyadb.ui.state.TransportLinkKind
+import com.sky22333.skyadb.ui.state.VehicleMatchStatusKind
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import com.sky22333.skyadb.usb.UsbOtgAttachment
 import com.sky22333.skyadb.usb.UsbOtgMode
-import com.sky22333.skyadb.vehicle.VehicleProfile
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -88,6 +91,8 @@ fun HomeScreen(
     onFullscreenClick: () -> Unit = {},
     onShellClick: () -> Unit = {},
     onDiagnosticsClick: () -> Unit = {},
+    onOpenDeviceClick: () -> Unit = {},
+    onOpenVehicleLibrary: (String) -> Unit = {},
     discoveredHost: String = "",
     discoveredPort: String = "",
     onDiscoveredEndpointConsumed: () -> Unit = {},
@@ -96,7 +101,6 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = CarAdbTheme.colors
 
     LaunchedEffect(discoveredHost, discoveredPort) {
         if (discoveredHost.isBlank()) return@LaunchedEffect
@@ -109,52 +113,178 @@ fun HomeScreen(
         onDiscoveredEndpointConsumed()
     }
 
-    val isConnected = uiState.connectionPhase == HomeConnectionPhase.CONNECTED
+    HomeContent(
+        uiState = uiState,
+        bottomPadding = bottomPadding,
+        onPairingClick = onPairingClick,
+        onDiscoveryClick = onDiscoveryClick,
+        onVehicleCenterClick = onVehicleCenterClick,
+        onPerformanceClick = onPerformanceClick,
+        onAppsClick = onAppsClick,
+        onFullscreenClick = onFullscreenClick,
+        onShellClick = onShellClick,
+        onDiagnosticsClick = onDiagnosticsClick,
+        onOpenDeviceClick = onOpenDeviceClick,
+        onOpenVehicleLibrary = onOpenVehicleLibrary,
+        onRefreshUsbClick = viewModel::refreshUsbDevices,
+        onUsbConnectClick = viewModel::onUsbConnectClicked,
+        onEndpointChanged = viewModel::onEndpointChanged,
+        onConnectClick = viewModel::onConnectClicked,
+        onDisconnectClick = viewModel::onDisconnectClicked,
+        onRecentDeviceSelected = viewModel::onRecentDeviceSelected,
+        returnVehicleProfileTitle = returnVehicleProfileTitle,
+        onReturnToVehicleLibrary = onReturnToVehicleLibrary,
+    )
+}
 
-    LazyColumn(
+@Composable
+internal fun HomeContent(
+    uiState: HomeUiState,
+    bottomPadding: Dp = 0.dp,
+    onPairingClick: () -> Unit = {},
+    onDiscoveryClick: () -> Unit = {},
+    onVehicleCenterClick: () -> Unit = {},
+    onPerformanceClick: () -> Unit = {},
+    onAppsClick: () -> Unit = {},
+    onFullscreenClick: () -> Unit = {},
+    onShellClick: () -> Unit = {},
+    onDiagnosticsClick: () -> Unit = {},
+    onOpenDeviceClick: () -> Unit = {},
+    onOpenVehicleLibrary: (String) -> Unit = {},
+    onRefreshUsbClick: () -> Unit = {},
+    onUsbConnectClick: (String) -> Unit = {},
+    onEndpointChanged: (String) -> Unit = {},
+    onConnectClick: () -> Unit = {},
+    onDisconnectClick: () -> Unit = {},
+    onRecentDeviceSelected: (AdbDevice) -> Unit = {},
+    returnVehicleProfileTitle: String? = null,
+    onReturnToVehicleLibrary: () -> Unit = {},
+) {
+    val colors = CarAdbTheme.colors
+    val presentation = uiState.sessionPresentation
+    val isConnected = presentation.isConnected
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
             .testTag("home_screen_root"),
-        contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 1. Curved Dark Halcyon Hero + Overlapping Recessed Status & Shortcuts Panel
-        item(key = "home_hero_and_overview") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                HalcyonCurvedHeroBackdrop(height = 250.dp)
+        HalcyonStatusBarSpacer()
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HomeHalcyonHeroHeader(
-                        uiState = uiState,
-                        onRefreshUsbClick = viewModel::refreshUsbDevices,
-                        onDisconnectClick = viewModel::onDisconnectClicked,
-                    )
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (isConnected) {
+                // Connected: Hero + Session Overview & Shortcuts first, then Connection Methods
+                item(key = "home_hero_connected") {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        HalcyonCurvedHeroBackdrop(height = 200.dp)
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HomeHalcyonHeroHeader(
+                                uiState = uiState,
+                                onRefreshUsbClick = onRefreshUsbClick,
+                                onDisconnectClick = onDisconnectClick,
+                            )
 
-                    if (!returnVehicleProfileTitle.isNullOrBlank()) {
-                        ReturnVehicleGuideBanner(
-                            profileTitle = returnVehicleProfileTitle,
-                            onReturnClick = onReturnToVehicleLibrary,
-                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                        )
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            if (!returnVehicleProfileTitle.isNullOrBlank()) {
+                                ReturnVehicleGuideBanner(
+                                    profileTitle = returnVehicleProfileTitle,
+                                    onReturnClick = onReturnToVehicleLibrary,
+                                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                )
+                            }
+
+                            HalcyonRecessedPanel(
+                                title = stringResource(R.string.home_panel_status_shortcuts),
+                                meta = uiState.connectDurationMillis?.let {
+                                    stringResource(R.string.home_handshake_ms, it)
+                                } ?: stringResource(R.string.halcyon_ro_default_meta),
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            ) {
+                                DeviceStatusOverviewCard(
+                                    uiState = uiState,
+                                    onDisconnectClick = onDisconnectClick,
+                                    onVehicleCenterClick = onVehicleCenterClick,
+                                    onOpenDeviceClick = onOpenDeviceClick,
+                                    onOpenVehicleLibrary = onOpenVehicleLibrary,
+                                )
+                                if (presentation.allowsAdbActions) {
+                                    QuickShortcutsGrid(
+                                        onPerformanceClick = onPerformanceClick,
+                                        onAppsClick = onAppsClick,
+                                        onFullscreenClick = onFullscreenClick,
+                                        onShellClick = onShellClick,
+                                    )
+                                }
+                            }
+                        }
                     }
+                }
 
+                item(key = "home_connect_methods") {
+                    ConnectionMethodsPanel(
+                        uiState = uiState,
+                        onRefreshUsbClick = onRefreshUsbClick,
+                        onUsbConnectClick = onUsbConnectClick,
+                        onEndpointChanged = onEndpointChanged,
+                        onConnectClick = onConnectClick,
+                        onPairingClick = onPairingClick,
+                        onDiscoveryClick = onDiscoveryClick,
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    )
+                }
+            } else {
+                // Offline: Hero + Connection Methods FIRST above the fold on 390 dp phone
+                item(key = "home_hero_offline") {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        HalcyonCurvedHeroBackdrop(height = 194.dp)
+
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HomeHalcyonHeroHeader(
+                                uiState = uiState,
+                                onRefreshUsbClick = onRefreshUsbClick,
+                                onDisconnectClick = onDisconnectClick,
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            if (!returnVehicleProfileTitle.isNullOrBlank()) {
+                                ReturnVehicleGuideBanner(
+                                    profileTitle = returnVehicleProfileTitle,
+                                    onReturnClick = onReturnToVehicleLibrary,
+                                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+                                )
+                            }
+
+                            ConnectionMethodsPanel(
+                                uiState = uiState,
+                                onRefreshUsbClick = onRefreshUsbClick,
+                                onUsbConnectClick = onUsbConnectClick,
+                                onEndpointChanged = onEndpointChanged,
+                                onConnectClick = onConnectClick,
+                                onPairingClick = onPairingClick,
+                                onDiscoveryClick = onDiscoveryClick,
+                                showStatusTile = presentation.connectionKind != ConnectionStatusKind.DISCONNECTED,
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                            )
+                        }
+                    }
+                }
+
+                item(key = "home_quick_shortcuts_offline") {
                     HalcyonRecessedPanel(
-                        title = "连接状态与快捷入口",
-                        meta = if (isConnected) {
-                            uiState.connectDurationMillis?.let { "握手 $it ms" }
-                        } else {
-                            "R0 默认只读"
-                        },
+                        title = stringResource(R.string.home_panel_shortcuts_only),
+                        meta = stringResource(R.string.halcyon_ro_default_meta),
                         modifier = Modifier.padding(horizontal = 12.dp),
                     ) {
-                        DeviceStatusOverviewCard(
-                            uiState = uiState,
-                            onDisconnectClick = viewModel::onDisconnectClicked,
-                            onVehicleCenterClick = onVehicleCenterClick,
-                        )
                         QuickShortcutsGrid(
                             onPerformanceClick = onPerformanceClick,
                             onAppsClick = onAppsClick,
@@ -164,76 +294,89 @@ fun HomeScreen(
                     }
                 }
             }
-        }
 
-        // 2. Recessed Connection Methods Panel (USB OTG & Wireless ADB)
-        item(key = "home_connect_methods") {
-            HalcyonRecessedPanel(
-                title = "接入方式",
-                meta = "USB OTG · 无线 ADB",
-                modifier = Modifier.padding(horizontal = 12.dp),
-            ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 640.dp) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            UsbOtgConnectCard(
-                                attachments = uiState.usbAttachments,
-                                connectingDeviceName = uiState.connectingUsbDeviceName,
-                                onRefreshClick = viewModel::refreshUsbDevices,
-                                onConnectClick = viewModel::onUsbConnectClicked,
-                                modifier = Modifier.weight(1f),
-                            )
-                            WirelessAdbConnectCard(
-                                endpoint = uiState.endpoint,
-                                endpointError = uiState.endpointError,
-                                connectEnabled = uiState.connectEnabled,
-                                operationStatus = uiState.operationStatus,
-                                onEndpointChanged = viewModel::onEndpointChanged,
-                                onConnectClick = viewModel::onConnectClicked,
-                                onPairingClick = onPairingClick,
-                                onDiscoveryClick = onDiscoveryClick,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            UsbOtgConnectCard(
-                                attachments = uiState.usbAttachments,
-                                connectingDeviceName = uiState.connectingUsbDeviceName,
-                                onRefreshClick = viewModel::refreshUsbDevices,
-                                onConnectClick = viewModel::onUsbConnectClicked,
-                            )
-                            WirelessAdbConnectCard(
-                                endpoint = uiState.endpoint,
-                                endpointError = uiState.endpointError,
-                                connectEnabled = uiState.connectEnabled,
-                                operationStatus = uiState.operationStatus,
-                                onEndpointChanged = viewModel::onEndpointChanged,
-                                onConnectClick = viewModel::onConnectClicked,
-                                onPairingClick = onPairingClick,
-                                onDiscoveryClick = onDiscoveryClick,
-                            )
-                        }
-                    }
+            // Diagnostics & Recent Devices Panel
+            item(key = "home_logs_and_recent") {
+                HalcyonRecessedPanel(
+                    title = stringResource(R.string.home_panel_logs_recent),
+                    meta = stringResource(R.string.home_recent_count_meta, uiState.recentDevices.size),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    TrialSummaryCard(onViewDiagnosticsClick = onDiagnosticsClick)
+                    RecentDevicesCard(
+                        devices = uiState.recentDevices,
+                        onDeviceClick = onRecentDeviceSelected,
+                    )
                 }
             }
         }
+    }
+}
 
-        // 3. Recessed Diagnostics & Recent Devices Panel
-        item(key = "home_logs_and_recent") {
-            HalcyonRecessedPanel(
-                title = "实车日志与历史设备",
-                meta = "${uiState.recentDevices.size} 台历史设备",
-                modifier = Modifier.padding(horizontal = 12.dp),
-            ) {
-                TrialSummaryCard(onViewDiagnosticsClick = onDiagnosticsClick)
-                RecentDevicesCard(
-                    devices = uiState.recentDevices,
-                    onDeviceClick = viewModel::onRecentDeviceSelected,
-                )
+@Composable
+private fun ConnectionMethodsPanel(
+    uiState: HomeUiState,
+    onRefreshUsbClick: () -> Unit,
+    onUsbConnectClick: (String) -> Unit,
+    onEndpointChanged: (String) -> Unit,
+    onConnectClick: () -> Unit,
+    onPairingClick: () -> Unit,
+    onDiscoveryClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showStatusTile: Boolean = false,
+) {
+    HalcyonRecessedPanel(
+        title = stringResource(R.string.home_panel_connect_methods),
+        meta = stringResource(R.string.home_panel_connect_meta),
+        modifier = modifier,
+    ) {
+        if (showStatusTile) {
+            OfflineStatusBanner(uiState = uiState)
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth >= 640.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    UsbOtgConnectCard(
+                        attachments = uiState.usbAttachments,
+                        connectingDeviceName = uiState.connectingUsbDeviceName,
+                        onRefreshClick = onRefreshUsbClick,
+                        onConnectClick = onUsbConnectClick,
+                        modifier = Modifier.weight(1f),
+                    )
+                    WirelessAdbConnectCard(
+                        endpoint = uiState.endpoint,
+                        endpointError = uiState.endpointError,
+                        connectEnabled = uiState.connectEnabled,
+                        operationStatus = uiState.operationStatus,
+                        onEndpointChanged = onEndpointChanged,
+                        onConnectClick = onConnectClick,
+                        onPairingClick = onPairingClick,
+                        onDiscoveryClick = onDiscoveryClick,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    UsbOtgConnectCard(
+                        attachments = uiState.usbAttachments,
+                        connectingDeviceName = uiState.connectingUsbDeviceName,
+                        onRefreshClick = onRefreshUsbClick,
+                        onConnectClick = onUsbConnectClick,
+                    )
+                    WirelessAdbConnectCard(
+                        endpoint = uiState.endpoint,
+                        endpointError = uiState.endpointError,
+                        connectEnabled = uiState.connectEnabled,
+                        operationStatus = uiState.operationStatus,
+                        onEndpointChanged = onEndpointChanged,
+                        onConnectClick = onConnectClick,
+                        onPairingClick = onPairingClick,
+                        onDiscoveryClick = onDiscoveryClick,
+                    )
+                }
             }
         }
     }
@@ -246,63 +389,90 @@ private fun HomeHalcyonHeroHeader(
     onDisconnectClick: () -> Unit,
 ) {
     val colors = CarAdbTheme.colors
-    val phase = uiState.connectionPhase
+    val presentation = uiState.sessionPresentation
+    val connKind = presentation.connectionKind
+    val match = presentation.match
 
-    val (pillText, pillFg, pillBg) = when (phase) {
-        HomeConnectionPhase.CONNECTED -> Triple("已连接 · 就绪", Color(0xFF4AE8BC), Color(0x2A00C896))
-        HomeConnectionPhase.CONNECTING -> Triple("连接中", Color(0xFF7BB2FF), Color(0x2A2F6FDB))
-        HomeConnectionPhase.AUTH_FAILED -> Triple("授权失败", Color(0xFFFF7A7A), Color(0x2AD93B3B))
-        HomeConnectionPhase.LOST_OR_DISCONNECTED -> Triple("连接已断开", Color(0xFFF6C85F), Color(0x2AF2B636))
-        HomeConnectionPhase.DISCONNECTED -> Triple("未连接 · 待接入", colors.onHeroSecondary, Color(0x249FB0C4))
+    val (pillText, pillFg, pillBg) = when (connKind) {
+        ConnectionStatusKind.CONNECTED_ADB -> Triple(
+            stringResource(R.string.home_status_connected_adb),
+            Color(0xFF4AE8BC),
+            Color(0x2A00C896),
+        )
+        ConnectionStatusKind.CONNECTED_FASTBOOT -> Triple(
+            stringResource(R.string.home_status_connected_fastboot),
+            Color(0xFFF6C85F),
+            Color(0x2AF2B636),
+        )
+        ConnectionStatusKind.CONNECTING -> Triple(
+            stringResource(R.string.home_status_connecting),
+            Color(0xFF7BB2FF),
+            Color(0x2A2F6FDB),
+        )
+        ConnectionStatusKind.AUTH_FAILED -> Triple(
+            stringResource(R.string.home_status_auth_failed),
+            Color(0xFFFF7A7A),
+            Color(0x2AD93B3B),
+        )
+        ConnectionStatusKind.LOST_OR_DISCONNECTED -> Triple(
+            stringResource(R.string.home_status_disconnected_lost),
+            Color(0xFFF6C85F),
+            Color(0x2AF2B636),
+        )
+        ConnectionStatusKind.DISCONNECTED -> Triple(
+            stringResource(R.string.home_status_offline),
+            colors.onHeroSecondary,
+            Color(0x249FB0C4),
+        )
     }
 
-    val linkLabel = when (uiState.sessionKind) {
-        AdbSessionKind.UsbAdb -> "USB ADB"
-        AdbSessionKind.UsbFastboot -> "USB Fastboot"
-        AdbSessionKind.Wifi -> "无线 ADB"
-        AdbSessionKind.None -> when (uiState.connectedDevice?.linkKind) {
-            AdbLinkKind.UsbOtg -> "USB OTG"
-            AdbLinkKind.Wifi -> "无线 ADB"
-            null -> "USB OTG / Wi-Fi"
+    val linkLabel = when (presentation.linkKind) {
+        TransportLinkKind.USB_ADB -> "USB ADB"
+        TransportLinkKind.USB_FASTBOOT -> "USB Fastboot"
+        TransportLinkKind.WIFI_ADB -> "Wi-Fi ADB"
+        TransportLinkKind.NONE -> "USB OTG / Wi-Fi"
+    }
+
+    val heroTitle = when (connKind) {
+        ConnectionStatusKind.CONNECTED_ADB -> when {
+            match.isConfirmedMatch && !match.confirmedProfileTitle.isNullOrBlank() ->
+                match.confirmedProfileTitle
+            !presentation.deviceDisplayName.isNullOrBlank() ->
+                presentation.deviceDisplayName
+            else -> stringResource(R.string.home_hero_title_generic_device)
         }
+        ConnectionStatusKind.CONNECTED_FASTBOOT ->
+            presentation.deviceDisplayName ?: stringResource(R.string.home_match_fastboot)
+        ConnectionStatusKind.CONNECTING -> stringResource(R.string.home_hero_title_connecting)
+        ConnectionStatusKind.AUTH_FAILED -> stringResource(R.string.home_hero_title_auth_failed)
+        ConnectionStatusKind.LOST_OR_DISCONNECTED -> stringResource(R.string.home_hero_title_lost)
+        ConnectionStatusKind.DISCONNECTED -> stringResource(R.string.home_hero_title_offline)
     }
 
-    val snap = uiState.vehicleSnapshot
-    val info = uiState.deviceInfo
-    val isH6 = snap?.profile == VehicleProfile.H6 || uiState.matchedProfileId == "CA-0001"
-    val heroTitle = when (phase) {
-        HomeConnectionPhase.CONNECTED -> when {
-            !uiState.matchedProfileTitle.isNullOrBlank() -> uiState.matchedProfileTitle
-            isH6 -> "哈弗 H6 车机"
-            else -> listOf(info.manufacturer, info.model)
-                .filter { it.isNotBlank() && it != "未知" }
-                .joinToString(" ")
-                .ifBlank { uiState.connectedDevice?.name ?: "已连接车机设备" }
-        }
-        HomeConnectionPhase.CONNECTING -> "正在建立 ADB 会话…"
-        HomeConnectionPhase.AUTH_FAILED -> "车机授权未通过"
-        HomeConnectionPhase.LOST_OR_DISCONNECTED -> "车机会话已断开"
-        HomeConnectionPhase.DISCONNECTED -> "CarADB 车机控制台"
-    }
-
-    val heroSubtitle = when (phase) {
-        HomeConnectionPhase.CONNECTED -> buildList {
-            uiState.matchedProfileId?.let { add(it) } ?: if (isH6) add("CA-0001") else Unit
+    val heroSubtitle = when (connKind) {
+        ConnectionStatusKind.CONNECTED_ADB -> buildList {
+            if (match.isConfirmedMatch && !match.confirmedProfileId.isNullOrBlank()) {
+                add(match.confirmedProfileId)
+            }
             add(linkLabel)
             uiState.vehicleSessionId?.let { add("Session #$it") }
         }.joinToString(" · ")
-        HomeConnectionPhase.CONNECTING -> uiState.statusDetail ?: "等待车机确认调试授权…"
-        HomeConnectionPhase.AUTH_FAILED -> uiState.statusDetail ?: "请检查 USB 权限或在车机端允许调试"
-        HomeConnectionPhase.LOST_OR_DISCONNECTED -> uiState.statusDetail ?: "可通过下方 USB OTG 或无线地址重新连接"
-        HomeConnectionPhase.DISCONNECTED -> "连接 USB OTG 车机或输入无线 ADB 地址开始诊断"
+        ConnectionStatusKind.CONNECTED_FASTBOOT -> "$linkLabel · Bootloader"
+        ConnectionStatusKind.CONNECTING ->
+            uiState.statusDetail ?: stringResource(R.string.home_hero_sub_connecting)
+        ConnectionStatusKind.AUTH_FAILED ->
+            uiState.statusDetail ?: stringResource(R.string.home_hero_sub_auth_failed)
+        ConnectionStatusKind.LOST_OR_DISCONNECTED ->
+            uiState.statusDetail ?: stringResource(R.string.home_hero_sub_lost)
+        ConnectionStatusKind.DISCONNECTED ->
+            stringResource(R.string.home_hero_sub_offline)
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -325,7 +495,7 @@ private fun HomeHalcyonHeroHeader(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 HalcyonHeroIconButton(onClick = onRefreshUsbClick) {
                     Icon(
                         imageVector = MiuixIcons.Refresh,
@@ -371,8 +541,8 @@ private fun HomeHalcyonHeroHeader(
             Text(
                 text = heroTitle,
                 color = colors.onHero,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
+                fontSize = 21.sp,
+                lineHeight = 26.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.4).sp,
                 maxLines = 1,
@@ -381,7 +551,7 @@ private fun HomeHalcyonHeroHeader(
             Text(
                 text = heroSubtitle,
                 color = colors.onHeroSecondary,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -423,13 +593,72 @@ private fun ReturnVehicleGuideBanner(
 }
 
 @Composable
+private fun OfflineStatusBanner(uiState: HomeUiState) {
+    val colors = CarAdbTheme.colors
+    val kind = uiState.sessionPresentation.connectionKind
+    val insetShape = RoundedCornerShape(AppDimens.ControlRadius)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(insetShape)
+            .background(Brush.verticalGradient(listOf(colors.insetTileTop, colors.insetTileBottom)))
+            .border(BorderStroke(1.dp, colors.border), insetShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = when (kind) {
+                    ConnectionStatusKind.CONNECTING -> stringResource(R.string.home_status_connecting)
+                    ConnectionStatusKind.AUTH_FAILED -> stringResource(R.string.home_status_auth_failed)
+                    ConnectionStatusKind.LOST_OR_DISCONNECTED -> stringResource(R.string.home_status_disconnected_lost)
+                    else -> stringResource(R.string.home_offline_card_title)
+                },
+                color = colors.text,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            CarAdbRiskBadge(
+                level = if (kind == ConnectionStatusKind.AUTH_FAILED) CommandRisk.R2 else CommandRisk.R0,
+            )
+        }
+        Text(
+            text = when (kind) {
+                ConnectionStatusKind.CONNECTING ->
+                    uiState.statusDetail ?: stringResource(R.string.home_hero_sub_connecting)
+                ConnectionStatusKind.AUTH_FAILED ->
+                    uiState.statusDetail ?: stringResource(R.string.home_hero_sub_auth_failed)
+                ConnectionStatusKind.LOST_OR_DISCONNECTED ->
+                    uiState.statusDetail ?: stringResource(R.string.home_hero_sub_lost)
+                else -> stringResource(R.string.home_offline_card_desc)
+            },
+            color = colors.text2,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
+        if (kind == ConnectionStatusKind.CONNECTING) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
 private fun DeviceStatusOverviewCard(
     uiState: HomeUiState,
     onDisconnectClick: () -> Unit,
     onVehicleCenterClick: () -> Unit,
+    onOpenDeviceClick: () -> Unit,
+    onOpenVehicleLibrary: (String) -> Unit,
 ) {
     val colors = CarAdbTheme.colors
-    val phase = uiState.connectionPhase
+    val presentation = uiState.sessionPresentation
+    val match = presentation.match
     val cardShape = RoundedCornerShape(AppDimens.CardRadius)
     val insetShape = RoundedCornerShape(AppDimens.ControlRadius)
 
@@ -441,34 +670,13 @@ private fun DeviceStatusOverviewCard(
             .border(
                 BorderStroke(
                     1.dp,
-                    if (phase == HomeConnectionPhase.CONNECTED) colors.accent.copy(alpha = 0.45f) else colors.border,
+                    if (presentation.isFastboot) colors.warning.copy(alpha = 0.55f)
+                    else colors.accent.copy(alpha = 0.45f),
                 ),
                 cardShape,
             ),
     ) {
-        if (phase == HomeConnectionPhase.CONNECTED) {
-            val snap = uiState.vehicleSnapshot
-            val info = uiState.deviceInfo
-            val isH6 = snap?.profile == VehicleProfile.H6 || uiState.matchedProfileId == "CA-0001"
-            val vehicleName = when {
-                !uiState.matchedProfileTitle.isNullOrBlank() -> uiState.matchedProfileTitle
-                isH6 -> "哈弗 H6 车机"
-                else -> listOf(info.manufacturer, info.model)
-                    .filter { it.isNotBlank() && it != "未知" }
-                    .joinToString(" ")
-                    .ifBlank { uiState.connectedDevice?.name ?: "已连接 Android 设备" }
-            }
-            val profileCode = uiState.matchedProfileId ?: if (isH6) "CA-0001" else "通用设备"
-            val androidVer = buildString {
-                val ver = snap?.androidVersion ?: info.androidVersion.takeIf { it.isNotBlank() && it != "未知" }
-                val sdk = snap?.sdk?.toString() ?: info.sdk.takeIf { it.isNotBlank() && it != "未知" }
-                append(ver ?: "--")
-                if (sdk != null) append(" · SDK ").append(sdk)
-            }
-            val cpuCores = snap?.presentCores?.let { "$it 核" } ?: "--"
-            val connectTime = uiState.connectDurationMillis?.let { "$it ms" } ?: "--"
-
-            // Halcyon inset vehicle identity tile
+        if (presentation.isFastboot) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -486,12 +694,13 @@ private fun DeviceStatusOverviewCard(
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "已识别目标车机",
+                            text = stringResource(R.string.home_match_fastboot),
                             fontSize = 11.5.sp,
-                            color = colors.text3,
+                            color = colors.warning,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = vehicleName,
+                            text = presentation.deviceDisplayName ?: stringResource(R.string.fb_device),
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.text,
@@ -503,112 +712,244 @@ private fun DeviceStatusOverviewCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(AppDimens.PillRadius))
-                            .background(colors.accentContainer)
+                            .background(colors.warningContainer)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = profileCode,
-                            color = colors.accentText,
+                            text = stringResource(R.string.home_badge_fastboot),
+                            color = colors.warning,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
-
+                Text(
+                    text = stringResource(R.string.home_match_fastboot_desc),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = colors.text2,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     HalcyonPillButton(
-                        text = "进入车机中心",
-                        onClick = onVehicleCenterClick,
+                        text = stringResource(R.string.home_action_open_device_tab),
+                        onClick = onOpenDeviceClick,
                         primary = true,
-                        modifier = Modifier.weight(1.35f),
+                        modifier = Modifier.weight(1.3f),
                     )
                     HalcyonPillButton(
-                        text = "断开连接",
+                        text = stringResource(R.string.action_disconnect),
                         onClick = onDisconnectClick,
                         danger = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
+            return@Column
+        }
 
-            HorizontalDivider(thickness = 1.dp, color = colors.border)
+        val snap = presentation.read.snapshot
+        val info = uiState.deviceInfo
 
-            // 3-column monospace telemetry strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                HeroMetricItem(
-                    label = "Android 版本",
-                    value = androidVer,
-                    modifier = Modifier.weight(1.2f),
-                )
-                HeroMetricItem(
-                    label = "CPU 核心",
-                    value = cpuCores,
-                    modifier = Modifier.weight(0.75f),
-                )
-                HeroMetricItem(
-                    label = "握手耗时",
-                    value = connectTime,
-                    modifier = Modifier.weight(0.85f),
-                )
+        val statusLabel = when (match.kind) {
+            VehicleMatchStatusKind.MATCHED_EXACT -> stringResource(R.string.home_match_confirmed)
+            VehicleMatchStatusKind.MATCHED_FIRMWARE_UNVERIFIED -> stringResource(R.string.home_match_confirmed_unverified_fw)
+            VehicleMatchStatusKind.POSSIBLE_CANDIDATES -> if (match.candidates.isNotEmpty()) {
+                stringResource(R.string.home_match_candidates, match.candidates.size)
+            } else {
+                stringResource(R.string.home_match_candidates_clue)
             }
-        } else {
-            // Disconnected / Connecting / Auth Failed / Lost inset status tile
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp)
-                    .clip(insetShape)
-                    .background(Brush.verticalGradient(listOf(colors.insetTileTop, colors.insetTileBottom)))
-                    .border(BorderStroke(1.dp, colors.border), insetShape)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            VehicleMatchStatusKind.CATALOG_LOADING,
+            VehicleMatchStatusKind.PENDING_IDENTITY,
+            -> stringResource(R.string.home_match_pending)
+            VehicleMatchStatusKind.UNMATCHED,
+            VehicleMatchStatusKind.NONE,
+            -> stringResource(R.string.home_match_unmatched)
+        }
+
+        val vehicleTitle = when {
+            match.isConfirmedMatch && !match.confirmedProfileTitle.isNullOrBlank() ->
+                match.confirmedProfileTitle
+            !presentation.deviceDisplayName.isNullOrBlank() ->
+                presentation.deviceDisplayName
+            else -> stringResource(R.string.home_hero_title_generic_device)
+        }
+
+        val (badgeText, badgeFg, badgeBg) = when (match.kind) {
+            VehicleMatchStatusKind.MATCHED_EXACT -> Triple(
+                match.confirmedProfileId ?: "—",
+                colors.accentText,
+                colors.accentContainer,
+            )
+            VehicleMatchStatusKind.MATCHED_FIRMWARE_UNVERIFIED -> Triple(
+                match.confirmedProfileId ?: "—",
+                colors.warning,
+                colors.warningContainer,
+            )
+            VehicleMatchStatusKind.POSSIBLE_CANDIDATES -> Triple(
+                stringResource(R.string.home_badge_candidates),
+                colors.warning,
+                colors.warningContainer,
+            )
+            VehicleMatchStatusKind.CATALOG_LOADING,
+            VehicleMatchStatusKind.PENDING_IDENTITY,
+            -> Triple(
+                stringResource(R.string.home_badge_pending),
+                colors.info,
+                colors.infoContainer,
+            )
+            VehicleMatchStatusKind.UNMATCHED,
+            VehicleMatchStatusKind.NONE,
+            -> Triple(
+                stringResource(R.string.home_badge_unmatched),
+                colors.text2,
+                colors.surface2,
+            )
+        }
+
+        val androidVer = buildString {
+            val ver = DeviceSessionPresentationMapper.formatValueOrDash(snap?.androidVersion ?: info.androidVersion)
+            val sdk = snap?.sdk?.toString()
+                ?: DeviceSessionPresentationMapper.formatValueOrDash(info.sdk).takeIf { it != "—" }
+            append(ver)
+            if (sdk != null) append(" · SDK ").append(sdk)
+        }
+        val cpuCores = snap?.presentCores?.let { stringResource(R.string.home_cores_fmt, it) } ?: "—"
+        val connectTime = uiState.connectDurationMillis?.let { "$it ms" } ?: "—"
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .clip(insetShape)
+                .background(Brush.verticalGradient(listOf(colors.insetTileTop, colors.insetTileBottom)))
+                .border(BorderStroke(1.dp, colors.border), insetShape)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = statusLabel,
+                        fontSize = 11.5.sp,
+                        color = colors.text3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = vehicleTitle,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(AppDimens.PillRadius))
+                        .background(badgeBg)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = when (phase) {
-                            HomeConnectionPhase.CONNECTING -> "正在握手连接"
-                            HomeConnectionPhase.AUTH_FAILED -> "授权未通过"
-                            HomeConnectionPhase.LOST_OR_DISCONNECTED -> "会话已断开"
-                            else -> "未连接车机"
-                        },
-                        color = colors.text,
-                        fontSize = 13.5.sp,
+                        text = badgeText,
+                        color = badgeFg,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    CarAdbRiskBadge(
-                        level = if (phase == HomeConnectionPhase.AUTH_FAILED) CommandRisk.R2 else CommandRisk.R0,
-                    )
-                }
-                Text(
-                    text = when (phase) {
-                        HomeConnectionPhase.CONNECTING -> uiState.statusDetail ?: "正在建立 ADB 会话与授权握手…"
-                        HomeConnectionPhase.AUTH_FAILED -> uiState.statusDetail ?: "USB 权限或 ADB 授权未通过，请重新确认"
-                        HomeConnectionPhase.LOST_OR_DISCONNECTED -> uiState.statusDetail ?: "会话已断开，可通过下方卡片重新连接"
-                        else -> "请连接 USB OTG 车机或输入无线 ADB 地址，默认仅执行只读探测。"
-                    },
-                    color = colors.text2,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                )
-                if (phase == HomeConnectionPhase.CONNECTING) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
+
+            if (match.kind == VehicleMatchStatusKind.POSSIBLE_CANDIDATES) {
+                val candidateSummary = match.candidates.take(2).joinToString(" / ") { "${it.profileId} ${it.profileTitle}" }
+                if (candidateSummary.isNotBlank()) {
+                    Text(
+                        text = candidateSummary,
+                        fontSize = 12.sp,
+                        color = colors.warning,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HalcyonPillButton(
+                        text = stringResource(R.string.home_action_choose_profile),
+                        onClick = { onOpenVehicleLibrary("") },
+                        primary = true,
+                        modifier = Modifier.weight(1.35f),
+                    )
+                    HalcyonPillButton(
+                        text = stringResource(R.string.action_disconnect),
+                        onClick = onDisconnectClick,
+                        danger = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HalcyonPillButton(
+                        text = stringResource(R.string.device_console_enter_center),
+                        onClick = onVehicleCenterClick,
+                        primary = true,
+                        modifier = Modifier.weight(1.35f),
+                    )
+                    if (match.isConfirmedMatch && !match.confirmedProfileId.isNullOrBlank()) {
+                        HalcyonPillButton(
+                            text = stringResource(R.string.home_action_view_profile),
+                            onClick = { onOpenVehicleLibrary(match.confirmedProfileId) },
+                            primary = false,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else {
+                        HalcyonPillButton(
+                            text = stringResource(R.string.action_disconnect),
+                            onClick = onDisconnectClick,
+                            danger = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+
+        HorizontalDivider(thickness = 1.dp, color = colors.border)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            HeroMetricItem(
+                label = stringResource(R.string.home_metric_android),
+                value = androidVer,
+                modifier = Modifier.weight(1.2f),
+            )
+            HeroMetricItem(
+                label = stringResource(R.string.home_metric_cpu_cores),
+                value = cpuCores,
+                modifier = Modifier.weight(0.75f),
+            )
+            HeroMetricItem(
+                label = stringResource(R.string.home_metric_handshake),
+                value = connectTime,
+                modifier = Modifier.weight(0.85f),
+            )
         }
     }
 }
@@ -655,31 +996,31 @@ private fun QuickShortcutsGrid(
                 horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 HalcyonEditorialTile(
-                    title = "性能诊断",
-                    subtitle = "CPU、内存与存储",
+                    title = stringResource(R.string.action_performance),
+                    subtitle = stringResource(R.string.home_tile_perf_sub),
                     icon = AppIcons.Performance,
                     accent = true,
                     onClick = onPerformanceClick,
                     modifier = Modifier.weight(1f),
                 )
                 HalcyonEditorialTile(
-                    title = "应用管理",
-                    subtitle = "只读清单与卸载",
+                    title = stringResource(R.string.action_apps),
+                    subtitle = stringResource(R.string.home_tile_apps_sub),
                     icon = MiuixIcons.GridView,
                     accent = true,
                     onClick = onAppsClick,
                     modifier = Modifier.weight(1f),
                 )
                 HalcyonEditorialTile(
-                    title = "全屏管理",
-                    subtitle = "第三方全屏策略",
+                    title = stringResource(R.string.home_tile_fullscreen_title),
+                    subtitle = stringResource(R.string.home_tile_fullscreen_sub),
                     icon = AppIcons.CarLibrary,
                     onClick = onFullscreenClick,
                     modifier = Modifier.weight(1f),
                 )
                 HalcyonEditorialTile(
-                    title = "Shell",
-                    subtitle = "R0–R3 风险终端",
+                    title = stringResource(R.string.nav_shell),
+                    subtitle = stringResource(R.string.home_tile_shell_sub),
                     icon = AppIcons.Terminal,
                     onClick = onShellClick,
                     modifier = Modifier.weight(1f),
@@ -692,16 +1033,16 @@ private fun QuickShortcutsGrid(
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     HalcyonEditorialTile(
-                        title = "性能诊断",
-                        subtitle = "CPU、内存与存储",
+                        title = stringResource(R.string.action_performance),
+                        subtitle = stringResource(R.string.home_tile_perf_sub),
                         icon = AppIcons.Performance,
                         accent = true,
                         onClick = onPerformanceClick,
                         modifier = Modifier.weight(1f),
                     )
                     HalcyonEditorialTile(
-                        title = "应用管理",
-                        subtitle = "只读清单与卸载",
+                        title = stringResource(R.string.action_apps),
+                        subtitle = stringResource(R.string.home_tile_apps_sub),
                         icon = MiuixIcons.GridView,
                         accent = true,
                         onClick = onAppsClick,
@@ -713,15 +1054,15 @@ private fun QuickShortcutsGrid(
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     HalcyonEditorialTile(
-                        title = "全屏管理",
-                        subtitle = "第三方全屏策略",
+                        title = stringResource(R.string.home_tile_fullscreen_title),
+                        subtitle = stringResource(R.string.home_tile_fullscreen_sub),
                         icon = AppIcons.CarLibrary,
                         onClick = onFullscreenClick,
                         modifier = Modifier.weight(1f),
                     )
                     HalcyonEditorialTile(
-                        title = "Shell",
-                        subtitle = "R0–R3 风险终端",
+                        title = stringResource(R.string.nav_shell),
+                        subtitle = stringResource(R.string.home_tile_shell_sub),
                         icon = AppIcons.Terminal,
                         onClick = onShellClick,
                         modifier = Modifier.weight(1f),
@@ -747,12 +1088,12 @@ private fun UsbOtgConnectCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SectionHeader(
-                title = "USB OTG 连接",
-                description = "通过有线 OTG 直连车机 ADB / Fastboot 接口",
+                title = stringResource(R.string.home_usb_card_title),
+                description = stringResource(R.string.home_usb_card_desc),
                 trailing = {
                     IconButton(
                         onClick = onRefreshClick,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(
                             imageVector = MiuixIcons.Refresh,
@@ -774,7 +1115,7 @@ private fun UsbOtgConnectCard(
                         .padding(12.dp),
                 ) {
                     Text(
-                        text = "暂未检测到 USB ADB / Fastboot 设备，请检查 OTG 线缆或车机开发者调试开关。",
+                        text = stringResource(R.string.home_usb_empty_hint),
                         style = MiuixTheme.textStyles.footnote1,
                         color = colors.text2,
                     )
@@ -810,7 +1151,7 @@ private fun UsbOtgDeviceRow(
             .clip(rowShape)
             .background(colors.insetTileBottom)
             .border(BorderStroke(1.dp, colors.border), rowShape)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -869,18 +1210,24 @@ private fun WirelessAdbConnectCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             SectionHeader(
-                title = "无线 ADB 连接",
-                description = "手动输入车机 IP 与端口，或通过局域网发现 / 无线配对连接",
+                title = stringResource(R.string.home_wireless_card_title),
+                description = stringResource(R.string.home_wireless_card_desc),
                 trailing = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(onClick = onPairingClick, modifier = Modifier.size(34.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(
+                            onClick = onPairingClick,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(
                                 imageVector = AppIcons.Wifi,
                                 contentDescription = stringResource(R.string.action_wireless_pairing),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        IconButton(onClick = onDiscoveryClick, modifier = Modifier.size(34.dp)) {
+                        IconButton(
+                            onClick = onDiscoveryClick,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(
                                 imageVector = MiuixIcons.Search,
                                 contentDescription = stringResource(R.string.action_discover_devices),
@@ -980,6 +1327,7 @@ private fun RecentDeviceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(AppDimens.ControlRadius))
             .clickable(onClick = onClick)
             .padding(vertical = AppDimens.CompactGap),

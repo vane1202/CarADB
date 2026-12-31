@@ -15,6 +15,7 @@ import com.sky22333.skyadb.model.FastbootDeviceSummary
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.model.RebootMode
 import com.sky22333.skyadb.repository.AdbRepository
+import com.sky22333.skyadb.vehicle.VehicleReadState
 import com.sky22333.skyadb.vehicle.VehicleSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,7 @@ class DeviceViewModel(
     private val vehicle = (adbRepository as? com.sky22333.skyadb.repository.DefaultAdbRepository)?.trialSession
         ?: VehicleSession(viewModelScope, adbRepository)
     val vehicleState = vehicle.uiState
+    val readState: StateFlow<VehicleReadState> = adbRepository.currentVehicleReadState
 
     private val heartbeatMonitor = AdbHeartbeatMonitor(
         scope = viewModelScope,

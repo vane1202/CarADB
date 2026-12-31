@@ -1,6 +1,7 @@
 package com.sky22333.skyadb.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,12 +10,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -23,25 +30,54 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sky22333.skyadb.R
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
+
+/**
+ * Opaque dark status-bar spacer pinned above scrollable dark-hero screens.
+ * Guarantees light status bar icons stay readable at every scroll offset and prevents
+ * scrolled cards or text from entering the status bar / display cutout region.
+ */
+@Composable
+fun HalcyonStatusBarSpacer(
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.heroTop)
+            .windowInsetsPadding(WindowInsets.statusBars),
+    )
+}
 
 @Composable
 fun HalcyonCurvedHeroBackdrop(
     modifier: Modifier = Modifier,
-    height: Dp = 254.dp,
+    height: Dp = 216.dp,
 ) {
     val colors = CarAdbTheme.colors
     Box(
@@ -70,6 +106,98 @@ fun HalcyonCurvedHeroBackdrop(
     )
 }
 
+/**
+ * Compact pinned dark top bar for list, detail, and tool screens.
+ * Owns status bar insets once at the top of the screen so scrollable content stays below safe area.
+ */
+@Composable
+fun HalcyonCompactTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBackClick: (() -> Unit)? = null,
+    backTestTag: String? = null,
+    leading: (@Composable () -> Unit)? = null,
+    status: (@Composable () -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val colors = CarAdbTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom)))
+            .statusBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (onBackClick != null) {
+            HalcyonHeroIconButton(
+                onClick = onBackClick,
+                modifier = if (backTestTag != null) Modifier.testTag(backTestTag) else Modifier,
+            ) {
+                Icon(
+                    imageVector = MiuixIcons.Back,
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = colors.onHero,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        } else if (leading != null) {
+            Box(modifier = Modifier.padding(start = 6.dp)) {
+                leading()
+            }
+        } else {
+            Spacer(modifier = Modifier.size(4.dp))
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    color = colors.onHero,
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (status != null) {
+                    status()
+                }
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = colors.onHeroSecondary,
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        if (actions != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                content = actions,
+            )
+        }
+    }
+}
+
+/**
+ * Icon button on dark hero / top bars.
+ * Visual badge stays compact (36 dp) while the touch target is strictly >= 48 × 48 dp.
+ */
 @Composable
 fun HalcyonHeroIconButton(
     onClick: () -> Unit,
@@ -80,14 +208,57 @@ fun HalcyonHeroIconButton(
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier
-            .size(34.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(shape)
+                .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.04f))
+                .border(1.dp, Color.White.copy(alpha = if (enabled) 0.16f else 0.08f), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun HalcyonHeroFrostedPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(AppDimens.PillRadius)
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(shape)
+                .background(Color.White.copy(alpha = if (enabled) 0.12f else 0.05f))
+                .border(1.dp, Color.White.copy(alpha = if (enabled) 0.20f else 0.10f), shape)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                color = colors.onHero.copy(alpha = if (enabled) 1f else 0.5f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -156,8 +327,12 @@ fun HalcyonRecessedPanel(
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.2).sp,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (!meta.isNullOrBlank()) {
+                Spacer(modifier = Modifier.size(8.dp))
                 Text(
                     text = meta,
                     color = colors.text3,
@@ -172,6 +347,9 @@ fun HalcyonRecessedPanel(
     }
 }
 
+/**
+ * Pill action button with visual compact height and >= 48 dp touch target.
+ */
 @Composable
 fun HalcyonPillButton(
     text: String,
@@ -204,13 +382,14 @@ fun HalcyonPillButton(
     }
     Box(
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 4.dp)
             .clip(shape)
             .background(bg)
             .then(
                 if (!primary) Modifier.border(BorderStroke(1.dp, borderColor), shape) else Modifier,
             )
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -222,6 +401,139 @@ fun HalcyonPillButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * Shared conic/arc metric ring used by DeviceScreen and PerformanceScreen.
+ * Metric meaning, units, and fraction are supplied by the caller.
+ */
+@Composable
+fun HalcyonMetricRing(
+    title: String,
+    primaryText: String,
+    secondaryText: String,
+    fraction: Float?,
+    modifier: Modifier = Modifier,
+    dashedTrack: Boolean = false,
+    accentPrimaryText: Boolean = false,
+    ringSize: Dp = 50.dp,
+) {
+    val colors = CarAdbTheme.colors
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Canvas(modifier = Modifier.size(ringSize)) {
+            val strokePx = 6.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            val topLeft = Offset(inset, inset)
+            drawArc(
+                color = colors.border,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(
+                    width = strokePx,
+                    pathEffect = if (dashedTrack) PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) else null,
+                ),
+            )
+            if (fraction != null && fraction > 0f) {
+                drawArc(
+                    color = colors.accent,
+                    startAngle = -90f,
+                    sweepAngle = 360f * fraction.coerceIn(0f, 1f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = primaryText,
+                color = if (accentPrimaryText) colors.accentText else colors.text2,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (accentPrimaryText) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = secondaryText,
+                color = colors.text3,
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Filter chip with non-color selected indicator and >= 48 dp touch target height.
+ */
+@Composable
+fun HalcyonFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CarAdbTheme.colors
+    val shape = RoundedCornerShape(AppDimens.PillRadius)
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(if (selected) colors.accentContainer else colors.surface2)
+                .border(
+                    width = if (selected) 1.5.dp else 1.dp,
+                    color = if (selected) colors.accent else colors.border,
+                    shape = shape,
+                )
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (selected) {
+                Text(
+                    text = "✓",
+                    color = colors.accentText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            Text(
+                text = label,
+                color = if (selected) colors.accentText else colors.text2,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

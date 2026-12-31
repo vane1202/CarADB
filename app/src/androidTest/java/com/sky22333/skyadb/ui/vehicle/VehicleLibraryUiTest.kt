@@ -209,12 +209,14 @@ class VehicleLibraryUiTest {
             }
 
             // VT01: Offline built-in profiles (including H6, X5 PLUS, Geely, Chery) visible without ADB/network
-            scrollToTag("vl_profile_CA-0001")
+            // On compact 360x640 @ 1.3x, first profile CA-0001 must be immediately visible above the fold!
             compose.onNodeWithTag("vl_profile_CA-0001").assertIsDisplayed()
             scrollToTag("vl_profile_CA-0002")
             compose.onNodeWithTag("vl_profile_CA-0002").assertIsDisplayed()
 
-            // Dynamic brand filter works for newly added Geely brand
+            // Expand collapsible filters panel, then select Geely brand
+            scrollToTag("vl_filter_toggle")
+            compose.onNodeWithTag("vl_filter_toggle").performClick()
             scrollToTag("vl_brand_吉利")
             compose.onNodeWithTag("vl_brand_吉利").performClick()
             scrollToTag("vl_profile_CA-0003")
@@ -228,16 +230,18 @@ class VehicleLibraryUiTest {
             compose.onNodeWithText(appString(R.string.vl_empty_title)).assertIsDisplayed()
             scrollToTag("vl_unknown_help_card")
             compose.onNodeWithTag("vl_unknown_help_card").assertIsDisplayed()
-            scrollToText(appString(R.string.vl_clear_filters))
-            compose.onNodeWithText(appString(R.string.vl_clear_filters)).performClick()
+            scrollToTag("vl_filter_clear")
+            compose.onNodeWithTag("vl_filter_clear").performClick()
             scrollToTag("vl_profile_CA-0001")
             compose.onNodeWithTag("vl_profile_CA-0001").assertIsDisplayed()
 
             // VT02: Search by keyword
+            scrollToTag("vl_search_input")
             compose.onNodeWithTag("vl_search_input").performTextReplacement("OnStyle")
             scrollToTag("vl_profile_CA-0002")
             compose.onNodeWithTag("vl_profile_CA-0002").assertIsDisplayed()
             compose.onNodeWithTag("vl_profile_CA-0001").assertDoesNotExist()
+            scrollToTag("vl_search_input")
             compose.onNodeWithContentDescription(appString(R.string.vl_clear_search)).performClick()
 
             // VT05/VT06/VT10/VT11: Open H6 detail, copy public info, click go-connect, toggle step by stable ID & reset, copy cmd

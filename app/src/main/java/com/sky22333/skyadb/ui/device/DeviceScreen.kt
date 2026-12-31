@@ -11,21 +11,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -41,15 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -84,15 +80,29 @@ import com.sky22333.skyadb.model.RebootMode
 import com.sky22333.skyadb.ui.components.AppIcons
 import com.sky22333.skyadb.ui.components.Button
 import com.sky22333.skyadb.ui.components.CarAdbRiskBadge
+import com.sky22333.skyadb.ui.components.EmptyState
+import com.sky22333.skyadb.ui.components.HalcyonCurvedHeroBackdrop
+import com.sky22333.skyadb.ui.components.HalcyonEditorialTile
+import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
+import com.sky22333.skyadb.ui.components.HalcyonMetricRing
+import com.sky22333.skyadb.ui.components.HalcyonPillButton
+import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusBarSpacer
+import com.sky22333.skyadb.ui.components.HalcyonStatusPill
 import com.sky22333.skyadb.ui.components.PopupAnchor
+import com.sky22333.skyadb.ui.state.ConnectionStatusKind
+import com.sky22333.skyadb.ui.state.DeviceSessionPresentation
+import com.sky22333.skyadb.ui.state.DeviceSessionPresentationMapper
+import com.sky22333.skyadb.ui.state.VehicleMatchStatusKind
+import com.sky22333.skyadb.ui.state.VehicleReadStatusKind
 import com.sky22333.skyadb.ui.theme.AdbManagerTheme
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
-import com.sky22333.skyadb.vehicle.VehicleProfile
+import com.sky22333.skyadb.vehicle.VehicleReadState
 import com.sky22333.skyadb.vehicle.VehicleSessionState
-import com.sky22333.skyadb.vehicle.library.ConnectedDeviceIdentity
-import com.sky22333.skyadb.vehicle.library.VehicleLibraryMatcher
-import com.sky22333.skyadb.vehicle.library.VehicleMatchResult
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -116,6 +126,7 @@ import top.yukonga.miuix.kmp.window.WindowDialog
 @Composable
 fun DeviceScreen(
     bottomPadding: Dp = 0.dp,
+    onGoConnectClick: () -> Unit = {},
     onAppsClick: () -> Unit = {},
     onLocalAppsClick: () -> Unit = {},
     onInstallClick: () -> Unit = {},
@@ -133,6 +144,7 @@ fun DeviceScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val vehicleState by viewModel.vehicleState.collectAsStateWithLifecycle()
+    val readState by viewModel.readState.collectAsStateWithLifecycle()
     val heartbeat by viewModel.heartbeatMetrics.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     var fastbootPanel by rememberSaveable { mutableStateOf<FastbootPanel?>(null) }
@@ -155,6 +167,7 @@ fun DeviceScreen(
     DeviceContent(
         bottomPadding = bottomPadding,
         uiState = uiState,
+        onGoConnectClick = onGoConnectClick,
         onAppsClick = onAppsClick,
         onLocalAppsClick = onLocalAppsClick,
         onInstallClick = onInstallClick,
@@ -176,6 +189,7 @@ fun DeviceScreen(
         onReboot = viewModel::reboot,
         onFastbootAction = { fastbootPanel = it },
         vehicleState = vehicleState,
+        readState = readState,
         onVehicleRefresh = viewModel::refreshVehicle,
         onOpenVehicleLibrary = onOpenVehicleLibrary,
         heartbeat = heartbeat,
@@ -192,6 +206,7 @@ fun DeviceScreen(
 internal fun DeviceContent(
     bottomPadding: Dp = 0.dp,
     uiState: DeviceUiState,
+    onGoConnectClick: () -> Unit = {},
     onAppsClick: () -> Unit,
     onLocalAppsClick: () -> Unit,
     onInstallClick: () -> Unit,
@@ -208,6 +223,7 @@ internal fun DeviceContent(
     onReboot: (RebootMode) -> Unit,
     onFastbootAction: (FastbootPanel) -> Unit = {},
     vehicleState: VehicleSessionState = VehicleSessionState(),
+    readState: VehicleReadState? = null,
     onVehicleRefresh: () -> Unit = {},
     onOpenVehicleLibrary: ((String) -> Unit)? = null,
     heartbeat: HeartbeatMetrics = HeartbeatMetrics(),
@@ -229,8 +245,14 @@ internal fun DeviceContent(
         }
     }
 
-    LaunchedEffect(isConnected, heartbeat.connectedAtMillis) {
-        if (isConnected && heartbeat.connectedAtMillis != null) {
+    val hasRealHeartbeat = DeviceConsoleMetrics.hasRealHeartbeatSample(
+        heartbeat = heartbeat,
+        isConnected = isConnected && !isFastboot,
+        activeSessionId = vehicleState.sessionId,
+    )
+
+    LaunchedEffect(hasRealHeartbeat, heartbeat.connectedAtMillis) {
+        if (hasRealHeartbeat && heartbeat.connectedAtMillis != null) {
             while (true) {
                 nowMillis = System.currentTimeMillis()
                 delay(1_000L)
@@ -238,208 +260,206 @@ internal fun DeviceContent(
         }
     }
 
-    // Match connected vehicle against offline library when snapshot or device info is available.
-    val snapshot = vehicleState.snapshot
-    var matchedProfileId by remember { mutableStateOf<String?>(null) }
-    var matchedProfileTitle by remember { mutableStateOf<String?>(null) }
-    if (isConnected && !isFastboot && onOpenVehicleLibrary != null) {
-        LaunchedEffect(Unit) { AppServices.vehicleLibraryRepository.loadIfNeeded() }
+    // Observe offline vehicle library catalog when connected via ADB
+    var catalogLoaded by remember { mutableStateOf(false) }
+    val profiles = if (isConnected && !isFastboot && onOpenVehicleLibrary != null) {
+        LaunchedEffect(Unit) {
+            AppServices.vehicleLibraryRepository.loadIfNeeded()
+            catalogLoaded = true
+        }
         val catalog by AppServices.vehicleLibraryRepository.catalog.collectAsStateWithLifecycle()
-        val matchResult = remember(snapshot, uiState.info, catalog.profiles) {
-            val mfr = snapshot?.manufacturer ?: uiState.info.manufacturer.takeUnless { it.isBlank() }
-            val mdl = snapshot?.model ?: uiState.info.model.takeUnless { it.isBlank() }
-            val dev = snapshot?.device ?: uiState.info.device.takeUnless { it.isBlank() }
-            val rel = snapshot?.androidVersion ?: uiState.info.androidVersion.takeUnless { it.isBlank() }
-            val sdkInt = snapshot?.sdk ?: uiState.info.sdk.toIntOrNull()
-            VehicleLibraryMatcher.match(
-                connected = ConnectedDeviceIdentity(
-                    manufacturer = mfr,
-                    model = mdl,
-                    device = dev,
-                    androidRelease = rel,
-                    sdk = sdkInt,
-                ),
-                profiles = catalog.profiles,
-            )
-        }
-        when (matchResult) {
-            is VehicleMatchResult.Matched -> {
-                matchedProfileId = matchResult.candidate.profile.id
-                matchedProfileTitle = matchResult.candidate.profile.displayTitle
-            }
-            is VehicleMatchResult.PossibleMatches -> {
-                matchedProfileId = matchResult.candidates.firstOrNull()?.profile?.id
-                matchedProfileTitle = null
-            }
-            VehicleMatchResult.Disconnected, VehicleMatchResult.UnknownDevice -> {
-                matchedProfileId = null
-                matchedProfileTitle = null
-            }
-        }
+        if (catalog.profiles.isNotEmpty()) catalogLoaded = true
+        catalog.profiles
     } else {
-        matchedProfileId = null
-        matchedProfileTitle = null
+        emptyList()
     }
+
+    val presentation = remember(
+        uiState.connectionState,
+        uiState.sessionKind,
+        uiState.deviceName,
+        uiState.info,
+        uiState.fastbootSummary,
+        vehicleState.sessionId,
+        vehicleState.snapshot,
+        readState,
+        catalogLoaded,
+        profiles,
+    ) {
+        val connKind = DeviceSessionPresentationMapper.resolveConnectionKind(
+            isConnecting = false,
+            isAuthFailed = false,
+            isLostOrDisconnected = false,
+            connectionState = uiState.connectionState,
+            sessionKind = uiState.sessionKind,
+        )
+        DeviceSessionPresentationMapper.map(
+            connectionKind = connKind,
+            sessionKind = uiState.sessionKind,
+            connectedDeviceName = uiState.deviceName,
+            deviceInfo = uiState.info,
+            fastbootProduct = uiState.fastbootSummary?.values?.get("product"),
+            activeSessionId = vehicleState.sessionId,
+            readState = readState,
+            snapshot = vehicleState.snapshot,
+            catalogLoaded = catalogLoaded,
+            profiles = profiles,
+        )
+    }
+
+    val snapshot = presentation.read.snapshot ?: vehicleState.snapshot
+    val match = presentation.match
 
     val heroTitle = when {
         !isConnected -> uiState.deviceName
-        isFastboot -> uiState.fastbootSummary?.values?.get("product")?.takeIf { it.isNotBlank() }
-            ?: uiState.deviceName
-        !matchedProfileTitle.isNullOrBlank() -> matchedProfileTitle!!
-        snapshot?.profile == VehicleProfile.H6 -> stringResource(R.string.vehicle_h6)
+        isFastboot -> presentation.deviceDisplayName ?: uiState.deviceName
+        match.isConfirmedMatch && !match.confirmedProfileTitle.isNullOrBlank() -> match.confirmedProfileTitle
         else -> uiState.deviceName
     }
 
-    val heroSubtitle = remember(isConnected, isFastboot, uiState, snapshot, matchedProfileId) {
-        when {
-            !isConnected -> ""
-            isFastboot -> buildList {
-                uiState.fastbootSummary?.values?.get("current-slot")?.takeIf { it.isNotBlank() }?.let { add("Slot $it") }
-                add("USB OTG")
-                uiState.fastbootSummary?.values?.get("is-userspace")?.let {
-                    add(if (it == "yes") "fastbootd" else "Bootloader")
-                }
-            }.joinToString(" · ")
-            else -> buildList {
-                matchedProfileId?.let { add(it) }
-                val modelText = snapshot?.model ?: uiState.info.model
-                if (modelText.isNotBlank() && modelText != uiState.deviceName) add(modelText)
-                val androidVer = snapshot?.androidVersion ?: uiState.info.androidVersion
-                val sdkVer = snapshot?.sdk?.toString() ?: uiState.info.sdk
-                if (androidVer.isNotBlank()) add("Android $androidVer")
-                if (sdkVer.isNotBlank()) add("SDK $sdkVer")
-            }.take(4).joinToString(" · ")
-        }
+    val heroSubtitle = when {
+        !isConnected -> stringResource(R.string.device_offline_hero_subtitle)
+        isFastboot -> buildList {
+            uiState.fastbootSummary?.values?.get("current-slot")?.takeIf { it.isNotBlank() }?.let { add("Slot $it") }
+            add("USB OTG")
+            uiState.fastbootSummary?.values?.get("is-userspace")?.let {
+                add(if (it == "yes") "fastbootd" else "Bootloader")
+            }
+        }.joinToString(" · ")
+        else -> buildList {
+            if (match.isConfirmedMatch && !match.confirmedProfileId.isNullOrBlank()) {
+                add(match.confirmedProfileId)
+            }
+            val modelText = DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.model ?: uiState.info.model)
+            if (modelText != "—" && modelText != uiState.deviceName) add(modelText)
+            val androidVer = DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.androidVersion ?: uiState.info.androidVersion)
+            val sdkVer = snapshot?.sdk?.toString()
+                ?: DeviceSessionPresentationMapper.formatValueOrDash(uiState.info.sdk).takeIf { it != "—" }
+            if (androidVer != "—") add("Android $androidVer")
+            if (sdkVer != null) add("SDK $sdkVer")
+        }.take(4).joinToString(" · ").ifBlank { stringResource(R.string.device_connect_hint) }
     }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg),
-        contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Curved Dark Halcyon Hero + Overlapping Recessed Overview Panel
-        item(key = "hero_and_overview") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                // Dark curved backdrop extending under status bar and top edge of panel 1
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(254.dp)
-                        .clip(
-                            RoundedCornerShape(
-                                bottomStart = AppDimens.HeroBottomRadius,
-                                bottomEnd = AppDimens.HeroBottomRadius,
-                            ),
-                        )
-                        .background(
-                            Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom)),
-                        )
-                        .drawBehind {
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        colors.accent.copy(alpha = 0.18f),
-                                        Color.Transparent,
-                                    ),
-                                    center = Offset(size.width * 0.18f, size.height * 0.10f),
-                                    radius = size.width * 0.78f,
-                                ),
-                            )
-                        },
-                )
+        HalcyonStatusBarSpacer()
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Hero foreground content
-                    HalcyonHeroHeader(
-                        uiState = uiState,
-                        heroTitle = heroTitle,
-                        heroSubtitle = heroSubtitle.ifBlank { stringResource(R.string.device_connect_hint) },
-                        elapsedMillis = snapshot?.elapsedMillis?.takeIf { it > 0L },
-                        onTitleClick = if (isConnected) {
-                            {
-                                showInfoDialog = true
-                                onRefreshClick()
-                            }
-                        } else null,
-                        onRefreshClick = onRefreshClick,
-                        onRebootSelected = { pendingRebootMode = it },
-                    )
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // Curved Dark Halcyon Hero + Overlapping Recessed Overview Panel
+            item(key = "hero_and_overview") {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    HalcyonCurvedHeroBackdrop(height = 194.dp)
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Panel 1: Recessed Device & Hardware Overview overlapping curved Hero
-                    HalcyonRecessedPanel(
-                        title = stringResource(R.string.device_console_overview),
-                        meta = when {
-                            heartbeat.lastLatencyMillis != null && isConnected && !isFastboot ->
-                                stringResource(R.string.device_console_latency_ms, heartbeat.lastLatencyMillis)
-                            snapshot != null && snapshot.elapsedMillis > 0L ->
-                                stringResource(R.string.device_console_cached_ms, snapshot.elapsedMillis)
-                            else -> null
-                        },
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    ) {
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val wideLayout = maxWidth >= 640.dp && isConnected && !isFastboot
-                            if (wideLayout) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    DeviceOverviewCard(
-                                        uiState = uiState,
-                                        vehicleState = vehicleState,
-                                        matchedProfileId = matchedProfileId,
-                                        specsExpanded = specsExpanded,
-                                        onToggleSpecs = { specsExpanded = !specsExpanded },
-                                        onVehicleCenterClick = onVehicleCenterClick,
-                                        onOpenProfileClick = matchedProfileId?.let { id ->
-                                            { onOpenVehicleLibrary?.invoke(id) }
-                                        },
-                                        onToggleVehicleProbe = {
-                                            showVehicleProbe = !showVehicleProbe
-                                            if (showVehicleProbe && !vehicleState.loading && vehicleState.snapshot == null && !vehicleState.failed) {
-                                                onVehicleRefresh()
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1.42f),
-                                    )
-                                    HeartbeatSnapshotCard(
-                                        isConnected = isConnected,
-                                        heartbeat = heartbeat,
-                                        nowMillis = nowMillis,
-                                        onPerformanceClick = onPerformanceClick,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HalcyonHeroHeader(
+                            uiState = uiState,
+                            heroTitle = heroTitle,
+                            heroSubtitle = heroSubtitle,
+                            elapsedMillis = snapshot?.elapsedMillis?.takeIf { it > 0L },
+                            onTitleClick = if (isConnected) {
+                                {
+                                    showInfoDialog = true
+                                    onRefreshClick()
                                 }
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    DeviceOverviewCard(
-                                        uiState = uiState,
-                                        vehicleState = vehicleState,
-                                        matchedProfileId = matchedProfileId,
-                                        specsExpanded = specsExpanded,
-                                        onToggleSpecs = { specsExpanded = !specsExpanded },
-                                        onVehicleCenterClick = onVehicleCenterClick,
-                                        onOpenProfileClick = matchedProfileId?.let { id ->
-                                            { onOpenVehicleLibrary?.invoke(id) }
-                                        },
-                                        onToggleVehicleProbe = {
-                                            showVehicleProbe = !showVehicleProbe
-                                            if (showVehicleProbe && !vehicleState.loading && vehicleState.snapshot == null && !vehicleState.failed) {
-                                                onVehicleRefresh()
-                                            }
-                                        },
-                                    )
-                                    if (!isFastboot) {
+                            } else null,
+                            onRefreshClick = onRefreshClick,
+                            onRebootSelected = { pendingRebootMode = it },
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        HalcyonRecessedPanel(
+                            title = stringResource(R.string.device_console_overview),
+                            meta = when {
+                                hasRealHeartbeat && heartbeat.lastLatencyMillis != null ->
+                                    stringResource(R.string.device_console_latency_ms, heartbeat.lastLatencyMillis)
+                                snapshot != null && snapshot.elapsedMillis > 0L ->
+                                    stringResource(R.string.device_console_cached_ms, snapshot.elapsedMillis)
+                                else -> null
+                            },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val wideLayout = maxWidth >= 640.dp && hasRealHeartbeat
+                                if (wideLayout) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        DeviceOverviewCard(
+                                            uiState = uiState,
+                                            presentation = presentation,
+                                            vehicleState = vehicleState,
+                                            specsExpanded = specsExpanded,
+                                            onToggleSpecs = { specsExpanded = !specsExpanded },
+                                            onGoConnectClick = onGoConnectClick,
+                                            onVehicleCenterClick = onVehicleCenterClick,
+                                            onOpenProfileClick = onOpenVehicleLibrary?.let { open ->
+                                                val id = presentation.match.confirmedProfileId
+                                                if (presentation.match.isConfirmedMatch && !id.isNullOrBlank()) {
+                                                    { open(id) }
+                                                } else if (presentation.match.kind == VehicleMatchStatusKind.POSSIBLE_CANDIDATES) {
+                                                    { open("") }
+                                                } else null
+                                            },
+                                            onToggleVehicleProbe = {
+                                                showVehicleProbe = !showVehicleProbe
+                                                if (showVehicleProbe && !vehicleState.loading && vehicleState.snapshot == null && !vehicleState.failed) {
+                                                    onVehicleRefresh()
+                                                }
+                                            },
+                                            onRetryRead = onVehicleRefresh,
+                                            modifier = Modifier.weight(1.42f),
+                                        )
                                         HeartbeatSnapshotCard(
-                                            isConnected = isConnected,
                                             heartbeat = heartbeat,
                                             nowMillis = nowMillis,
                                             onPerformanceClick = onPerformanceClick,
+                                            modifier = Modifier.weight(1f),
                                         )
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        DeviceOverviewCard(
+                                            uiState = uiState,
+                                            presentation = presentation,
+                                            vehicleState = vehicleState,
+                                            specsExpanded = specsExpanded,
+                                            onToggleSpecs = { specsExpanded = !specsExpanded },
+                                            onGoConnectClick = onGoConnectClick,
+                                            onVehicleCenterClick = onVehicleCenterClick,
+                                            onOpenProfileClick = onOpenVehicleLibrary?.let { open ->
+                                                val id = presentation.match.confirmedProfileId
+                                                if (presentation.match.isConfirmedMatch && !id.isNullOrBlank()) {
+                                                    { open(id) }
+                                                } else if (presentation.match.kind == VehicleMatchStatusKind.POSSIBLE_CANDIDATES) {
+                                                    { open("") }
+                                                } else null
+                                            },
+                                            onToggleVehicleProbe = {
+                                                showVehicleProbe = !showVehicleProbe
+                                                if (showVehicleProbe && !vehicleState.loading && vehicleState.snapshot == null && !vehicleState.failed) {
+                                                    onVehicleRefresh()
+                                                }
+                                            },
+                                            onRetryRead = onVehicleRefresh,
+                                        )
+                                        if (hasRealHeartbeat) {
+                                            HeartbeatSnapshotCard(
+                                                heartbeat = heartbeat,
+                                                nowMillis = nowMillis,
+                                                onPerformanceClick = onPerformanceClick,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -447,185 +467,185 @@ internal fun DeviceContent(
                     }
                 }
             }
-        }
 
-        // Reboot / Refresh error status banners
-        if (uiState.rebootStatus != OperationStatus.Idle) {
-            item(key = "reboot_status") {
-                Box(modifier = Modifier.padding(horizontal = AppDimens.ScreenPadding)) {
-                    DeviceRefreshStatus(status = uiState.rebootStatus)
+            // Reboot / Refresh error status banners
+            if (uiState.rebootStatus != OperationStatus.Idle) {
+                item(key = "reboot_status") {
+                    Box(modifier = Modifier.padding(horizontal = AppDimens.ScreenPadding)) {
+                        DeviceRefreshStatus(status = uiState.rebootStatus)
+                    }
                 }
             }
-        }
-        if (!showInfoDialog && uiState.refreshStatus is OperationStatus.Failed) {
-            item(key = "refresh_error") {
-                Box(modifier = Modifier.padding(horizontal = AppDimens.ScreenPadding)) {
-                    DeviceRefreshStatus(status = uiState.refreshStatus)
+            if (!showInfoDialog && uiState.refreshStatus is OperationStatus.Failed) {
+                item(key = "refresh_error") {
+                    Box(modifier = Modifier.padding(horizontal = AppDimens.ScreenPadding)) {
+                        DeviceRefreshStatus(status = uiState.refreshStatus)
+                    }
                 }
             }
-        }
 
-        // Expandable Read-Only Vehicle Probe Drawer (preserves full VehicleInfoCard capabilities)
-        if (isConnected && !isFastboot && vehicleState.sessionId != null) {
-            item(key = "vehicle_probe") {
-                Box(modifier = Modifier.padding(horizontal = 12.dp)) {
-                    VehicleInfoCard(
-                        state = vehicleState,
-                        expanded = showVehicleProbe,
-                        onToggle = {
-                            showVehicleProbe = !showVehicleProbe
-                            if (showVehicleProbe && !vehicleState.loading && vehicleState.snapshot == null && !vehicleState.failed) {
-                                onVehicleRefresh()
-                            }
-                        },
-                        onRefresh = onVehicleRefresh,
-                        onOpenVehicleLibrary = onOpenVehicleLibrary,
-                    )
+            // Expandable Read-Only Vehicle Probe Drawer (preserves full VehicleInfoCard capabilities)
+            if (isConnected && !isFastboot && vehicleState.sessionId != null) {
+                item(key = "vehicle_probe") {
+                    Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        VehicleInfoCard(
+                            state = vehicleState,
+                            expanded = showVehicleProbe,
+                            onToggle = {
+                                showVehicleProbe = !showVehicleProbe
+                                if (showVehicleProbe && !vehicleState.loading && vehicleState.snapshot == null && !vehicleState.failed) {
+                                    onVehicleRefresh()
+                                }
+                            },
+                            onRefresh = onVehicleRefresh,
+                            onOpenVehicleLibrary = onOpenVehicleLibrary,
+                        )
+                    }
                 }
             }
-        }
 
-        // Panel 2: Editorial Action Tiles (Halcyon Shortcuts)
-        if (isFastboot) {
-            item(key = "fastboot_actions") {
-                HalcyonRecessedPanel(
-                    title = stringResource(R.string.fb_images),
-                    meta = stringResource(R.string.fb_device),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) {
-                    EditorialActionGrid(
-                        actions = listOf(
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.fb_flash),
-                                subtitle = stringResource(R.string.device_tile_fb_flash_desc),
-                                icon = AppIcons.Install,
-                                accent = true,
-                                onClick = { onFastbootAction(FastbootPanel.Flash) },
+            // Panel 2: Editorial Action Tiles
+            if (isFastboot) {
+                item(key = "fastboot_actions") {
+                    HalcyonRecessedPanel(
+                        title = stringResource(R.string.fb_images),
+                        meta = stringResource(R.string.fb_device),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        EditorialActionGrid(
+                            actions = listOf(
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.fb_flash),
+                                    subtitle = stringResource(R.string.device_tile_fb_flash_desc),
+                                    icon = AppIcons.Install,
+                                    accent = true,
+                                    onClick = { onFastbootAction(FastbootPanel.Flash) },
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.fb_boot),
+                                    subtitle = stringResource(R.string.device_tile_fb_boot_desc),
+                                    icon = AppIcons.Power,
+                                    accent = true,
+                                    onClick = { onFastbootAction(FastbootPanel.Boot) },
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.fb_archive),
+                                    subtitle = stringResource(R.string.device_tile_fb_archive_desc),
+                                    icon = MiuixIcons.Folder,
+                                    onClick = { onFastbootAction(FastbootPanel.Archive) },
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.fb_slot),
+                                    subtitle = stringResource(R.string.device_tile_fb_slot_desc),
+                                    icon = MiuixIcons.GridView,
+                                    onClick = {
+                                        onFastbootAction(FastbootPanel.Slot)
+                                        onRefreshClick()
+                                    },
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.fastboot_console_title),
+                                    subtitle = stringResource(R.string.device_tile_fb_shell_desc),
+                                    icon = AppIcons.Terminal,
+                                    onClick = onShellClick,
+                                ),
                             ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.fb_boot),
-                                subtitle = stringResource(R.string.device_tile_fb_boot_desc),
-                                icon = AppIcons.Power,
-                                accent = true,
-                                onClick = { onFastbootAction(FastbootPanel.Boot) },
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.fb_archive),
-                                subtitle = stringResource(R.string.device_tile_fb_archive_desc),
-                                icon = MiuixIcons.Folder,
-                                onClick = { onFastbootAction(FastbootPanel.Archive) },
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.fb_slot),
-                                subtitle = stringResource(R.string.device_tile_fb_slot_desc),
-                                icon = MiuixIcons.GridView,
-                                onClick = {
-                                    onFastbootAction(FastbootPanel.Slot)
-                                    onRefreshClick()
-                                },
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.fastboot_console_title),
-                                subtitle = stringResource(R.string.device_tile_fb_shell_desc),
-                                icon = AppIcons.Terminal,
-                                onClick = onShellClick,
-                            ),
-                        ),
-                    )
+                        )
+                    }
                 }
-            }
-        } else {
-            item(key = "quick_actions") {
-                HalcyonRecessedPanel(
-                    title = stringResource(R.string.device_console_tools),
-                    meta = stringResource(R.string.device_console_tools_hint),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) {
-                    EditorialActionGrid(
-                        actions = listOf(
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_apps),
-                                subtitle = stringResource(R.string.device_tile_apps_desc),
-                                icon = MiuixIcons.GridView,
-                                accent = true,
-                                onClick = onAppsClick,
+            } else {
+                item(key = "quick_actions") {
+                    HalcyonRecessedPanel(
+                        title = stringResource(R.string.device_console_tools),
+                        meta = stringResource(R.string.device_console_tools_hint),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        EditorialActionGrid(
+                            actions = listOf(
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_apps),
+                                    subtitle = stringResource(R.string.device_tile_apps_desc),
+                                    icon = MiuixIcons.GridView,
+                                    accent = true,
+                                    onClick = onAppsClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_vehicle_center),
+                                    subtitle = stringResource(R.string.device_tile_center_desc),
+                                    icon = AppIcons.CarLibrary,
+                                    accent = true,
+                                    onClick = onVehicleCenterClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_performance),
+                                    subtitle = stringResource(R.string.device_tile_perf_desc),
+                                    icon = AppIcons.Performance,
+                                    accent = true,
+                                    onClick = onPerformanceClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.nav_shell),
+                                    subtitle = stringResource(R.string.device_tile_shell_desc),
+                                    icon = AppIcons.Terminal,
+                                    onClick = onShellClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_file_manage),
+                                    subtitle = stringResource(R.string.device_tile_files_desc),
+                                    icon = MiuixIcons.Folder,
+                                    onClick = onFilesClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_install_apk),
+                                    subtitle = stringResource(R.string.device_tile_install_desc),
+                                    icon = AppIcons.Install,
+                                    onClick = onInstallClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.nav_screenshot),
+                                    subtitle = stringResource(R.string.device_tile_screenshot_desc),
+                                    icon = MiuixIcons.ScreenCapture,
+                                    onClick = onScreenshotClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_system_log),
+                                    subtitle = stringResource(R.string.device_tile_logs_desc),
+                                    icon = MiuixIcons.Notes,
+                                    onClick = onLogsClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_mirror),
+                                    subtitle = stringResource(R.string.device_tile_mirror_desc),
+                                    icon = MiuixIcons.ScreenMirroring,
+                                    onClick = onMirrorClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_remote),
+                                    subtitle = stringResource(R.string.device_tile_remote_desc),
+                                    icon = AppIcons.Remote,
+                                    onClick = onRemoteClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.nav_local_apps),
+                                    subtitle = stringResource(R.string.device_tile_local_apps_desc),
+                                    icon = AppIcons.DeviceApps,
+                                    onClick = onLocalAppsClick,
+                                ),
+                                HalcyonActionSpec(
+                                    title = stringResource(R.string.action_download_online),
+                                    subtitle = stringResource(R.string.device_tile_download_desc),
+                                    icon = MiuixIcons.Download,
+                                    onClick = onDownloadClick,
+                                ),
                             ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_vehicle_center),
-                                subtitle = stringResource(R.string.device_tile_center_desc),
-                                icon = AppIcons.CarLibrary,
-                                accent = true,
-                                onClick = onVehicleCenterClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_performance),
-                                subtitle = stringResource(R.string.device_tile_perf_desc),
-                                icon = AppIcons.Performance,
-                                accent = true,
-                                onClick = onPerformanceClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.nav_shell),
-                                subtitle = stringResource(R.string.device_tile_shell_desc),
-                                icon = AppIcons.Terminal,
-                                onClick = onShellClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_file_manage),
-                                subtitle = stringResource(R.string.device_tile_files_desc),
-                                icon = MiuixIcons.Folder,
-                                onClick = onFilesClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_install_apk),
-                                subtitle = stringResource(R.string.device_tile_install_desc),
-                                icon = AppIcons.Install,
-                                onClick = onInstallClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.nav_screenshot),
-                                subtitle = stringResource(R.string.device_tile_screenshot_desc),
-                                icon = MiuixIcons.ScreenCapture,
-                                onClick = onScreenshotClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_system_log),
-                                subtitle = stringResource(R.string.device_tile_logs_desc),
-                                icon = MiuixIcons.Notes,
-                                onClick = onLogsClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_mirror),
-                                subtitle = stringResource(R.string.device_tile_mirror_desc),
-                                icon = MiuixIcons.ScreenMirroring,
-                                onClick = onMirrorClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_remote),
-                                subtitle = stringResource(R.string.device_tile_remote_desc),
-                                icon = AppIcons.Remote,
-                                onClick = onRemoteClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.nav_local_apps),
-                                subtitle = stringResource(R.string.device_tile_local_apps_desc),
-                                icon = AppIcons.DeviceApps,
-                                onClick = onLocalAppsClick,
-                            ),
-                            HalcyonActionSpec(
-                                title = stringResource(R.string.action_download_online),
-                                subtitle = stringResource(R.string.device_tile_download_desc),
-                                icon = MiuixIcons.Download,
-                                onClick = onDownloadClick,
-                            ),
-                        ),
-                    )
+                        )
+                    }
                 }
             }
         }
     }
 
-    // Legacy full-system-info dialog accessible from tapping hero title
+    // Full-system-info dialog accessible from tapping hero title when connected
     DeviceInfoDialog(
         visible = showInfoDialog && isConnected,
         uiState = uiState,
@@ -714,11 +734,9 @@ private fun HalcyonHeroHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Top bar row inside Hero
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -730,8 +748,8 @@ private fun HalcyonHeroHeader(
                 style = MiuixTheme.textStyles.body2,
                 fontWeight = FontWeight.SemiBold,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroActionIconButton(
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                HalcyonHeroIconButton(
                     enabled = !uiState.refreshing && isConnected,
                     onClick = onRefreshClick,
                 ) {
@@ -761,22 +779,29 @@ private fun HalcyonHeroHeader(
                     PopupAnchor {
                         OverlayIconDropdownMenu(
                             entry = entries,
-                            modifier = Modifier.semantics { contentDescription = rebootLabel },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = rebootLabel },
                         ) {
                             Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector = AppIcons.Power,
-                                    contentDescription = rebootLabel,
-                                    tint = colors.onHero,
-                                    modifier = Modifier.size(17.dp),
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.10f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Power,
+                                        contentDescription = rebootLabel,
+                                        tint = colors.onHero,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -784,34 +809,16 @@ private fun HalcyonHeroHeader(
             }
         }
 
-        // Status pill row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(AppDimens.PillRadius))
-                    .background(pillBg)
-                    .border(1.dp, pillFg.copy(alpha = 0.3f), RoundedCornerShape(AppDimens.PillRadius))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(pillFg),
-                )
-                Text(
-                    text = pillText,
-                    color = pillFg,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+            HalcyonStatusPill(
+                text = pillText,
+                foregroundColor = pillFg,
+                backgroundColor = pillBg,
+            )
             if (elapsedMillis != null) {
                 Text(
                     text = stringResource(R.string.device_console_cached_ms, elapsedMillis),
@@ -824,7 +831,6 @@ private fun HalcyonHeroHeader(
             }
         }
 
-        // Vehicle / Device Headline
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -840,8 +846,8 @@ private fun HalcyonHeroHeader(
             Text(
                 text = heroTitle,
                 color = colors.onHero,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
+                fontSize = 21.sp,
+                lineHeight = 26.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.4).sp,
                 maxLines = 2,
@@ -850,7 +856,7 @@ private fun HalcyonHeroHeader(
             Text(
                 text = heroSubtitle,
                 color = colors.onHeroSecondary,
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -860,89 +866,25 @@ private fun HalcyonHeroHeader(
 }
 
 @Composable
-private fun HeroActionIconButton(
-    enabled: Boolean,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.08f))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-    }
-}
-
-@Composable
-private fun HalcyonRecessedPanel(
-    title: String,
-    modifier: Modifier = Modifier,
-    meta: String? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val colors = CarAdbTheme.colors
-    val shape = RoundedCornerShape(AppDimens.PanelRadius)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(colors.surfaceSunk)
-            .border(BorderStroke(1.dp, colors.border), shape)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = title,
-                color = colors.text,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.2).sp,
-            )
-            if (!meta.isNullOrBlank()) {
-                Text(
-                    text = meta,
-                    color = colors.text3,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        content()
-    }
-}
-
-@Composable
 private fun DeviceOverviewCard(
     uiState: DeviceUiState,
+    presentation: DeviceSessionPresentation,
     vehicleState: VehicleSessionState,
-    matchedProfileId: String?,
     specsExpanded: Boolean,
     onToggleSpecs: () -> Unit,
+    onGoConnectClick: () -> Unit,
     onVehicleCenterClick: () -> Unit,
     onOpenProfileClick: (() -> Unit)?,
     onToggleVehicleProbe: () -> Unit,
+    onRetryRead: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = CarAdbTheme.colors
-    val isConnected = uiState.connectionState == ConnectionState.Connected
-    val isFastboot = isConnected && uiState.sessionKind == AdbSessionKind.UsbFastboot
-    val snapshot = vehicleState.snapshot
+    val isConnected = presentation.isConnected
+    val isFastboot = presentation.isFastboot
+    val snapshot = presentation.read.snapshot ?: vehicleState.snapshot
     val cardShape = RoundedCornerShape(AppDimens.CardRadius)
+    val unavailable = stringResource(R.string.vehicle_unavailable)
 
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
@@ -955,7 +897,26 @@ private fun DeviceOverviewCard(
             .background(colors.surface)
             .border(BorderStroke(1.dp, colors.border), cardShape),
     ) {
-        // Halcyon Inset Status Tile (billing-tile pattern)
+        if (!isConnected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                EmptyState(
+                    title = stringResource(R.string.device_console_offline_title),
+                    message = stringResource(R.string.device_console_offline_desc),
+                    actionLabel = stringResource(R.string.halcyon_go_connect),
+                    onAction = onGoConnectClick,
+                    actionTestTag = "device_offline_go_connect",
+                    modifier = Modifier.widthIn(max = 480.dp),
+                )
+            }
+            return@Column
+        }
+
+        // Inset Protection / Match / Read-state Tile
         val insetShape = RoundedCornerShape(AppDimens.ControlRadius)
         Column(
             modifier = Modifier
@@ -964,7 +925,7 @@ private fun DeviceOverviewCard(
                 .clip(insetShape)
                 .background(Brush.verticalGradient(listOf(colors.insetTileTop, colors.insetTileBottom)))
                 .border(BorderStroke(1.dp, colors.border), insetShape)
-                .padding(14.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -973,10 +934,10 @@ private fun DeviceOverviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = when {
-                        isFastboot -> stringResource(R.string.device_console_fastboot_guard_title)
-                        isConnected -> stringResource(R.string.device_console_guard_title)
-                        else -> stringResource(R.string.device_console_offline_title)
+                    text = if (isFastboot) {
+                        stringResource(R.string.device_console_fastboot_guard_title)
+                    } else {
+                        stringResource(R.string.device_console_guard_title)
                     },
                     color = colors.text,
                     fontSize = 13.5.sp,
@@ -986,19 +947,96 @@ private fun DeviceOverviewCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 CarAdbRiskBadge(level = if (isFastboot) CommandRisk.R3 else CommandRisk.R0)
             }
+
             Text(
-                text = when {
-                    isFastboot -> stringResource(R.string.device_console_fastboot_guard_desc)
-                    isConnected -> stringResource(R.string.device_console_guard_desc)
-                    else -> stringResource(R.string.device_console_offline_desc)
+                text = if (isFastboot) {
+                    stringResource(R.string.device_console_fastboot_guard_desc)
+                } else {
+                    stringResource(R.string.device_console_guard_desc)
                 },
                 color = colors.text2,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
             )
-            if (isConnected && !isFastboot) {
+
+            // Candidate hint when PossibleMatches (never claims confirmed match)
+            if (!isFastboot && presentation.match.kind == VehicleMatchStatusKind.POSSIBLE_CANDIDATES) {
+                val names = presentation.match.candidates.take(2).joinToString(" / ") { it.profileTitle }
+                    .ifBlank { stringResource(R.string.home_badge_candidates) }
+                Text(
+                    text = stringResource(R.string.device_match_candidates_hint, names),
+                    color = colors.warning,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                )
+            }
+
+            // Explicit Read State notice (IDLE / REFRESHING / PARTIAL / EMPTY / FAILED)
+            if (!isFastboot && vehicleState.sessionId != null) {
+                val read = presentation.read
+                val readNote = when (read.kind) {
+                    VehicleReadStatusKind.IDLE -> stringResource(R.string.device_read_status_idle)
+                    VehicleReadStatusKind.REFRESHING -> {
+                        val prev = read.lastSuccessfulAtMillis?.let(::formatClockUs)
+                        if (prev != null) {
+                            stringResource(R.string.device_read_status_refreshing_prev, prev)
+                        } else {
+                            stringResource(R.string.device_read_status_refreshing)
+                        }
+                    }
+                    VehicleReadStatusKind.READY_PARTIAL -> stringResource(
+                        R.string.device_read_status_partial,
+                        read.succeededFieldCount,
+                        read.failedFieldCount,
+                    )
+                    VehicleReadStatusKind.READY_NO_VALID_FIELDS -> stringResource(R.string.device_read_status_empty)
+                    VehicleReadStatusKind.FAILED -> {
+                        val reason = read.failureReason ?: stringResource(R.string.device_read_failed_default)
+                        val prev = read.lastSuccessfulAtMillis?.let(::formatClockUs)
+                        if (prev != null) {
+                            stringResource(R.string.device_read_status_failed_prev, reason, prev)
+                        } else {
+                            stringResource(R.string.device_read_status_failed, reason)
+                        }
+                    }
+                    VehicleReadStatusKind.READY_SUCCESS,
+                    VehicleReadStatusKind.NOT_CONNECTED,
+                    -> null
+                }
+                if (readNote != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = readNote,
+                            color = when (read.kind) {
+                                VehicleReadStatusKind.FAILED -> colors.danger
+                                VehicleReadStatusKind.READY_PARTIAL,
+                                VehicleReadStatusKind.READY_NO_VALID_FIELDS,
+                                -> colors.warning
+                                else -> colors.text2
+                            },
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (read.kind == VehicleReadStatusKind.FAILED) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            HalcyonPillButton(
+                                text = stringResource(R.string.action_retry),
+                                onClick = onRetryRead,
+                                primary = false,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!isFastboot) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     HalcyonPillButton(
@@ -1007,12 +1045,15 @@ private fun DeviceOverviewCard(
                         onClick = onVehicleCenterClick,
                         modifier = Modifier.weight(1f),
                     )
-                    HalcyonPillButton(
-                        text = if (onOpenProfileClick != null && matchedProfileId != null) {
+                    val secondaryLabel = when {
+                        onOpenProfileClick != null && presentation.match.isConfirmedMatch ->
                             stringResource(R.string.device_console_open_profile)
-                        } else {
-                            stringResource(R.string.device_console_vehicle_detail)
-                        },
+                        onOpenProfileClick != null && presentation.match.kind == VehicleMatchStatusKind.POSSIBLE_CANDIDATES ->
+                            stringResource(R.string.home_action_choose_profile)
+                        else -> stringResource(R.string.device_console_vehicle_detail)
+                    }
+                    HalcyonPillButton(
+                        text = secondaryLabel,
                         primary = false,
                         onClick = onOpenProfileClick ?: onToggleVehicleProbe,
                         modifier = Modifier.weight(1f),
@@ -1021,8 +1062,8 @@ private fun DeviceOverviewCard(
             }
         }
 
-        // Dual Conic Rings (Data Partition + System Memory)
-        if (isConnected && !isFastboot) {
+        // Dual Shared Conic Rings (Data Partition + System Memory) when ADB connected
+        if (!isFastboot) {
             val storageRing = remember(snapshot?.storage) { DeviceConsoleMetrics.storageRing(snapshot?.storage) }
             val memoryRing = remember(snapshot?.memoryTotal, snapshot?.memoryAvailable) {
                 DeviceConsoleMetrics.memoryRing(snapshot?.memoryTotal, snapshot?.memoryAvailable)
@@ -1030,18 +1071,26 @@ private fun DeviceOverviewCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 14.dp),
+                    .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                HalcyonMetricRingItem(
+                HalcyonMetricRing(
                     title = stringResource(R.string.device_console_data_partition),
-                    summary = storageRing,
+                    primaryText = storageRing.totalLabel?.let { stringResource(R.string.device_console_total_fmt, it) }
+                        ?: unavailable,
+                    secondaryText = storageRing.availableLabel?.let { stringResource(R.string.device_console_available_fmt, it) }
+                        ?: "—",
+                    fraction = storageRing.usedFraction,
                     dashedTrack = false,
                     modifier = Modifier.weight(1f),
                 )
-                HalcyonMetricRingItem(
+                HalcyonMetricRing(
                     title = stringResource(R.string.device_console_system_memory),
-                    summary = memoryRing,
+                    primaryText = memoryRing.totalLabel?.let { stringResource(R.string.device_console_total_fmt, it) }
+                        ?: unavailable,
+                    secondaryText = memoryRing.availableLabel?.let { stringResource(R.string.device_console_available_fmt, it) }
+                        ?: "—",
+                    fraction = memoryRing.usedFraction,
                     dashedTrack = true,
                     modifier = Modifier.weight(1f),
                 )
@@ -1057,198 +1106,123 @@ private fun DeviceOverviewCard(
                 R.string.fastboot_slot,
                 R.string.fastboot_mode,
             )
-            val unavailable = stringResource(R.string.fastboot_not_provided)
+            val fbUnavailable = stringResource(R.string.fastboot_not_provided)
             FastbootDeviceSummary.Variables.zip(labels).map { (key, labelRes) ->
                 val raw = uiState.fastbootSummary?.values?.get(key)
                 val value = if (key == "is-userspace") {
                     when (raw) {
                         "yes" -> "fastbootd"
                         "no" -> "Bootloader"
-                        else -> unavailable
+                        else -> fbUnavailable
                     }
                 } else {
-                    raw ?: unavailable
+                    raw ?: fbUnavailable
                 }
                 stringResource(labelRes) to value
             }
         } else {
-            val androidText = buildString {
-                append(snapshot?.androidVersion ?: uiState.info.androidVersion)
-                val sdkText = snapshot?.sdk?.toString() ?: uiState.info.sdk
-                if (sdkText.isNotBlank()) append(" · SDK $sdkText")
-            }
+            val androidVer = DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.androidVersion ?: uiState.info.androidVersion)
+            val sdkVer = snapshot?.sdk?.toString()
+                ?: DeviceSessionPresentationMapper.formatValueOrDash(uiState.info.sdk).takeIf { it != "—" }
+            val androidText = if (sdkVer != null && androidVer != "—") "$androidVer · SDK $sdkVer" else androidVer
+            val abiRaw = DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.abiList?.substringBefore(',') ?: uiState.info.abi)
             val abiText = buildString {
-                val cores = snapshot?.presentCores
-                if (cores != null) append("$cores · ")
-                append(snapshot?.abiList?.substringBefore(',') ?: uiState.info.abi)
+                snapshot?.presentCores?.let { append("$it · ") }
+                append(abiRaw)
             }
+            val resRaw = DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.physicalSize ?: uiState.info.resolution)
             val resText = buildString {
-                append(snapshot?.physicalSize ?: uiState.info.resolution)
-                val dpi = snapshot?.physicalDensity
-                if (dpi != null) append(" · $dpi dpi")
+                append(resRaw)
+                snapshot?.physicalDensity?.let { append(" · $it dpi") }
             }
             listOf(
                 stringResource(R.string.device_info_android_version) to androidText,
                 "ABI" to abiText,
                 stringResource(R.string.device_info_resolution) to resText,
-                stringResource(R.string.device_info_security_patch) to uiState.info.securityPatch,
-                stringResource(R.string.device_info_model) to (snapshot?.model ?: uiState.info.model),
-                stringResource(R.string.device_info_battery) to uiState.info.battery,
-                stringResource(R.string.device_info_brand) to uiState.info.brand,
-                stringResource(R.string.device_info_manufacturer) to (snapshot?.manufacturer ?: uiState.info.manufacturer),
-                stringResource(R.string.device_info_device) to (snapshot?.device ?: uiState.info.device),
-                stringResource(R.string.device_info_build) to uiState.info.buildId,
-                "SDK" to (snapshot?.sdk?.toString() ?: uiState.info.sdk),
+                stringResource(R.string.device_info_security_patch) to DeviceSessionPresentationMapper.formatValueOrDash(uiState.info.securityPatch),
+                stringResource(R.string.device_info_model) to DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.model ?: uiState.info.model),
+                stringResource(R.string.device_info_battery) to DeviceSessionPresentationMapper.formatValueOrDash(uiState.info.battery),
+                stringResource(R.string.device_info_brand) to DeviceSessionPresentationMapper.formatValueOrDash(uiState.info.brand),
+                stringResource(R.string.device_info_manufacturer) to DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.manufacturer ?: uiState.info.manufacturer),
+                stringResource(R.string.device_info_device) to DeviceSessionPresentationMapper.formatValueOrDash(snapshot?.device ?: uiState.info.device),
+                stringResource(R.string.device_info_build) to DeviceSessionPresentationMapper.formatValueOrDash(uiState.info.buildId),
+                "SDK" to (sdkVer ?: "—"),
             )
         }
 
-        if (isConnected) {
-            val visibleSpecs = if (!isFastboot && !specsExpanded) specs.take(6) else specs
-            HorizontalDivider(thickness = 1.dp, color = colors.border)
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
-                visibleSpecs.forEachIndexed { idx, (label, value) ->
-                    val copiedText = stringResource(R.string.device_console_spec_copied, label, value)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                scope.launch {
-                                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, value)))
-                                    Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                            .padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            text = label,
-                            color = colors.text2,
-                            fontSize = 12.5.sp,
-                            modifier = Modifier.weight(0.95f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = value,
-                            color = colors.text,
-                            fontSize = 12.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = if (idx == visibleSpecs.lastIndex) FontWeight.SemiBold else FontWeight.Medium,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.weight(1.25f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (idx < visibleSpecs.lastIndex) {
-                        HorizontalDivider(thickness = 0.5.dp, color = colors.border)
-                    }
-                }
-            }
-
-            if (!isFastboot && specs.size > 6) {
-                HorizontalDivider(thickness = 1.dp, color = colors.border)
-                Box(
+        val visibleSpecs = if (!isFastboot && !specsExpanded) specs.take(4) else specs
+        HorizontalDivider(thickness = 1.dp, color = colors.border)
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
+            visibleSpecs.forEachIndexed { idx, (label, value) ->
+                val copiedText = stringResource(R.string.device_console_spec_copied, label, value)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(colors.insetTileTop)
-                        .clickable(role = Role.Button, onClick = onToggleSpecs)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
+                        .defaultMinSize(minHeight = 40.dp)
+                        .clickable {
+                            scope.launch {
+                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, value)))
+                                Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = if (specsExpanded) {
-                            stringResource(R.string.device_console_collapse_specs)
-                        } else {
-                            stringResource(R.string.device_console_expand_specs, specs.size)
-                        },
-                        color = colors.accentText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = label,
+                        color = colors.text2,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.weight(0.95f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    Text(
+                        text = value,
+                        color = colors.text,
+                        fontSize = 12.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = if (idx == visibleSpecs.lastIndex) FontWeight.SemiBold else FontWeight.Medium,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1.25f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (idx < visibleSpecs.lastIndex) {
+                    HorizontalDivider(thickness = 0.5.dp, color = colors.border)
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun HalcyonMetricRingItem(
-    title: String,
-    summary: MetricRingSummary,
-    dashedTrack: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = CarAdbTheme.colors
-    val unavailable = stringResource(R.string.vehicle_unavailable)
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Canvas(modifier = Modifier.size(50.dp)) {
-            val strokePx = 6.dp.toPx()
-            val inset = strokePx / 2f
-            val arcSize = Size(size.width - strokePx, size.height - strokePx)
-            val topLeft = Offset(inset, inset)
-            drawArc(
-                color = colors.border,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(
-                    width = strokePx,
-                    pathEffect = if (dashedTrack) PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f) else null,
-                ),
-            )
-            val fraction = summary.usedFraction
-            if (fraction != null && fraction > 0f) {
-                drawArc(
-                    color = colors.accent,
-                    startAngle = -90f,
-                    sweepAngle = 360f * fraction,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+        if (!isFastboot && specs.size > 4) {
+            HorizontalDivider(thickness = 1.dp, color = colors.border)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .background(colors.insetTileTop)
+                    .clickable(role = Role.Button, onClick = onToggleSpecs)
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (specsExpanded) {
+                        stringResource(R.string.device_console_collapse_specs)
+                    } else {
+                        stringResource(R.string.device_console_expand_specs, specs.size)
+                    },
+                    color = colors.accentText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                color = colors.text,
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = summary.totalLabel?.let { stringResource(R.string.device_console_total_fmt, it) } ?: unavailable,
-                color = colors.text2,
-                fontSize = 11.5.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = summary.availableLabel?.let { stringResource(R.string.device_console_available_fmt, it) } ?: "--",
-                color = colors.text3,
-                fontSize = 11.5.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
 
 @Composable
 private fun HeartbeatSnapshotCard(
-    isConnected: Boolean,
     heartbeat: HeartbeatMetrics,
     nowMillis: Long,
     onPerformanceClick: () -> Unit,
@@ -1256,15 +1230,17 @@ private fun HeartbeatSnapshotCard(
 ) {
     val colors = CarAdbTheme.colors
     val shape = RoundedCornerShape(AppDimens.CardRadius)
-    val bars = remember(heartbeat.lastLatencyMillis, isConnected) {
-        DeviceConsoleMetrics.sessionBars(heartbeat.lastLatencyMillis, isConnected)
+    val bars = remember(heartbeat.lastLatencyMillis) {
+        DeviceConsoleMetrics.sessionBars(heartbeat.lastLatencyMillis, connected = true)
     }
+    if (bars.isEmpty()) return
+
     val durationText = remember(heartbeat.connectedAtMillis, nowMillis) {
         DeviceConsoleMetrics.formatDuration(heartbeat.connectedDurationMillis(nowMillis))
     }
     val latencyText = heartbeat.lastLatencyMillis?.let {
         stringResource(R.string.device_console_latency_ms, it)
-    } ?: "--"
+    } ?: "—"
 
     Column(
         modifier = modifier
@@ -1275,11 +1251,10 @@ private fun HeartbeatSnapshotCard(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Mini bar chart with dashed average line & floating dark tooltip pill
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp),
+                .height(88.dp),
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val avgY = size.height * 0.48f
@@ -1298,7 +1273,7 @@ private fun HeartbeatSnapshotCard(
                     val barHeight = usableHeight * ratio
                     val left = index * slotWidth + (slotWidth - barWidth) / 2f
                     val top = size.height - barHeight
-                    val isPeak = index == barCount - 1 && isConnected
+                    val isPeak = index == barCount - 1
                     drawRoundRect(
                         color = if (isPeak) colors.accent else colors.chartGrid,
                         topLeft = Offset(left, top),
@@ -1307,23 +1282,21 @@ private fun HeartbeatSnapshotCard(
                     )
                 }
             }
-            if (isConnected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(colors.heroBottom)
-                        .border(1.dp, colors.border.copy(alpha = 0.4f), RoundedCornerShape(7.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = "RTT $latencyText",
-                        color = colors.onHero,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(colors.heroBottom)
+                    .border(1.dp, colors.border.copy(alpha = 0.4f), RoundedCornerShape(7.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = "RTT $latencyText",
+                    color = colors.onHero,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
 
@@ -1342,11 +1315,7 @@ private fun HeartbeatSnapshotCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = if (isConnected) {
-                        stringResource(R.string.device_console_snapshot_sub, durationText, latencyText)
-                    } else {
-                        stringResource(R.string.device_console_snapshot_idle)
-                    },
+                    text = stringResource(R.string.device_console_snapshot_sub, durationText, latencyText),
                     color = colors.text2,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
@@ -1361,38 +1330,6 @@ private fun HeartbeatSnapshotCard(
                 onClick = onPerformanceClick,
             )
         }
-    }
-}
-
-@Composable
-private fun HalcyonPillButton(
-    text: String,
-    primary: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = CarAdbTheme.colors
-    val shape = RoundedCornerShape(AppDimens.PillRadius)
-    val bg = if (primary) colors.brand else colors.surface
-    val fg = if (primary) colors.onBrand else colors.text
-    Box(
-        modifier = modifier
-            .heightIn(min = 36.dp)
-            .clip(shape)
-            .background(bg)
-            .then(if (!primary) Modifier.border(BorderStroke(1.dp, colors.border), shape) else Modifier)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = fg,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
@@ -1415,8 +1352,12 @@ private fun EditorialActionGrid(actions: List<HalcyonActionSpec>) {
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     rowItems.forEach { item ->
-                        HalcyonActionTile(
-                            spec = item,
+                        HalcyonEditorialTile(
+                            title = item.title,
+                            subtitle = item.subtitle,
+                            icon = item.icon,
+                            accent = item.accent,
+                            onClick = item.onClick,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1425,71 +1366,6 @@ private fun EditorialActionGrid(actions: List<HalcyonActionSpec>) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HalcyonActionTile(
-    spec: HalcyonActionSpec,
-    modifier: Modifier = Modifier,
-) {
-    val colors = CarAdbTheme.colors
-    val shape = RoundedCornerShape(AppDimens.CardRadius)
-    Column(
-        modifier = modifier
-            .heightIn(min = 104.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .border(BorderStroke(1.dp, colors.border), shape)
-            .clickable(role = Role.Button, onClick = spec.onClick)
-            .padding(13.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(if (spec.accent) colors.accentContainer else colors.surface2),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = spec.icon,
-                contentDescription = null,
-                tint = if (spec.accent) colors.accentText else colors.text,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = spec.title,
-                    color = colors.text,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = spec.subtitle,
-                    color = colors.text2,
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Text(
-                text = "↗",
-                color = colors.text3,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-            )
         }
     }
 }
@@ -1598,50 +1474,20 @@ private fun DeviceInfoDialog(visible: Boolean, uiState: DeviceUiState, onDismiss
     }
 }
 
-@Preview(name = "设备详情 - 未连接", showBackground = true, widthDp = 390)
-@Composable
-private fun DeviceContentDisconnectedPreview() {
-    AdbManagerTheme {
-        DeviceContent(
-            uiState = DeviceUiState(),
-            onAppsClick = {},
-            onLocalAppsClick = {},
-            onInstallClick = {},
-            onDownloadClick = {},
-            onFilesClick = {},
-            onScreenshotClick = {},
-            onShellClick = {},
-            onRemoteClick = {},
-            onMirrorClick = {},
-            onLogsClick = {},
-            onPerformanceClick = {},
-            onRefreshClick = {},
-            onReboot = {},
-        )
-    }
+private fun formatClockUs(millis: Long): String {
+    if (millis <= 0L) return "--:--:--"
+    return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(millis))
 }
 
-@Preview(name = "设备详情 - 已连接", showBackground = true, widthDp = 390)
+@Preview(name = "Device Offline", showBackground = true, widthDp = 390)
 @Composable
-private fun DeviceContentConnectedPreview() {
+private fun DeviceContentOfflinePreview() {
     AdbManagerTheme {
         DeviceContent(
             uiState = DeviceUiState(
-                deviceName = "2021 款哈弗 H6 国潮版",
-                connectionState = ConnectionState.Connected,
-                sessionKind = AdbSessionKind.UsbAdb,
-                info = DeviceInfo(
-                    brand = "Great_Wall",
-                    manufacturer = "Great_Wall",
-                    model = "Motors-CQ9056",
-                    device = "g6sa",
-                    androidVersion = "8.1.0",
-                    sdk = "27",
-                    abi = "arm64-v8a",
-                    securityPatch = "2020-08-05",
-                    resolution = "1920 x 720",
-                    battery = "ACC 供电",
-                ),
+                deviceName = "No device selected",
+                connectionState = ConnectionState.Disconnected,
+                info = DeviceInfo("", "", "", "", "", "", "", "", "", "", ""),
             ),
             onAppsClick = {},
             onLocalAppsClick = {},
@@ -1653,7 +1499,6 @@ private fun DeviceContentConnectedPreview() {
             onRemoteClick = {},
             onMirrorClick = {},
             onLogsClick = {},
-            onPerformanceClick = {},
             onRefreshClick = {},
             onReboot = {},
         )

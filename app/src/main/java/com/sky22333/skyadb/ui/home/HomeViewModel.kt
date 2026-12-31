@@ -17,18 +17,19 @@ import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.DeviceInfo
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.repository.AdbRepository
+import com.sky22333.skyadb.ui.state.ConnectionStatusKind
+import com.sky22333.skyadb.ui.state.DeviceSessionPresentation
+import com.sky22333.skyadb.ui.state.DeviceSessionPresentationMapper
 import com.sky22333.skyadb.usb.UsbConnectionPhase
 import com.sky22333.skyadb.usb.UsbConnectionStateMachine
 import com.sky22333.skyadb.usb.UsbOtgActions
 import com.sky22333.skyadb.usb.UsbOtgAttachment
 import com.sky22333.skyadb.usb.UsbOtgMode
 import com.sky22333.skyadb.usb.UsbPermissionEvent
-import com.sky22333.skyadb.vehicle.VehicleProfile
+import com.sky22333.skyadb.vehicle.VehicleReadState
 import com.sky22333.skyadb.vehicle.VehicleSnapshot
-import com.sky22333.skyadb.vehicle.library.ConnectedDeviceIdentity
-import com.sky22333.skyadb.vehicle.library.VehicleLibraryMatcher
 import com.sky22333.skyadb.vehicle.library.VehicleLibraryRepository
-import com.sky22333.skyadb.vehicle.library.VehicleMatchResult
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import com.sky22333.skyadb.validation.NetworkInputValidator
 import kotlinx.coroutines.Job
@@ -66,17 +67,21 @@ data class HomeUiState(
     val sessionKind: AdbSessionKind = AdbSessionKind.None,
     val matchedProfileId: String? = null,
     val matchedProfileTitle: String? = null,
+    val sessionPresentation: DeviceSessionPresentation = DeviceSessionPresentation(),
     val statusDetail: String? = null,
 )
 
 class HomeViewModel(
     private val adbRepository: AdbRepository = AppServices.adbRepository,
-    private val settingsStore: AppSettingsStore = AppServices.settingsStore,
-    private val usbActions: UsbOtgActions = AppServices.usbOtgActions,
+    private val settingsStore: AppSettingsStore? = AppServices.settingsStore,
+    private val usbActions: UsbOtgActions? = AppServices.usbOtgActions,
     private val attachments: StateFlow<List<UsbOtgAttachment>> = AppServices.usbOtgHost.attachments,
     private val vehicleLibraryRepository: VehicleLibraryRepository = AppServices.vehicleLibraryRepository,
+    workScopeOverride: CoroutineScope? = null,
+    initialState: HomeUiState? = null,
 ) : ViewModel() {
-    private val state = MutableStateFlow(HomeUiState())
+    private val workScope: CoroutineScope = workScopeOverride ?: viewModelScope
+    private val state = MutableStateFlow(initialState ?: HomeUiState())
     val uiState: StateFlow<HomeUiState> = state.asStateFlow()
 
     private var connectionJob: Job? = null
@@ -85,15 +90,28 @@ class HomeViewModel(
     private val usbStateMachine = UsbConnectionStateMachine()
 
     private var hadActiveConnection = false
+    private var catalogLoaded = false
+    private var latestReadState: VehicleReadState = VehicleReadState()
 
     init {
-        viewModelScope.launch {
+        workScope.launch {
             vehicleLibraryRepository.loadIfNeeded()
+            catalogLoaded = true
+            updatePresentation()
         }
-        viewModelScope.launch {
+        workScope.launch {
+            vehicleLibraryRepository.catalog.collect { loaded ->
+                if (loaded.profiles.isNotEmpty()) {
+                    catalogLoaded = true
+                }
+                updatePresentation()
+            }
+        }
+        workScope.launch {
             adbRepository.recentDevices.collect { devices ->
                 val activeDevice = devices.firstOrNull { it.connectionState == ConnectionState.Connected }
-                val isConnected = activeDevice != null || adbRepository.sessionKind() != AdbSessionKind.None
+                val currentSessionKind = adbRepository.sessionKind()
+                val isConnected = activeDevice != null || currentSessionKind != AdbSessionKind.None
                 if (isConnected) hadActiveConnection = true
                 val offlineDevice = devices.firstOrNull { it.connectionState == ConnectionState.Offline }
                 val nextPhase = when {
@@ -108,35 +126,48 @@ class HomeViewModel(
                         recentDevices = devices,
                         canDisconnect = isConnected,
                         connectedDevice = activeDevice,
-                        sessionKind = adbRepository.sessionKind(),
+                        sessionKind = currentSessionKind,
                         connectionPhase = nextPhase,
+                        vehicleSnapshot = if (isConnected) state.value.vehicleSnapshot else null,
                     )
+                updatePresentation()
             }
         }
-        viewModelScope.launch {
+        workScope.launch {
             adbRepository.selectedDeviceInfo.collect { info ->
                 state.value = state.value.copy(deviceInfo = info)
-                updateMatchedProfile()
+                updatePresentation()
             }
         }
-        viewModelScope.launch {
+        workScope.launch {
             adbRepository.currentVehicleSnapshot.collect { snap ->
                 state.value = state.value.copy(vehicleSnapshot = snap)
-                updateMatchedProfile()
+                updatePresentation()
             }
         }
-        viewModelScope.launch {
+        workScope.launch {
+            adbRepository.currentVehicleReadState.collect { readState ->
+                latestReadState = readState
+                updatePresentation()
+            }
+        }
+        workScope.launch {
             adbRepository.lastConnectDurationMillis.collect { duration ->
                 state.value = state.value.copy(connectDurationMillis = duration)
             }
         }
-        viewModelScope.launch {
+        workScope.launch {
             adbRepository.vehicleSessionId.collect { sid ->
-                state.value = state.value.copy(vehicleSessionId = sid)
+                val currentSnap = state.value.vehicleSnapshot?.takeIf { sid != null && it.sessionId == sid }
+                state.value = state.value.copy(
+                    vehicleSessionId = sid,
+                    vehicleSnapshot = currentSnap,
+                )
+                updatePresentation()
             }
         }
-        viewModelScope.launch {
-            settingsStore.settings.collect { settings ->
+        workScope.launch {
+            settingsStore?.settings?.collect { settings ->
                 val current = state.value
                 val validation = validateForm(current.endpoint, settings.defaultPort)
                 state.value = current.copy(
@@ -146,13 +177,13 @@ class HomeViewModel(
                 )
             }
         }
-        viewModelScope.launch {
+        workScope.launch {
             attachments.collect { devices ->
                 state.value = state.value.copy(usbAttachments = devices)
             }
         }
-        viewModelScope.launch {
-            usbActions.events.collect { event ->
+        workScope.launch {
+            usbActions?.events?.collect { event ->
                 when (event) {
                     is UsbPermissionEvent.Granted -> if (awaitingPermission(event.deviceName)) {
                         permissionTimeoutJob?.cancel()
@@ -178,6 +209,7 @@ class HomeViewModel(
                                         suggestion = appString(R.string.home_usb_permission_hint),
                                     ),
                             )
+                        updatePresentation()
                     }
                     is UsbPermissionEvent.Detached -> onUsbDeviceDetached(event.deviceName)
                 }
@@ -187,7 +219,7 @@ class HomeViewModel(
     }
 
     fun refreshUsbDevices() {
-        usbActions.refresh()
+        usbActions?.refresh()
     }
 
     fun onEndpointChanged(value: String) {
@@ -216,7 +248,7 @@ class HomeViewModel(
         TrialLog.record(TrialEvent.MANUAL)
         permissionAttempt = null
         connectionJob?.cancel()
-        viewModelScope.launch {
+        workScope.launch {
             adbRepository.disconnect()
             state.value =
                 state.value.copy(
@@ -234,6 +266,7 @@ class HomeViewModel(
                     operationStatus =
                         OperationStatus.Success(appString(R.string.home_disconnected)),
                 )
+            updatePresentation()
         }
     }
 
@@ -267,9 +300,10 @@ class HomeViewModel(
                         appString(R.string.home_connecting, validation.host, validation.port.toString())
                     ),
             )
+        updatePresentation()
 
         connectionJob?.cancel()
-        connectionJob = viewModelScope.launch {
+        connectionJob = workScope.launch {
             when (val result = adbRepository.connect(validation.host, requireNotNull(validation.port))) {
                 is AdbOperationResult.Success -> {
                     state.value =
@@ -283,6 +317,7 @@ class HomeViewModel(
                                     appString(R.string.home_connect_success, result.data)
                                 ),
                         )
+                    updatePresentation()
                 }
                 is AdbOperationResult.Failure -> {
                     val isAuthErr = result.message.contains("授权") || result.message.contains("权限") || result.cause is SecurityException
@@ -294,6 +329,7 @@ class HomeViewModel(
                             operationStatus =
                                 OperationStatus.Failed(result.message, result.suggestion),
                         )
+                    updatePresentation()
                 }
             }
         }
@@ -336,7 +372,7 @@ class HomeViewModel(
                     )
                 }
             }
-            usbActions.askPermission(deviceName)
+            usbActions?.askPermission(deviceName)
             return
         }
         connectUsbOtg(deviceName, sessionId)
@@ -399,8 +435,9 @@ class HomeViewModel(
                 operationStatus =
                     OperationStatus.Running(appString(R.string.home_usb_otg_connecting, modeLabel)),
             )
+        updatePresentation()
         connectionJob?.cancel()
-        connectionJob = viewModelScope.launch {
+        connectionJob = workScope.launch {
             when (val result = adbRepository.connectUsbOtg(deviceName)) {
                 is AdbOperationResult.Success -> {
                     if (usbStateMachine.current.sessionId != sessionId) return@launch
@@ -418,6 +455,7 @@ class HomeViewModel(
                                     appString(R.string.home_usb_connect_success, result.data)
                                 ),
                         )
+                    updatePresentation()
                 }
                 is AdbOperationResult.Failure -> {
                     if (usbStateMachine.current.sessionId != sessionId) return@launch
@@ -433,48 +471,43 @@ class HomeViewModel(
                             operationStatus =
                                 OperationStatus.Failed(result.message, result.suggestion),
                         )
+                    updatePresentation()
                 }
             }
         }
     }
 
-    private fun updateMatchedProfile() {
+    private fun updatePresentation() {
         val current = state.value
-        val snap = current.vehicleSnapshot
-        val info = current.deviceInfo
         val profiles = vehicleLibraryRepository.catalog.value.profiles
-        if (profiles.isEmpty()) {
-            if (snap?.profile == VehicleProfile.H6) {
-                state.value = current.copy(
-                    matchedProfileId = "CA-0001",
-                    matchedProfileTitle = "哈弗 H6（2018-2020 二代车机）",
-                )
+        val connectionKind = when (current.connectionPhase) {
+            HomeConnectionPhase.CONNECTED -> if (current.sessionKind == AdbSessionKind.UsbFastboot) {
+                ConnectionStatusKind.CONNECTED_FASTBOOT
+            } else {
+                ConnectionStatusKind.CONNECTED_ADB
             }
-            return
+            HomeConnectionPhase.CONNECTING -> ConnectionStatusKind.CONNECTING
+            HomeConnectionPhase.AUTH_FAILED -> ConnectionStatusKind.AUTH_FAILED
+            HomeConnectionPhase.LOST_OR_DISCONNECTED -> ConnectionStatusKind.LOST_OR_DISCONNECTED
+            HomeConnectionPhase.DISCONNECTED -> ConnectionStatusKind.DISCONNECTED
         }
-        val identity = ConnectedDeviceIdentity(
-            manufacturer = snap?.manufacturer ?: info.manufacturer,
-            model = snap?.model ?: info.model,
-            device = snap?.device ?: info.device,
-            brand = info.brand,
-            sdk = snap?.sdk ?: info.sdk.toIntOrNull(),
+        val presentation = DeviceSessionPresentationMapper.map(
+            connectionKind = connectionKind,
+            sessionKind = current.sessionKind,
+            fallbackLinkKind = current.connectedDevice?.linkKind,
+            connectedDeviceName = current.connectedDevice?.name,
+            deviceInfo = current.deviceInfo,
+            activeSessionId = current.vehicleSessionId,
+            readState = latestReadState,
+            snapshot = current.vehicleSnapshot,
+            catalogLoaded = catalogLoaded,
+            profiles = profiles,
         )
-        val matched = when (val res = VehicleLibraryMatcher.match(identity, profiles)) {
-            is VehicleMatchResult.Matched -> res.candidate
-            is VehicleMatchResult.PossibleMatches -> res.candidates.firstOrNull()
-            else -> null
-        }
-        if (matched != null) {
-            state.value = current.copy(
-                matchedProfileId = matched.profile.id,
-                matchedProfileTitle = matched.profile.displayTitle,
-            )
-        } else if (snap?.profile == VehicleProfile.H6) {
-            state.value = current.copy(
-                matchedProfileId = "CA-0001",
-                matchedProfileTitle = "哈弗 H6（2018-2020 二代车机）",
-            )
-        }
+        state.value = current.copy(
+            matchedProfileId = presentation.match.confirmedProfileId,
+            matchedProfileTitle = presentation.match.confirmedProfileTitle,
+            sessionPresentation = presentation,
+        )
     }
 
     private fun updateForm(endpoint: String) {

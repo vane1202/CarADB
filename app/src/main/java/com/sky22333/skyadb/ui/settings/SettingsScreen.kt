@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -55,6 +55,7 @@ import com.sky22333.skyadb.ui.components.Button
 import com.sky22333.skyadb.ui.components.CarAdbLogoMark
 import com.sky22333.skyadb.ui.components.HalcyonCurvedHeroBackdrop
 import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusBarSpacer
 import com.sky22333.skyadb.ui.components.HalcyonStatusPill
 import com.sky22333.skyadb.ui.components.PopupAnchor
 import com.sky22333.skyadb.ui.components.TextField
@@ -80,6 +81,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
+
+private val SettingsMaxContentWidth = 720.dp
 
 @Composable
 fun SettingsScreen(
@@ -124,212 +127,231 @@ private fun SettingsContent(
     var language by remember(configuration) { mutableStateOf(AppLanguage.current()) }
     var editing by rememberSaveable { mutableStateOf<SettingField?>(null) }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
             .testTag("settings_screen_root"),
-        contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 1. Curved Dark Halcyon Hero + Overlapping Network & Connection Settings Panel
-        item(key = "settings_hero_and_network") {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                HalcyonCurvedHeroBackdrop(height = 236.dp)
+        HalcyonStatusBarSpacer()
 
-                Column(modifier = Modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = AppDimens.ScreenPadding + bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // 1. Curved Dark Halcyon Hero + Centered Network Settings Panel
+            item(key = "settings_hero_and_network") {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    HalcyonCurvedHeroBackdrop(height = 192.dp)
+
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = SettingsMaxContentWidth)
+                                .fillMaxWidth()
+                                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            CarAdbLogoMark(
-                                size = 24.dp,
-                                primaryColor = colors.onHero,
-                                accentColor = colors.accent,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_title),
-                                color = colors.onHeroSecondary,
-                                style = MiuixTheme.textStyles.body2,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            HalcyonStatusPill(
-                                text = "Halcyon Console · DS 1.1",
-                                foregroundColor = Color(0xFF4AE8BC),
-                                backgroundColor = Color(0x2A00C896),
-                            )
-                            Text(
-                                text = BuildConfig.GIT_COMMIT,
-                                color = colors.onHeroSecondary,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                text = "CarADB",
-                                color = colors.onHero,
-                                fontSize = 22.sp,
-                                lineHeight = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.4).sp,
-                            )
-                            Text(
-                                text = "App v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · 默认只读车载调试",
-                                color = colors.onHeroSecondary,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    HalcyonRecessedPanel(
-                        title = "连接与网络配置",
-                        meta = "ADB · 局域网",
-                        modifier = Modifier.padding(horizontal = 12.dp),
-                    ) {
-                        SettingsCardGroup {
-                            SettingField.entries.forEachIndexed { index, field ->
-                                ArrowPreference(
-                                    title = stringResource(field.titleRes),
-                                    startAction = { PreferenceIcon(field.icon) },
-                                    endActions = {
-                                        Text(
-                                            text = field.displayValue(uiState),
-                                            modifier = Modifier.widthIn(max = 150.dp),
-                                            color = colors.text2,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 12.5.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                                    onClick = { editing = field },
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            ) {
+                                CarAdbLogoMark(
+                                    size = 24.dp,
+                                    primaryColor = colors.onHero,
+                                    accentColor = colors.accent,
                                 )
-                                if (index < SettingField.entries.lastIndex) {
-                                    HorizontalDivider(
-                                        thickness = 0.5.dp,
-                                        color = colors.border,
-                                        modifier = Modifier.padding(horizontal = 14.dp),
-                                    )
+                                Text(
+                                    text = stringResource(R.string.settings_title),
+                                    color = colors.onHeroSecondary,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                HalcyonStatusPill(
+                                    text = stringResource(R.string.settings_hero_mode_pill),
+                                    foregroundColor = Color(0xFF4AE8BC),
+                                    backgroundColor = Color(0x2A00C896),
+                                )
+                                Text(
+                                    text = BuildConfig.GIT_COMMIT,
+                                    color = colors.onHeroSecondary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    text = "CarADB",
+                                    color = colors.onHero,
+                                    fontSize = 21.sp,
+                                    lineHeight = 26.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.settings_hero_version_fmt,
+                                        BuildConfig.VERSION_NAME,
+                                        BuildConfig.VERSION_CODE,
+                                    ),
+                                    color = colors.onHeroSecondary,
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        SettingsCenteredSlot {
+                            HalcyonRecessedPanel(
+                                title = stringResource(R.string.settings_panel_network),
+                                meta = stringResource(R.string.settings_panel_network_meta),
+                            ) {
+                                SettingsCardGroup {
+                                    SettingField.entries.forEachIndexed { index, field ->
+                                        ArrowPreference(
+                                            title = stringResource(field.titleRes),
+                                            startAction = { PreferenceIcon(field.icon) },
+                                            endActions = {
+                                                Text(
+                                                    text = field.displayValue(uiState),
+                                                    modifier = Modifier.widthIn(max = 220.dp),
+                                                    color = colors.text2,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 12.5.sp,
+                                                    textAlign = TextAlign.End,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                            onClick = { editing = field },
+                                        )
+                                        if (index < SettingField.entries.lastIndex) {
+                                            HorizontalDivider(
+                                                thickness = 0.5.dp,
+                                                color = colors.border,
+                                                modifier = Modifier.padding(horizontal = 14.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // 2. Display & Experience Panel
-        item(key = "settings_display") {
-            HalcyonRecessedPanel(
-                title = "显示与交互体验",
-                meta = "画质 · 主题 · 语言",
-                modifier = Modifier.padding(horizontal = 12.dp),
-            ) {
-                SettingsCardGroup {
-                    PopupAnchor {
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.settings_mirror_quality_title),
-                            items = MirrorQualityPreset.entries.map { stringResource(it.labelRes) },
-                            selectedIndex = MirrorQualityPreset.entries.indexOf(uiState.mirrorQualityPreset),
-                            onSelectedIndexChange = { onMirrorQualityPresetSelected(MirrorQualityPreset.entries[it]) },
-                            startAction = { PreferenceIcon(MiuixIcons.Tune) },
-                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        )
-                    }
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = colors.border,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-                    PopupAnchor {
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.settings_theme_mode_title),
-                            items = ThemeMode.entries.map { stringResource(it.labelRes) },
-                            selectedIndex = ThemeMode.entries.indexOf(uiState.themeMode),
-                            onSelectedIndexChange = { onThemeModeSelected(ThemeMode.entries[it]) },
-                            startAction = { PreferenceIcon(MiuixIcons.Theme) },
-                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        )
-                    }
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = colors.border,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-                    PopupAnchor {
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.settings_language),
-                            items = AppLanguage.entries.map { stringResource(it.labelRes) },
-                            selectedIndex = AppLanguage.entries.indexOf(language),
-                            onSelectedIndexChange = {
-                                language = AppLanguage.entries[it]
-                                onLanguageSelected(language)
-                            },
-                            startAction = { PreferenceIcon(MiuixIcons.Translate) },
-                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        )
+            // 2. Display & Experience Panel
+            item(key = "settings_display") {
+                SettingsCenteredSlot {
+                    HalcyonRecessedPanel(
+                        title = stringResource(R.string.settings_panel_display),
+                        meta = stringResource(R.string.settings_panel_display_meta),
+                    ) {
+                        SettingsCardGroup {
+                            PopupAnchor {
+                                OverlayDropdownPreference(
+                                    title = stringResource(R.string.settings_mirror_quality_title),
+                                    items = MirrorQualityPreset.entries.map { stringResource(it.labelRes) },
+                                    selectedIndex = MirrorQualityPreset.entries.indexOf(uiState.mirrorQualityPreset),
+                                    onSelectedIndexChange = { onMirrorQualityPresetSelected(MirrorQualityPreset.entries[it]) },
+                                    startAction = { PreferenceIcon(MiuixIcons.Tune) },
+                                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = colors.border,
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                            PopupAnchor {
+                                OverlayDropdownPreference(
+                                    title = stringResource(R.string.settings_theme_mode_title),
+                                    items = ThemeMode.entries.map { stringResource(it.labelRes) },
+                                    selectedIndex = ThemeMode.entries.indexOf(uiState.themeMode),
+                                    onSelectedIndexChange = { onThemeModeSelected(ThemeMode.entries[it]) },
+                                    startAction = { PreferenceIcon(MiuixIcons.Theme) },
+                                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                )
+                            }
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = colors.border,
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                            PopupAnchor {
+                                OverlayDropdownPreference(
+                                    title = stringResource(R.string.settings_language),
+                                    items = AppLanguage.entries.map { stringResource(it.labelRes) },
+                                    selectedIndex = AppLanguage.entries.indexOf(language),
+                                    onSelectedIndexChange = {
+                                        language = AppLanguage.entries[it]
+                                        onLanguageSelected(language)
+                                    },
+                                    startAction = { PreferenceIcon(MiuixIcons.Translate) },
+                                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        // 3. Diagnostics & About Panel
-        item(key = "settings_maintenance") {
-            HalcyonRecessedPanel(
-                title = "诊断与维护",
-                meta = "日志 · 历史 · 开源",
-                modifier = Modifier.padding(horizontal = 12.dp),
-            ) {
-                SettingsCardGroup {
-                    ArrowPreference(
-                        title = stringResource(R.string.settings_diagnostics_title),
-                        startAction = { PreferenceIcon(MiuixIcons.Report) },
-                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        onClick = onDiagnosticsClick,
-                    )
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = colors.border,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-                    ArrowPreference(
-                        title = stringResource(R.string.settings_clear_recent_devices_title),
-                        startAction = { PreferenceIcon(MiuixIcons.Clear) },
-                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        onClick = onClearRecentDevicesClicked,
-                    )
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = colors.border,
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                    )
-                    ArrowPreference(
-                        title = stringResource(R.string.settings_project_url_title),
-                        startAction = { PreferenceIcon(MiuixIcons.Forward) },
-                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        onClick = { uriHandler.openUri(ProjectUrl) },
-                    )
+            // 3. Diagnostics & Maintenance Panel
+            item(key = "settings_maintenance") {
+                SettingsCenteredSlot {
+                    HalcyonRecessedPanel(
+                        title = stringResource(R.string.settings_panel_maintenance),
+                        meta = stringResource(R.string.settings_panel_maintenance_meta),
+                    ) {
+                        SettingsCardGroup {
+                            ArrowPreference(
+                                title = stringResource(R.string.settings_diagnostics_title),
+                                startAction = { PreferenceIcon(MiuixIcons.Report) },
+                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                onClick = onDiagnosticsClick,
+                            )
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = colors.border,
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                            ArrowPreference(
+                                title = stringResource(R.string.settings_clear_recent_devices_title),
+                                startAction = { PreferenceIcon(MiuixIcons.Clear) },
+                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                onClick = onClearRecentDevicesClicked,
+                            )
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = colors.border,
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                            ArrowPreference(
+                                title = stringResource(R.string.settings_project_url_title),
+                                startAction = { PreferenceIcon(MiuixIcons.Forward) },
+                                insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                onClick = { uriHandler.openUri(ProjectUrl) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -350,6 +372,26 @@ private fun SettingsContent(
                 editing = null
             },
         )
+    }
+}
+
+@Composable
+private fun SettingsCenteredSlot(
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = SettingsMaxContentWidth)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
     }
 }
 
@@ -454,7 +496,7 @@ private fun PreferenceIcon(icon: ImageVector) {
 
 private const val ProjectUrl = "https://github.com/sky22333/skyadb"
 
-@Preview(name = "设置页", showBackground = true, widthDp = 390)
+@Preview(name = "Settings", showBackground = true, widthDp = 390)
 @Composable
 private fun SettingsContentPreview() {
     AdbManagerTheme {

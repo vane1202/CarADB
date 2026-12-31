@@ -13,16 +13,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,12 +55,14 @@ import com.sky22333.skyadb.R
 import com.sky22333.skyadb.ui.components.AppIcons
 import com.sky22333.skyadb.ui.components.CarAdbCard
 import com.sky22333.skyadb.ui.components.EmptyState
+import com.sky22333.skyadb.ui.components.HalcyonCompactTopBar
 import com.sky22333.skyadb.ui.components.HalcyonCurvedHeroBackdrop
-import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
+import com.sky22333.skyadb.ui.components.HalcyonFilterChip
+import com.sky22333.skyadb.ui.components.HalcyonHeroFrostedPill
 import com.sky22333.skyadb.ui.components.HalcyonPillButton
 import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusBarSpacer
 import com.sky22333.skyadb.ui.components.HalcyonStatusPill
-import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
@@ -77,7 +81,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -161,6 +164,10 @@ internal fun VehicleLibraryContent(
     onOpenDiagnosticsClick: () -> Unit = {},
 ) {
     val colors = CarAdbTheme.colors
+    // Hoisted so returning from narrow detail preserves exact scroll position & filter state.
+    val listState = rememberLazyListState()
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -180,17 +187,27 @@ internal fun VehicleLibraryContent(
 
         Column(modifier = Modifier.fillMaxSize()) {
             if (isWide) {
-                VehicleLibraryCompactHeroBar(
+                HalcyonCompactTopBar(
                     title = stringResource(R.string.vl_title),
-                    subtitle = "${uiState.profiles.size} 份离线档案 · ${uiState.availableBrands.size} 个品牌",
-                    showBack = false,
-                    onBackClick = {},
-                    onOpenLaunchersClick = onOpenLaunchersClick,
+                    subtitle = stringResource(
+                        R.string.vl_subtitle_summary,
+                        uiState.profiles.size,
+                        uiState.availableBrands.size,
+                    ),
+                    actions = {
+                        HalcyonHeroFrostedPill(
+                            text = stringResource(R.string.vl_launchers_entry),
+                            onClick = onOpenLaunchersClick,
+                        )
+                    },
                 )
-                Row(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     VehicleLibraryListPane(
                         uiState = uiState,
+                        listState = listState,
                         showCurvedHero = false,
+                        filtersExpanded = filtersExpanded,
+                        onFiltersExpandedChange = { filtersExpanded = it },
                         highlightSelectedId = uiState.selectedProfileId,
                         onQueryChanged = onQueryChanged,
                         onBrandSelectionChanged = onBrandSelectionChanged,
@@ -249,12 +266,11 @@ internal fun VehicleLibraryContent(
                 }
             } else if (showNarrowDetail) {
                 val selected = checkNotNull(uiState.selectedProfile)
-                VehicleLibraryCompactHeroBar(
+                HalcyonCompactTopBar(
                     title = selected.displayTitle,
                     subtitle = "${selected.id} · ${selected.year} · ${selected.trim}",
-                    showBack = true,
                     onBackClick = { onNarrowDetailOpenChange(false) },
-                    onOpenLaunchersClick = null,
+                    backTestTag = "vl_narrow_back",
                 )
                 VehicleDetailPane(
                     profile = selected,
@@ -275,11 +291,16 @@ internal fun VehicleLibraryContent(
                     onDeleteFieldRecord = onDeleteFieldRecord,
                     onOpenLaunchersClick = onOpenLaunchersClick,
                     onOpenDiagnosticsClick = onOpenDiagnosticsClick,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
             } else {
+                HalcyonStatusBarSpacer()
                 VehicleLibraryListPane(
                     uiState = uiState,
+                    listState = listState,
                     showCurvedHero = true,
+                    filtersExpanded = filtersExpanded,
+                    onFiltersExpandedChange = { filtersExpanded = it },
                     highlightSelectedId = null,
                     onQueryChanged = onQueryChanged,
                     onBrandSelectionChanged = onBrandSelectionChanged,
@@ -292,94 +313,12 @@ internal fun VehicleLibraryContent(
                     },
                     onToggleFavorite = onToggleFavorite,
                     onOpenLaunchersClick = onOpenLaunchersClick,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun VehicleLibraryCompactHeroBar(
-    title: String,
-    subtitle: String,
-    showBack: Boolean,
-    onBackClick: () -> Unit,
-    onOpenLaunchersClick: (() -> Unit)?,
-) {
-    val colors = CarAdbTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(colors.heroTop, colors.heroBottom)))
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (showBack) {
-            HalcyonHeroIconButton(
-                onClick = onBackClick,
-                modifier = Modifier.testTag("vl_narrow_back"),
-            ) {
-                Icon(
-                    imageVector = MiuixIcons.Back,
-                    contentDescription = stringResource(R.string.action_back),
-                    tint = colors.onHero,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                color = colors.onHero,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                color = colors.onHeroSecondary,
-                fontSize = 11.5.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (onOpenLaunchersClick != null) {
-            HeroFrostedPill(
-                text = stringResource(R.string.vl_launchers_entry),
-                onClick = onOpenLaunchersClick,
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroFrostedPill(
-    text: String,
-    onClick: () -> Unit,
-) {
-    val colors = CarAdbTheme.colors
-    val shape = RoundedCornerShape(AppDimens.PillRadius)
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = colors.onHero,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
     }
 }
 
@@ -387,7 +326,10 @@ private fun HeroFrostedPill(
 @Composable
 private fun VehicleLibraryListPane(
     uiState: VehicleLibraryUiState,
+    listState: LazyListState,
     showCurvedHero: Boolean,
+    filtersExpanded: Boolean,
+    onFiltersExpandedChange: (Boolean) -> Unit,
     highlightSelectedId: String?,
     onQueryChanged: (String) -> Unit,
     onBrandSelectionChanged: (VehicleBrandSelection) -> Unit,
@@ -403,27 +345,27 @@ private fun VehicleLibraryListPane(
     var showUnknownHelp by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
+        state = listState,
         modifier = modifier
             .background(colors.bg)
             .testTag("vl_list_pane"),
         contentPadding = PaddingValues(
-            top = if (showCurvedHero) 0.dp else 12.dp,
+            top = if (showCurvedHero) 0.dp else 10.dp,
             bottom = AppDimens.ScreenPadding,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Curved Hero + Overlapping Search & Filters Panel
+        // Compact Curved Hero (title shown ONCE, never truncated at 320dp @ 1.3x) + Overlapping Search & Collapsible Filters Panel
         item(key = "search-and-filters") {
             if (showCurvedHero) {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    HalcyonCurvedHeroBackdrop(height = 242.dp)
+                    HalcyonCurvedHeroBackdrop(height = 128.dp)
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .statusBarsPadding()
-                                .padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -432,11 +374,17 @@ private fun VehicleLibraryListPane(
                             ) {
                                 Text(
                                     text = stringResource(R.string.vl_title),
-                                    color = colors.onHeroSecondary,
-                                    style = MiuixTheme.textStyles.body2,
-                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onHero,
+                                    fontSize = 19.sp,
+                                    lineHeight = 23.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.3).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
                                 )
-                                HeroFrostedPill(
+                                Spacer(modifier = Modifier.width(8.dp))
+                                HalcyonHeroFrostedPill(
                                     text = stringResource(R.string.vl_launchers_entry),
                                     onClick = onOpenLaunchersClick,
                                 )
@@ -451,39 +399,31 @@ private fun VehicleLibraryListPane(
                                     backgroundColor = Color(0x2A00C896),
                                 )
                                 Text(
-                                    text = "${uiState.profiles.size} 份档案 · ${uiState.availableBrands.size} 个品牌",
+                                    text = stringResource(
+                                        R.string.vl_subtitle_summary,
+                                        uiState.profiles.size,
+                                        uiState.availableBrands.size,
+                                    ),
                                     color = colors.onHeroSecondary,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    text = stringResource(R.string.vl_title),
-                                    color = colors.onHero,
-                                    fontSize = 22.sp,
-                                    lineHeight = 28.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = (-0.4).sp,
-                                )
-                                Text(
-                                    text = "离线只读查阅 · USB / 无线独立证据与实车排障",
-                                    color = colors.onHeroSecondary,
-                                    fontSize = 12.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         VehicleFilterPanel(
                             uiState = uiState,
+                            filtersExpanded = filtersExpanded,
+                            onFiltersExpandedChange = onFiltersExpandedChange,
                             onQueryChanged = onQueryChanged,
                             onBrandSelectionChanged = onBrandSelectionChanged,
                             onStatusFilterChanged = onStatusFilterChanged,
                             onFavoritesOnlyChanged = onFavoritesOnlyChanged,
+                            onClearFilters = onClearFilters,
                             onSelectProfile = onSelectProfile,
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
@@ -492,10 +432,13 @@ private fun VehicleLibraryListPane(
             } else {
                 VehicleFilterPanel(
                     uiState = uiState,
+                    filtersExpanded = filtersExpanded,
+                    onFiltersExpandedChange = onFiltersExpandedChange,
                     onQueryChanged = onQueryChanged,
                     onBrandSelectionChanged = onBrandSelectionChanged,
                     onStatusFilterChanged = onStatusFilterChanged,
                     onFavoritesOnlyChanged = onFavoritesOnlyChanged,
+                    onClearFilters = onClearFilters,
                     onSelectProfile = onSelectProfile,
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
@@ -532,59 +475,20 @@ private fun VehicleLibraryListPane(
             }
         }
 
-        val recentProfiles = if (!uiState.hasActiveFilter) {
-            uiState.localState.recentViews.mapNotNull { entry ->
-                uiState.profiles.firstOrNull { it.id == entry.profileId }
-            }
-        } else emptyList()
-
-        if (recentProfiles.isNotEmpty()) {
-            item(key = "recent-section") {
-                HalcyonRecessedPanel(
-                    title = stringResource(R.string.vl_recent_title),
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        recentProfiles.take(5).forEach { profile ->
-                            FilterPill(
-                                label = "${profile.id} ${profile.model}",
-                                selected = false,
-                                onClick = { onSelectProfile(profile.id) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (!uiState.loading && uiState.filteredProfiles.isEmpty()) {
             item(key = "empty") {
                 HalcyonRecessedPanel(
-                    title = "匹配结果",
-                    meta = "0 份档案",
+                    title = stringResource(R.string.vl_empty_panel_title),
+                    meta = stringResource(R.string.vl_empty_panel_meta),
                     modifier = Modifier.padding(horizontal = 12.dp),
                 ) {
                     CarAdbCard {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            EmptyState(
-                                title = stringResource(R.string.vl_empty_title),
-                                message = stringResource(R.string.vl_empty_message),
-                            )
-                            if (uiState.hasActiveFilter) {
-                                HalcyonPillButton(
-                                    text = stringResource(R.string.vl_clear_filters),
-                                    onClick = onClearFilters,
-                                    primary = true,
-                                )
-                            }
-                        }
+                        EmptyState(
+                            title = stringResource(R.string.vl_empty_title),
+                            message = stringResource(R.string.vl_empty_message),
+                            actionLabel = if (uiState.hasActiveFilter) stringResource(R.string.vl_clear_filters) else null,
+                            onAction = if (uiState.hasActiveFilter) onClearFilters else null,
+                        )
                     }
                     UnknownVehicleHelpCard(
                         expanded = true,
@@ -602,13 +506,13 @@ private fun VehicleLibraryListPane(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "车型档案清单",
+                        text = stringResource(R.string.vl_result_list_title),
                         color = colors.text,
-                        fontSize = 14.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "${uiState.filteredProfiles.size} 份",
+                        text = stringResource(R.string.vl_result_list_count, uiState.filteredProfiles.size),
                         color = colors.text3,
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
@@ -630,6 +534,34 @@ private fun VehicleLibraryListPane(
                 )
             }
 
+            val recentProfiles = if (!uiState.hasActiveFilter) {
+                uiState.localState.recentViews.mapNotNull { entry ->
+                    uiState.profiles.firstOrNull { it.id == entry.profileId }
+                }
+            } else emptyList()
+
+            if (recentProfiles.isNotEmpty()) {
+                item(key = "recent-section") {
+                    HalcyonRecessedPanel(
+                        title = stringResource(R.string.vl_recent_title),
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                    ) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            recentProfiles.take(5).forEach { profile ->
+                                HalcyonFilterChip(
+                                    label = "${profile.id} ${profile.model}",
+                                    selected = false,
+                                    onClick = { onSelectProfile(profile.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             item(key = "unknown-vehicle-help") {
                 Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                     UnknownVehicleHelpCard(
@@ -646,16 +578,24 @@ private fun VehicleLibraryListPane(
 @Composable
 private fun VehicleFilterPanel(
     uiState: VehicleLibraryUiState,
+    filtersExpanded: Boolean,
+    onFiltersExpandedChange: (Boolean) -> Unit,
     onQueryChanged: (String) -> Unit,
     onBrandSelectionChanged: (VehicleBrandSelection) -> Unit,
     onStatusFilterChanged: (VehicleStatusFilter) -> Unit,
     onFavoritesOnlyChanged: (Boolean) -> Unit,
+    onClearFilters: () -> Unit,
     onSelectProfile: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = CarAdbTheme.colors
+    val activeChipCount = (if (uiState.brandSelection != VehicleBrandSelection.All) 1 else 0) +
+        (if (uiState.statusFilter != VehicleStatusFilter.ALL) 1 else 0) +
+        (if (uiState.favoritesOnly) 1 else 0)
+
     HalcyonRecessedPanel(
-        title = "检索与筛选",
-        meta = "${uiState.filteredProfiles.size} / ${uiState.profiles.size}",
+        title = stringResource(R.string.vl_search_panel_title),
+        meta = stringResource(R.string.vl_result_count, uiState.filteredProfiles.size, uiState.profiles.size),
         modifier = modifier,
     ) {
         if (uiState.deviceMatch !is VehicleMatchResult.Disconnected) {
@@ -666,7 +606,7 @@ private fun VehicleFilterPanel(
         }
 
         CarAdbCard {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextField(
                     value = uiState.query,
                     onValueChange = onQueryChanged,
@@ -677,7 +617,10 @@ private fun VehicleFilterPanel(
                     singleLine = true,
                     trailingIcon = if (uiState.query.isNotEmpty()) {
                         {
-                            IconButton(onClick = { onQueryChanged("") }) {
+                            IconButton(
+                                onClick = { onQueryChanged("") },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
                                 Icon(
                                     imageVector = MiuixIcons.Close,
                                     contentDescription = stringResource(R.string.vl_clear_search),
@@ -688,66 +631,96 @@ private fun VehicleFilterPanel(
                     } else null,
                 )
 
+                // Compact filter summary row (collapsed by default so first profile stays visible on 320x640 @ 1.3x)
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    FilterPill(
-                        label = stringResource(R.string.vl_brand_all),
-                        selected = uiState.brandSelection == VehicleBrandSelection.All,
-                        onClick = { onBrandSelectionChanged(VehicleBrandSelection.All) },
-                        modifier = Modifier.testTag("vl_brand_all"),
+                    val toggleText = when {
+                        filtersExpanded -> stringResource(R.string.vl_filter_collapse)
+                        activeChipCount > 0 -> stringResource(R.string.vl_filter_toggle_active, activeChipCount)
+                        else -> stringResource(R.string.vl_filter_toggle)
+                    }
+                    HalcyonPillButton(
+                        text = toggleText,
+                        onClick = { onFiltersExpandedChange(!filtersExpanded) },
+                        primary = filtersExpanded || activeChipCount > 0,
+                        modifier = Modifier.testTag("vl_filter_toggle"),
                     )
-                    uiState.availableBrands.forEach { brand ->
-                        FilterPill(
-                            label = brand,
-                            selected = uiState.brandSelection == VehicleBrandSelection.Brand(brand),
-                            onClick = { onBrandSelectionChanged(VehicleBrandSelection.Brand(brand)) },
-                            modifier = Modifier.testTag("vl_brand_$brand"),
+                    if (uiState.hasActiveFilter) {
+                        HalcyonPillButton(
+                            text = stringResource(R.string.vl_clear_filters),
+                            onClick = onClearFilters,
+                            primary = false,
+                            modifier = Modifier.testTag("vl_filter_clear"),
                         )
                     }
-                    FilterPill(
-                        label = stringResource(R.string.vl_brand_other),
-                        selected = uiState.brandSelection == VehicleBrandSelection.Unlisted,
-                        onClick = { onBrandSelectionChanged(VehicleBrandSelection.Unlisted) },
-                        modifier = Modifier.testTag("vl_brand_other"),
-                    )
                 }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    FilterPill(
-                        label = stringResource(R.string.vl_status_all),
-                        selected = uiState.statusFilter == VehicleStatusFilter.ALL,
-                        onClick = { onStatusFilterChanged(VehicleStatusFilter.ALL) },
-                    )
-                    FilterPill(
-                        label = stringResource(R.string.vl_status_verified),
-                        selected = uiState.statusFilter == VehicleStatusFilter.VERIFIED_ACCESS,
-                        onClick = { onStatusFilterChanged(VehicleStatusFilter.VERIFIED_ACCESS) },
-                    )
-                    FilterPill(
-                        label = stringResource(R.string.vl_status_documented),
-                        selected = uiState.statusFilter == VehicleStatusFilter.DOCUMENTED,
-                        onClick = { onStatusFilterChanged(VehicleStatusFilter.DOCUMENTED) },
-                    )
-                    FilterPill(
-                        label = stringResource(R.string.vl_status_incomplete),
-                        selected = uiState.statusFilter == VehicleStatusFilter.INCOMPLETE,
-                        onClick = { onStatusFilterChanged(VehicleStatusFilter.INCOMPLETE) },
-                    )
-                    FilterPill(
-                        label = stringResource(R.string.vl_status_pending),
-                        selected = uiState.statusFilter == VehicleStatusFilter.PENDING_VERIFICATION,
-                        onClick = { onStatusFilterChanged(VehicleStatusFilter.PENDING_VERIFICATION) },
-                    )
-                    FilterPill(
-                        label = stringResource(R.string.vl_favorites_only),
-                        selected = uiState.favoritesOnly,
-                        onClick = { onFavoritesOnlyChanged(!uiState.favoritesOnly) },
-                    )
+                if (filtersExpanded) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_brand_all),
+                            selected = uiState.brandSelection == VehicleBrandSelection.All,
+                            onClick = { onBrandSelectionChanged(VehicleBrandSelection.All) },
+                            modifier = Modifier.testTag("vl_brand_all"),
+                        )
+                        uiState.availableBrands.forEach { brand ->
+                            HalcyonFilterChip(
+                                label = brand,
+                                selected = uiState.brandSelection == VehicleBrandSelection.Brand(brand),
+                                onClick = { onBrandSelectionChanged(VehicleBrandSelection.Brand(brand)) },
+                                modifier = Modifier.testTag("vl_brand_$brand"),
+                            )
+                        }
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_brand_other),
+                            selected = uiState.brandSelection == VehicleBrandSelection.Unlisted,
+                            onClick = { onBrandSelectionChanged(VehicleBrandSelection.Unlisted) },
+                            modifier = Modifier.testTag("vl_brand_other"),
+                        )
+                    }
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_status_all),
+                            selected = uiState.statusFilter == VehicleStatusFilter.ALL,
+                            onClick = { onStatusFilterChanged(VehicleStatusFilter.ALL) },
+                        )
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_status_verified),
+                            selected = uiState.statusFilter == VehicleStatusFilter.VERIFIED_ACCESS,
+                            onClick = { onStatusFilterChanged(VehicleStatusFilter.VERIFIED_ACCESS) },
+                        )
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_status_documented),
+                            selected = uiState.statusFilter == VehicleStatusFilter.DOCUMENTED,
+                            onClick = { onStatusFilterChanged(VehicleStatusFilter.DOCUMENTED) },
+                        )
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_status_incomplete),
+                            selected = uiState.statusFilter == VehicleStatusFilter.INCOMPLETE,
+                            onClick = { onStatusFilterChanged(VehicleStatusFilter.INCOMPLETE) },
+                        )
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_status_pending),
+                            selected = uiState.statusFilter == VehicleStatusFilter.PENDING_VERIFICATION,
+                            onClick = { onStatusFilterChanged(VehicleStatusFilter.PENDING_VERIFICATION) },
+                        )
+                        HalcyonFilterChip(
+                            label = stringResource(R.string.vl_favorites_only),
+                            selected = uiState.favoritesOnly,
+                            onClick = { onFavoritesOnlyChanged(!uiState.favoritesOnly) },
+                            modifier = Modifier.testTag("vl_favorites_chip"),
+                        )
+                    }
                 }
             }
         }
@@ -928,7 +901,10 @@ private fun VehicleProfileCard(
                         color = colors.text2,
                     )
                 }
-                IconButton(onClick = onToggleFavorite) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
                     Icon(
                         imageVector = if (isFavorite) AppIcons.StarFilled else AppIcons.StarOutline,
                         contentDescription = stringResource(
