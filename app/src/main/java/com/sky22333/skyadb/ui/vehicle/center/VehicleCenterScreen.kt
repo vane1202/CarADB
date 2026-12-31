@@ -8,15 +8,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,9 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +55,12 @@ import com.sky22333.skyadb.ui.components.CarAdbRiskBadge
 import com.sky22333.skyadb.ui.components.EmptyState
 import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.FlatTabRow
+import com.sky22333.skyadb.ui.components.HalcyonCompactTopBar
+import com.sky22333.skyadb.ui.components.HalcyonFilterChip
+import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
+import com.sky22333.skyadb.ui.components.HalcyonPillButton
+import com.sky22333.skyadb.ui.components.HalcyonRecessedPanel
+import com.sky22333.skyadb.ui.components.HalcyonStatusPill
 import com.sky22333.skyadb.ui.components.PackageAppIcon
 import com.sky22333.skyadb.ui.components.SectionHeader
 import com.sky22333.skyadb.ui.components.TextField
@@ -93,6 +105,7 @@ fun VehicleCenterScreen(
     bottomPadding: Dp = 0.dp,
     initialTab: Int = 0,
     onBackClick: () -> Unit,
+    onGoConnectClick: () -> Unit = {},
     onOpenVehicleLibrary: (String) -> Unit = {},
     viewModel: VehicleCenterViewModel = viewModel(),
 ) {
@@ -108,6 +121,7 @@ fun VehicleCenterScreen(
         bottomPadding = bottomPadding,
         uiState = uiState,
         onBackClick = onBackClick,
+        onGoConnectClick = onGoConnectClick,
         onRefresh = viewModel::refresh,
         onSelectTab = viewModel::selectTab,
         onSelectAppFilter = viewModel::setAppFilter,
@@ -136,6 +150,7 @@ internal fun VehicleCenterContent(
     bottomPadding: Dp = 0.dp,
     uiState: VehicleCenterUiState,
     onBackClick: () -> Unit,
+    onGoConnectClick: () -> Unit = {},
     onRefresh: () -> Unit,
     onSelectTab: (Int) -> Unit,
     onSelectAppFilter: (VehicleAppFilter) -> Unit,
@@ -156,31 +171,47 @@ internal fun VehicleCenterContent(
     onBackupPolicy: () -> Unit = {},
     onScanLargeFiles: () -> Unit = {},
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
+    val colors = CarAdbTheme.colors
+    val headerSubtitle = if (uiState.connected) {
+        val probe = uiState.snapshot?.probe
+        listOfNotNull(
+            uiState.deviceName.takeIf { it.isNotBlank() },
+            probe?.matchedProfileTitle ?: probe?.model,
+        ).distinct().joinToString(" · ").takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .testTag("vc_screen_root"),
+    ) {
+        HalcyonCompactTopBar(
             title = stringResource(R.string.vc_title),
-            color = MiuixTheme.colorScheme.background,
-            navigationIcon = {
-                IconButton(onClick = onBackClick) {
-                    Icon(
-                        imageVector = MiuixIcons.Back,
-                        contentDescription = stringResource(R.string.action_back),
-                    )
-                }
+            subtitle = headerSubtitle,
+            onBackClick = onBackClick,
+            status = {
+                HalcyonStatusPill(
+                    text = stringResource(if (uiState.connected) R.string.vc_status_online else R.string.vc_status_offline),
+                    foregroundColor = if (uiState.connected) Color(0xFF4AE8BC) else colors.onHeroSecondary,
+                    backgroundColor = if (uiState.connected) Color(0x2A00C896) else Color(0x249FB0C4),
+                )
             },
             actions = {
-                IconButton(
+                HalcyonHeroIconButton(
                     onClick = onRefresh,
-                    enabled = uiState.connected && !uiState.loading,
-                    modifier = Modifier.size(36.dp),
+                    enabled = uiState.connected && !uiState.loading && !uiState.writing,
                 ) {
                     if (uiState.loading) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
                         Icon(
                             imageVector = MiuixIcons.Refresh,
                             contentDescription = stringResource(R.string.vc_refresh),
-                            modifier = Modifier.size(18.dp),
+                            tint = colors.onHero.copy(alpha = if (uiState.connected) 1f else 0.4f),
+                            modifier = Modifier.size(17.dp),
                         )
                     }
                 }
@@ -188,13 +219,29 @@ internal fun VehicleCenterContent(
         )
 
         if (!uiState.connected) {
-            EmptyState(
-                title = stringResource(R.string.vc_disconnected_title),
-                message = stringResource(R.string.vc_disconnected_desc),
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .weight(1f)
+                    .fillMaxWidth()
                     .padding(AppDimens.ScreenPadding),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                HalcyonRecessedPanel(
+                    title = stringResource(R.string.vc_title),
+                    meta = stringResource(R.string.vc_status_offline),
+                    modifier = Modifier.widthIn(max = 520.dp),
+                ) {
+                    CarAdbCard {
+                        EmptyState(
+                            title = stringResource(R.string.vc_disconnected_title),
+                            message = stringResource(R.string.vc_disconnected_desc),
+                            actionLabel = stringResource(R.string.halcyon_go_connect),
+                            onAction = onGoConnectClick,
+                            actionTestTag = "vc_offline_go_connect",
+                        )
+                    }
+                }
+            }
             return@Column
         }
 
@@ -203,191 +250,317 @@ internal fun VehicleCenterContent(
             stringResource(R.string.vc_tab_fullscreen),
             stringResource(R.string.vc_tab_apps),
         )
-        FlatTabRow(
-            tabs = tabs,
-            selectedTabIndex = uiState.selectedTab,
-            onTabSelected = onSelectTab,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AppDimens.ScreenPadding, vertical = 6.dp),
-        )
+                .background(colors.surface)
+                .padding(horizontal = AppDimens.ScreenPadding, vertical = 8.dp),
+        ) {
+            FlatTabRow(
+                tabs = tabs,
+                selectedTabIndex = uiState.selectedTab,
+                onTabSelected = onSelectTab,
+                modifier = Modifier.fillMaxWidth().testTag("vc_tabs"),
+            )
+        }
+        HorizontalDivider(color = colors.border, thickness = 1.dp)
 
         val snapshot = uiState.snapshot
         val showFullscreenFooter = snapshot != null && uiState.selectedTab == 1
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(
-                start = AppDimens.ScreenPadding,
-                top = 8.dp,
-                end = AppDimens.ScreenPadding,
-                bottom = AppDimens.ScreenPadding + if (showFullscreenFooter) 8.dp else bottomPadding,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!uiState.errorMessage.isNullOrBlank()) {
-                item {
-                    Text(
-                        text = uiState.errorMessage,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.error,
-                    )
-                }
-            }
-            if (!uiState.actionMessage.isNullOrBlank()) {
-                item {
-                    Text(
-                        text = uiState.actionMessage,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = CarAdbTheme.colors.accentText,
-                    )
-                }
-            }
-
-            if (snapshot == null) {
-                item {
-                    Text(
-                        text = stringResource(R.string.vc_probing),
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                return@LazyColumn
-            }
-
-            if (uiState.selectedTab == 0) {
-                item {
-                    FirmwareProbeCard(
-                        probe = snapshot.probe,
-                        onOpenVehicleLibrary = onOpenVehicleLibrary,
-                    )
-                }
-                item {
-                    ExtendedHardwareCard(
-                        hardware = snapshot.extendedHardware,
-                        largeFiles = uiState.largeFiles,
-                        scanning = uiState.scanningLargeFiles,
-                        onScanLargeFiles = onScanLargeFiles,
-                    )
-                }
-                item {
-                    DisplayDiagnosticsCard(diagnostics = snapshot.displayDiagnostics)
-                }
-                item {
-                    AnimationOptimizationCard(
-                        uiState = uiState,
-                        animation = snapshot.animationSnapshot,
-                        onToggleControlledMode = onToggleControlledMode,
-                        onToggleParked = onToggleParked,
-                        onApplyAnimationPreset = onApplyAnimationPreset,
-                        onRollbackAnimation = onRollbackAnimation,
-                    )
-                }
-                item {
-                    LauncherDisplayDiagnosticsCard(diagnostics = snapshot.launcherDiagnostics)
-                }
-                item {
-                    PermissionPostureCard(posture = snapshot.permissionPosture)
-                }
-                item {
-                    PermissionHelpersCard(
-                        helpers = snapshot.permissionHelpers,
-                        onLaunchHelper = onLaunchHelper,
-                    )
-                }
-            } else if (uiState.selectedTab == 1) {
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val isWide = maxWidth >= 840.dp
+            val contentHPad = if (isWide) 20.dp else 12.dp
+            if (isWide && snapshot != null && uiState.selectedTab == 1) {
                 val optionalApps = snapshot.classifiedApps.filter { it.protection == VehicleAppProtection.KNOWN_OPTIONAL }
                 val protectedApps = snapshot.classifiedApps.filter { it.protection != VehicleAppProtection.KNOWN_OPTIONAL }
                 val operableSet = optionalApps.map { it.packageName }.toSet()
                 val allPolicyPackages = PolicyControlEngine.extractAllPackages(snapshot.policySnapshot.parsed)
                 val unlistedPackages = (allPolicyPackages - operableSet).sorted()
 
-                item {
-                    PolicySummaryCard(
-                        uiState = uiState,
-                        onBackupPolicy = onBackupPolicy,
-                        onConfirmPolicyVisualVerified = onConfirmPolicyVisualVerified,
-                    )
-                }
-
-                if (unlistedPackages.isNotEmpty() || snapshot.policySnapshot.parsed is ParsedPolicyControl.Unparseable) {
-                    item {
-                        UnlistedPolicyPackagesCard(
-                            unlistedPackages = unlistedPackages,
-                            parsed = snapshot.policySnapshot.parsed,
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = contentHPad, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.weight(0.56f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (!uiState.errorMessage.isNullOrBlank()) {
+                            item {
+                                Text(
+                                    text = uiState.errorMessage,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        if (!uiState.actionMessage.isNullOrBlank()) {
+                            item {
+                                Text(
+                                    text = uiState.actionMessage,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = colors.accentText,
+                                )
+                            }
+                        }
+                        item {
+                            HalcyonRecessedPanel(title = stringResource(R.string.vc_group_fullscreen_apps)) {
+                                OperableFullscreenAppsCard(
+                                    optionalApps = optionalApps,
+                                    activePackages = uiState.activeFullscreenPackages,
+                                    selectedPackages = uiState.selectedFullscreenPackages,
+                                    onSetFullscreenPackage = onSetFullscreenPackage,
+                                )
+                                if (protectedApps.isNotEmpty()) {
+                                    ProtectedCoreAppsCard(protectedApps = protectedApps)
+                                }
+                            }
+                        }
                     }
-                }
 
-                item {
-                    FullscreenStatsRow(
-                        selectedCount = uiState.selectedFullscreenPackages.size,
-                        optionalCount = optionalApps.size,
-                        protectedCount = protectedApps.size,
-                    )
-                }
-
-                item {
-                    OperableFullscreenAppsCard(
-                        optionalApps = optionalApps,
-                        activePackages = uiState.activeFullscreenPackages,
-                        selectedPackages = uiState.selectedFullscreenPackages,
-                        onSetFullscreenPackage = onSetFullscreenPackage,
-                    )
-                }
-
-                if (protectedApps.isNotEmpty()) {
-                    item {
-                        ProtectedCoreAppsCard(protectedApps = protectedApps)
-                    }
-                }
-
-                item {
-                    SoftwareManagerPlanCard()
-                }
-            } else {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextField(
-                            value = uiState.appQuery,
-                            onValueChange = onAppQueryChange,
-                            label = stringResource(R.string.vc_app_search_hint),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilterChip(
-                                label = stringResource(R.string.vc_filter_all),
-                                selected = uiState.appFilter == VehicleAppFilter.ALL,
-                                onClick = { onSelectAppFilter(VehicleAppFilter.ALL) },
-                            )
-                            FilterChip(
-                                label = stringResource(R.string.vc_filter_protected),
-                                selected = uiState.appFilter == VehicleAppFilter.PROTECTED_CORE,
-                                onClick = { onSelectAppFilter(VehicleAppFilter.PROTECTED_CORE) },
-                            )
-                            FilterChip(
-                                label = stringResource(R.string.vc_filter_optional),
-                                selected = uiState.appFilter == VehicleAppFilter.KNOWN_OPTIONAL,
-                                onClick = { onSelectAppFilter(VehicleAppFilter.KNOWN_OPTIONAL) },
-                            )
-                            FilterChip(
-                                label = stringResource(R.string.vc_filter_unknown),
-                                selected = uiState.appFilter == VehicleAppFilter.UNKNOWN_PROTECTED,
-                                onClick = { onSelectAppFilter(VehicleAppFilter.UNKNOWN_PROTECTED) },
-                            )
+                    LazyColumn(
+                        modifier = Modifier.weight(0.44f).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        item {
+                            HalcyonRecessedPanel(title = stringResource(R.string.vc_group_policy_status)) {
+                                FullscreenStatsRow(
+                                    selectedCount = uiState.selectedFullscreenPackages.size,
+                                    optionalCount = optionalApps.size,
+                                    protectedCount = protectedApps.size,
+                                )
+                                PolicySummaryCard(
+                                    uiState = uiState,
+                                    onBackupPolicy = onBackupPolicy,
+                                    onConfirmPolicyVisualVerified = onConfirmPolicyVisualVerified,
+                                )
+                                if (unlistedPackages.isNotEmpty() || snapshot.policySnapshot.parsed is ParsedPolicyControl.Unparseable) {
+                                    UnlistedPolicyPackagesCard(
+                                        unlistedPackages = unlistedPackages,
+                                        parsed = snapshot.policySnapshot.parsed,
+                                    )
+                                }
+                                SoftwareManagerPlanCard()
+                            }
                         }
                     }
                 }
-                items(items = uiState.filteredApps, key = { it.packageName }) { app ->
-                    ClassifiedAppCard(
-                        app = app,
-                        canPreviewFullscreen = uiState.controlledWriteMode &&
-                            uiState.parkedConfirmed &&
-                            app.protection == VehicleAppProtection.KNOWN_OPTIONAL,
-                        onPreviewFullscreen = { onPreviewNavigationPolicy(app) },
-                    )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = contentHPad,
+                        top = 12.dp,
+                        end = contentHPad,
+                        bottom = AppDimens.ScreenPadding + if (showFullscreenFooter) 12.dp else bottomPadding,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (!uiState.errorMessage.isNullOrBlank()) {
+                        item {
+                            Text(
+                                text = uiState.errorMessage,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    if (!uiState.actionMessage.isNullOrBlank()) {
+                        item {
+                            Text(
+                                text = uiState.actionMessage,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colors.accentText,
+                            )
+                        }
+                    }
+
+                    if (snapshot == null) {
+                        item {
+                            CarAdbCard {
+                                Text(
+                                    text = stringResource(R.string.vc_probing),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = colors.text2,
+                                )
+                            }
+                        }
+                        return@LazyColumn
+                    }
+
+                    if (uiState.selectedTab == 0) {
+                        if (isWide) {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HalcyonRecessedPanel(title = stringResource(R.string.vc_group_device_hardware)) {
+                                            FirmwareProbeCard(probe = snapshot.probe, onOpenVehicleLibrary = onOpenVehicleLibrary)
+                                            ExtendedHardwareCard(
+                                                hardware = snapshot.extendedHardware,
+                                                largeFiles = uiState.largeFiles,
+                                                scanning = uiState.scanningLargeFiles,
+                                                onScanLargeFiles = onScanLargeFiles,
+                                            )
+                                        }
+                                        HalcyonRecessedPanel(title = stringResource(R.string.vc_group_permissions)) {
+                                            PermissionPostureCard(posture = snapshot.permissionPosture)
+                                            PermissionHelpersCard(helpers = snapshot.permissionHelpers, onLaunchHelper = onLaunchHelper)
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HalcyonRecessedPanel(title = stringResource(R.string.vc_group_display_system)) {
+                                            DisplayDiagnosticsCard(diagnostics = snapshot.displayDiagnostics)
+                                            AnimationOptimizationCard(
+                                                uiState = uiState,
+                                                animation = snapshot.animationSnapshot,
+                                                onToggleControlledMode = onToggleControlledMode,
+                                                onToggleParked = onToggleParked,
+                                                onApplyAnimationPreset = onApplyAnimationPreset,
+                                                onRollbackAnimation = onRollbackAnimation,
+                                            )
+                                            LauncherDisplayDiagnosticsCard(diagnostics = snapshot.launcherDiagnostics)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            item {
+                                HalcyonRecessedPanel(title = stringResource(R.string.vc_group_device_hardware)) {
+                                    FirmwareProbeCard(
+                                        probe = snapshot.probe,
+                                        onOpenVehicleLibrary = onOpenVehicleLibrary,
+                                    )
+                                    ExtendedHardwareCard(
+                                        hardware = snapshot.extendedHardware,
+                                        largeFiles = uiState.largeFiles,
+                                        scanning = uiState.scanningLargeFiles,
+                                        onScanLargeFiles = onScanLargeFiles,
+                                    )
+                                }
+                            }
+                            item {
+                                HalcyonRecessedPanel(title = stringResource(R.string.vc_group_display_system)) {
+                                    DisplayDiagnosticsCard(diagnostics = snapshot.displayDiagnostics)
+                                    AnimationOptimizationCard(
+                                        uiState = uiState,
+                                        animation = snapshot.animationSnapshot,
+                                        onToggleControlledMode = onToggleControlledMode,
+                                        onToggleParked = onToggleParked,
+                                        onApplyAnimationPreset = onApplyAnimationPreset,
+                                        onRollbackAnimation = onRollbackAnimation,
+                                    )
+                                    LauncherDisplayDiagnosticsCard(diagnostics = snapshot.launcherDiagnostics)
+                                }
+                            }
+                            item {
+                                HalcyonRecessedPanel(title = stringResource(R.string.vc_group_permissions)) {
+                                    PermissionPostureCard(posture = snapshot.permissionPosture)
+                                    PermissionHelpersCard(
+                                        helpers = snapshot.permissionHelpers,
+                                        onLaunchHelper = onLaunchHelper,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (uiState.selectedTab == 1) {
+                        val optionalApps = snapshot.classifiedApps.filter { it.protection == VehicleAppProtection.KNOWN_OPTIONAL }
+                        val protectedApps = snapshot.classifiedApps.filter { it.protection != VehicleAppProtection.KNOWN_OPTIONAL }
+                        val operableSet = optionalApps.map { it.packageName }.toSet()
+                        val allPolicyPackages = PolicyControlEngine.extractAllPackages(snapshot.policySnapshot.parsed)
+                        val unlistedPackages = (allPolicyPackages - operableSet).sorted()
+
+                        item {
+                            HalcyonRecessedPanel(title = stringResource(R.string.vc_group_policy_status)) {
+                                PolicySummaryCard(
+                                    uiState = uiState,
+                                    onBackupPolicy = onBackupPolicy,
+                                    onConfirmPolicyVisualVerified = onConfirmPolicyVisualVerified,
+                                )
+                                if (unlistedPackages.isNotEmpty() || snapshot.policySnapshot.parsed is ParsedPolicyControl.Unparseable) {
+                                    UnlistedPolicyPackagesCard(
+                                        unlistedPackages = unlistedPackages,
+                                        parsed = snapshot.policySnapshot.parsed,
+                                    )
+                                }
+                                FullscreenStatsRow(
+                                    selectedCount = uiState.selectedFullscreenPackages.size,
+                                    optionalCount = optionalApps.size,
+                                    protectedCount = protectedApps.size,
+                                )
+                            }
+                        }
+
+                        item {
+                            HalcyonRecessedPanel(title = stringResource(R.string.vc_group_fullscreen_apps)) {
+                                OperableFullscreenAppsCard(
+                                    optionalApps = optionalApps,
+                                    activePackages = uiState.activeFullscreenPackages,
+                                    selectedPackages = uiState.selectedFullscreenPackages,
+                                    onSetFullscreenPackage = onSetFullscreenPackage,
+                                )
+                                if (protectedApps.isNotEmpty()) {
+                                    ProtectedCoreAppsCard(protectedApps = protectedApps)
+                                }
+                                SoftwareManagerPlanCard()
+                            }
+                        }
+                    } else {
+                        item {
+                            HalcyonRecessedPanel(title = stringResource(R.string.vc_tab_apps)) {
+                                CarAdbCard {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextField(
+                                            value = uiState.appQuery,
+                                            onValueChange = onAppQueryChange,
+                                            label = stringResource(R.string.vc_app_search_hint),
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            FilterChip(
+                                                label = stringResource(R.string.vc_filter_all),
+                                                selected = uiState.appFilter == VehicleAppFilter.ALL,
+                                                onClick = { onSelectAppFilter(VehicleAppFilter.ALL) },
+                                            )
+                                            FilterChip(
+                                                label = stringResource(R.string.vc_filter_protected),
+                                                selected = uiState.appFilter == VehicleAppFilter.PROTECTED_CORE,
+                                                onClick = { onSelectAppFilter(VehicleAppFilter.PROTECTED_CORE) },
+                                            )
+                                            FilterChip(
+                                                label = stringResource(R.string.vc_filter_optional),
+                                                selected = uiState.appFilter == VehicleAppFilter.KNOWN_OPTIONAL,
+                                                onClick = { onSelectAppFilter(VehicleAppFilter.KNOWN_OPTIONAL) },
+                                            )
+                                            FilterChip(
+                                                label = stringResource(R.string.vc_filter_unknown),
+                                                selected = uiState.appFilter == VehicleAppFilter.UNKNOWN_PROTECTED,
+                                                onClick = { onSelectAppFilter(VehicleAppFilter.UNKNOWN_PROTECTED) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        items(items = uiState.filteredApps, key = { it.packageName }) { app ->
+                            ClassifiedAppCard(
+                                app = app,
+                                canPreviewFullscreen = uiState.controlledWriteMode &&
+                                    uiState.parkedConfirmed &&
+                                    app.protection == VehicleAppProtection.KNOWN_OPTIONAL,
+                                onPreviewFullscreen = { onPreviewNavigationPolicy(app) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -395,9 +568,11 @@ internal fun VehicleCenterContent(
         if (showFullscreenFooter) {
             FullscreenBottomActionBar(
                 bottomPadding = bottomPadding,
-                canRollback = uiState.appliedPolicyOriginal != null,
-                canPreview = uiState.selectedFullscreenPackages != uiState.activeFullscreenPackages ||
-                    uiState.selectedFullscreenPackages.isNotEmpty(),
+                canRollback = uiState.appliedPolicyOriginal != null && !uiState.writing,
+                canPreview = !uiState.writing && (
+                    uiState.selectedFullscreenPackages != uiState.activeFullscreenPackages ||
+                        uiState.selectedFullscreenPackages.isNotEmpty()
+                    ),
                 onRollbackPolicy = onRollbackPolicy,
                 onPreviewClick = onPreviewBatchFullscreen,
             )
@@ -409,6 +584,7 @@ internal fun VehicleCenterContent(
             preview = preview,
             controlledWriteMode = uiState.controlledWriteMode,
             parkedConfirmed = uiState.parkedConfirmed,
+            writing = uiState.writing,
             hasBackup = uiState.policyBackupSnapshot != null || uiState.snapshot?.policySnapshot != null,
             onToggleControlledMode = onToggleControlledMode,
             onToggleParked = onToggleParked,
@@ -420,9 +596,7 @@ internal fun VehicleCenterContent(
 
 @Composable
 private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FlatButton(onClick = onClick, primary = selected) {
-        Text(label)
-    }
+    HalcyonFilterChip(label = label, selected = selected, onClick = onClick)
 }
 
 @Composable
@@ -1110,21 +1284,20 @@ private fun FullscreenBottomActionBar(
                 ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            FlatButton(
+            HalcyonPillButton(
+                text = "恢复原值",
                 onClick = onRollbackPolicy,
                 enabled = canRollback,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("恢复原值")
-            }
-            FlatButton(
+                primary = false,
+                modifier = Modifier.weight(1f).testTag("vc_fullscreen_rollback_btn"),
+            )
+            HalcyonPillButton(
+                text = "预览并确认",
                 onClick = onPreviewClick,
                 enabled = canPreview,
                 primary = true,
-                modifier = Modifier.weight(1.3f),
-            ) {
-                Text("预览并确认")
-            }
+                modifier = Modifier.weight(1.3f).testTag("vc_fullscreen_preview_btn"),
+            )
         }
     }
 }
@@ -1134,6 +1307,7 @@ private fun PolicyConfirmDialog(
     preview: com.sky22333.skyadb.vehicle.center.PolicyWritePreview,
     controlledWriteMode: Boolean,
     parkedConfirmed: Boolean,
+    writing: Boolean = false,
     hasBackup: Boolean,
     onToggleControlledMode: () -> Unit,
     onToggleParked: () -> Unit,
@@ -1208,17 +1382,20 @@ private fun PolicyConfirmDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FlatButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("取消")
-                }
-                FlatButton(
+                HalcyonPillButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = onDismiss,
+                    enabled = !writing,
+                    primary = false,
+                    modifier = Modifier.weight(1f).testTag("vc_policy_cancel_btn"),
+                )
+                HalcyonPillButton(
+                    text = "确认写入并校验",
                     onClick = onConfirmWrite,
-                    enabled = preview.canApply && controlledWriteMode && parkedConfirmed,
+                    enabled = !writing && preview.canApply && controlledWriteMode && parkedConfirmed,
                     primary = true,
-                    modifier = Modifier.weight(1.3f),
-                ) {
-                    Text("确认写入并校验")
-                }
+                    modifier = Modifier.weight(1.3f).testTag("vc_policy_confirm_write_btn"),
+                )
             }
         }
     }

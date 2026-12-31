@@ -41,6 +41,7 @@ data class VehicleCenterUiState(
     val deviceName: String = "",
     val sessionId: String? = null,
     val loading: Boolean = false,
+    val writing: Boolean = false,
     val snapshot: VehicleCenterSnapshot? = null,
     val selectedTab: Int = 0,
     val appFilter: VehicleAppFilter = VehicleAppFilter.ALL,
@@ -232,13 +233,16 @@ class VehicleCenterViewModel(
 
     fun applyPreviewedPolicy() {
         val currentState = state.value
+        if (currentState.writing) return
         val snap = currentState.snapshot ?: return
         val preview = currentState.policyPreview ?: return
         val sessionId = currentState.sessionId ?: return
         val targetValue = preview.afterRaw ?: return
         if (!currentState.controlledWriteMode || !currentState.parkedConfirmed || !preview.canApply) return
 
+        state.value = currentState.copy(writing = true)
         viewModelScope.launch {
+            try {
             val startedAt = System.currentTimeMillis()
             val startNanos = System.nanoTime()
             // Re-read live policy_control before writing to prevent overwriting external modifications.
@@ -353,11 +357,15 @@ class VehicleCenterViewModel(
                 errorMessage = if (!readbackMatched) verification.summary else null,
             )
             refresh()
+            } finally {
+                state.value = state.value.copy(writing = false)
+            }
         }
     }
 
     fun rollbackPolicy() {
         val currentState = state.value
+        if (currentState.writing) return
         val original = currentState.appliedPolicyOriginal ?: return
         val sessionId = currentState.sessionId ?: return
         if (original.sessionId != sessionId) {
@@ -365,7 +373,9 @@ class VehicleCenterViewModel(
             return
         }
 
+        state.value = currentState.copy(writing = true)
         viewModelScope.launch {
+            try {
             val startedAt = System.currentTimeMillis()
             val startNanos = System.nanoTime()
             val liveRaw = readShell("settings get global policy_control")?.trim()
@@ -445,6 +455,9 @@ class VehicleCenterViewModel(
                 errorMessage = if (!ok) "policy_control 恢复失败，请检查权限。" else null,
             )
             refresh()
+            } finally {
+                state.value = state.value.copy(writing = false)
+            }
         }
     }
 

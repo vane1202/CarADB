@@ -992,4 +992,32 @@
     <string name="settings_panel_display_meta">Quality · Theme · Language</string>
     <string name="settings_panel_maintenance">Diagnostics &amp; maintenance</string>
     <string name="settings_panel_maintenance_meta">Logs · History · Open source</string>
+
+    <!-- DS 1.2 Phase 2 Batch A Localized Strings -->
+    <string name="ai_more_actions">More actions</string>
+    <string name="ai_approval_target_fmt">Target device: %1$s</string>
+    <string name="ai_approval_scope_fmt">Modification scope: %1$s</string>
+    <string name="ai_approval_recovery_fmt">Recovery plan: %1$s</string>
+    <string name="ai_approval_full_command">Full command</string>
+    <string name="ai_approval_command_copied">Copied full command</string>
+    <string name="ai_empty_hint">Ask about vehicle ADB troubleshooting, log inspection, or safe read-only checks.</string>
+    <string name="apps_offline_title">No device connected</string>
+    <string name="apps_offline_desc">Connect a vehicle or Android device via USB OTG or wireless ADB to inspect and manage apps.</string>
+    <string name="apps_load_failed_title">Unable to load app list</string>
+    <string name="apps_filter_empty_title">No matching apps</string>
+    <string name="apps_filter_empty_desc">No installed apps match your current search or filter criteria.</string>
+    <string name="apps_clear_filters">Clear filters</string>
+    <string name="apps_select_detail_hint">Select an app from the list to inspect its package details and copy the package name.</string>
+    <string name="apps_panel_search">Search &amp; filters</string>
+    <string name="vc_status_online">Connected · Read-only</string>
+    <string name="vc_status_offline">Offline</string>
+    <string name="vc_group_device_hardware">Device &amp; hardware</string>
+    <string name="vc_group_display_system">Display &amp; animation</string>
+    <string name="vc_group_permissions">Permissions &amp; helpers</string>
+    <string name="vc_group_policy_status">Policy status &amp; backup</string>
+    <string name="vc_group_fullscreen_apps">Fullscreen apps</string>
+    <string name="shell_status_adb">ADB Shell</string>
+    <string name="shell_status_fastboot">USB Fastboot</string>
+    <string name="shell_status_offline">Offline</string>
+    <string name="shell_offline_notice">Connect a device via USB OTG or wireless ADB before executing commands.</string>
 </resources>

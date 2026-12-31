@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.sky22333.skyadb.AppServices
 import com.sky22333.skyadb.R
 import android.graphics.Bitmap
+import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.apps.AppEnabledFilter
 import com.sky22333.skyadb.apps.AppInspectHelpers
 import com.sky22333.skyadb.apps.DeviceAppsProbe
@@ -14,6 +15,7 @@ import com.sky22333.skyadb.files.LocalFileManager
 import com.sky22333.skyadb.i18n.appString
 import com.sky22333.skyadb.model.AdbOperationResult
 import com.sky22333.skyadb.model.AppInfo
+import com.sky22333.skyadb.model.ConnectionState
 import com.sky22333.skyadb.model.DeviceUser
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.repository.AdbRepository
@@ -31,6 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class AppsUiState(
+    val connected: Boolean = true,
+    val deviceName: String = "",
+    val sessionId: String? = null,
     val query: String = "",
     val filter: AppFilter = AppFilter.All,
     val enabledFilter: AppEnabledFilter = AppEnabledFilter.All,
@@ -44,6 +49,11 @@ data class AppsUiState(
     val operationStatus: OperationStatus = OperationStatus.Idle,
     val loading: Boolean = false,
 ) {
+    val hasActiveFilter: Boolean
+        get() = query.isNotBlank() ||
+            filter != AppFilter.All ||
+            enabledFilter != AppEnabledFilter.All
+
     val filteredApps: List<AppInfo>
         get() = AppInspectHelpers.filterApps(
             apps = apps,
@@ -79,11 +89,64 @@ class AppsViewModel(
     private val fileManager: LocalFileManager = AppServices.localFileManager,
     private val adbRepository: AdbRepository = AppServices.adbRepository,
 ) : ViewModel() {
-    private val state = MutableStateFlow(AppsUiState())
+    private val state = MutableStateFlow(
+        AppsUiState(
+            connected = adbRepository.sessionKind() != AdbSessionKind.None &&
+                adbRepository.sessionKind() != AdbSessionKind.UsbFastboot,
+        ),
+    )
     val uiState: StateFlow<AppsUiState> = state.asStateFlow()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loadJob: Job? = null
     @Volatile private var probe: DeviceAppsProbe? = null
+
+    init {
+        viewModelScope.launch {
+            adbRepository.recentDevices.collect { devices ->
+                val active = devices.firstOrNull { it.connectionState == ConnectionState.Connected }
+                val kind = adbRepository.sessionKind()
+                val isAdbConnected = active != null && kind != AdbSessionKind.None && kind != AdbSessionKind.UsbFastboot
+                val nextSession = if (isAdbConnected) active.id else null
+                val prevSession = state.value.sessionId
+                if (!isAdbConnected) {
+                    loadJob?.cancel()
+                    state.update {
+                        AppsUiState(
+                            connected = false,
+                            deviceName = "",
+                            sessionId = null,
+                            query = it.query,
+                            filter = it.filter,
+                            enabledFilter = it.enabledFilter,
+                        )
+                    }
+                } else if (nextSession != prevSession || !state.value.connected) {
+                    loadJob?.cancel()
+                    state.update {
+                        AppsUiState(
+                            connected = true,
+                            deviceName = active.name,
+                            sessionId = nextSession,
+                            query = it.query,
+                            filter = it.filter,
+                            enabledFilter = it.enabledFilter,
+                        )
+                    }
+                    loadApps(force = true)
+                }
+            }
+        }
+    }
+
+    fun clearFilters() {
+        state.update { snapshot ->
+            snapshot.copy(
+                query = "",
+                filter = AppFilter.All,
+                enabledFilter = AppEnabledFilter.All,
+            )
+        }
+    }
 
     fun onQueryChanged(value: String) {
         state.update { snapshot -> snapshot.copy(query = value) }
@@ -108,12 +171,15 @@ class AppsViewModel(
     }
 
     fun loadApps(force: Boolean = false) {
+        if (!state.value.connected) return
         if (!force && state.value.apps.isNotEmpty()) return
         val previous = loadJob
         previous?.cancel()
         val targetUserId = state.value.selectedUserId
+        val requestedSession = state.value.sessionId
         loadJob = viewModelScope.launch {
             previous?.join()
+            if (!state.value.connected || state.value.sessionId != requestedSession) return@launch
             state.update { snapshot ->
                 snapshot.copy(
                     loading = true,
@@ -122,8 +188,10 @@ class AppsViewModel(
                 )
             }
             val users = (adbRepository.listUsers() as? AdbOperationResult.Success)?.data.orEmpty()
+            if (state.value.sessionId != requestedSession) return@launch
             if (targetUserId != null) {
                 val perUser = adbRepository.listPackagesForUser(targetUserId)
+                if (state.value.sessionId != requestedSession) return@launch
                 state.update { snapshot ->
                     val probeMeta = snapshot.apps.associateBy { it.packageName }
                     val merged = (perUser as? AdbOperationResult.Success)?.data.orEmpty().map { item ->
@@ -135,9 +203,11 @@ class AppsViewModel(
                             versionName = meta.versionName,
                         )
                     }
+                    val keptInspect = snapshot.inspectApp?.let { sel -> merged.firstOrNull { it.packageName == sel.packageName } }
                     snapshot.copy(
                         users = users,
                         apps = merged,
+                        inspectApp = keptInspect,
                         iconRevision = snapshot.iconRevision + 1,
                         loading = false,
                         operationStatus = when (perUser) {
@@ -156,10 +226,13 @@ class AppsViewModel(
                     probe = opened
                     opened.list()
                 }
+                if (state.value.sessionId != requestedSession) return@launch
                 state.update { snapshot ->
+                    val keptInspect = snapshot.inspectApp?.let { sel -> apps.firstOrNull { it.packageName == sel.packageName } }
                     snapshot.copy(
                         users = users,
                         apps = apps,
+                        inspectApp = keptInspect,
                         iconRevision = snapshot.iconRevision + 1,
                         loading = false,
                         operationStatus = OperationStatus.Success(appString(R.string.apps_loaded_count, apps.size)),
@@ -172,10 +245,14 @@ class AppsViewModel(
                     probe = null
                 }
                 val fallback = adbRepository.listPackages()
+                if (state.value.sessionId != requestedSession) return@launch
                 state.update { snapshot ->
+                    val list = (fallback as? AdbOperationResult.Success)?.data.orEmpty()
+                    val keptInspect = snapshot.inspectApp?.let { sel -> list.firstOrNull { it.packageName == sel.packageName } }
                     snapshot.copy(
                         users = users,
-                        apps = (fallback as? AdbOperationResult.Success)?.data.orEmpty(),
+                        apps = list,
+                        inspectApp = keptInspect,
                         iconRevision = snapshot.iconRevision + 1,
                         loading = false,
                         operationStatus = when (fallback) {

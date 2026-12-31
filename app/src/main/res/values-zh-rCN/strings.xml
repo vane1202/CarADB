@@ -992,4 +992,32 @@
     <string name="settings_panel_display_meta">画质 · 主题 · 语言</string>
     <string name="settings_panel_maintenance">诊断与维护</string>
     <string name="settings_panel_maintenance_meta">日志 · 历史 · 开源</string>
+
+    <!-- DS 1.2 第二阶段 A 批多语言资源 -->
+    <string name="ai_more_actions">更多操作</string>
+    <string name="ai_approval_target_fmt">目标设备：%1$s</string>
+    <string name="ai_approval_scope_fmt">修改范围：%1$s</string>
+    <string name="ai_approval_recovery_fmt">恢复方案：%1$s</string>
+    <string name="ai_approval_full_command">完整命令</string>
+    <string name="ai_approval_command_copied">已复制完整命令</string>
+    <string name="ai_empty_hint">可咨询车机 ADB 排障、只读诊断或日志分析，所有高风险操作都会先征得确认。</string>
+    <string name="apps_offline_title">尚未连接设备</string>
+    <string name="apps_offline_desc">请先通过 USB OTG 或无线 ADB 连接车机，再查看或管理已安装应用。</string>
+    <string name="apps_load_failed_title">应用列表读取失败</string>
+    <string name="apps_filter_empty_title">没有符合条件的应用</string>
+    <string name="apps_filter_empty_desc">当前搜索词或筛选条件下无匹配应用，可清除条件后查看全部。</string>
+    <string name="apps_clear_filters">清除筛选</string>
+    <string name="apps_select_detail_hint">选择左侧应用可查看完整包名、版本、最小 SDK 及系统组件保护提示。</string>
+    <string name="apps_panel_search">检索与筛选</string>
+    <string name="vc_status_online">已连接 · 只读探测</string>
+    <string name="vc_status_offline">离线</string>
+    <string name="vc_group_device_hardware">固件与硬件诊断</string>
+    <string name="vc_group_display_system">显示与动画策略</string>
+    <string name="vc_group_permissions">权限态势与辅助工具</string>
+    <string name="vc_group_policy_status">全屏策略与备份状态</string>
+    <string name="vc_group_fullscreen_apps">可操作与受保护应用</string>
+    <string name="shell_status_adb">ADB 终端</string>
+    <string name="shell_status_fastboot">USB Fastboot</string>
+    <string name="shell_status_offline">未连接</string>
+    <string name="shell_offline_notice">当前未连接设备，请先返回设备页接入 USB OTG 或无线 ADB 后再执行命令。</string>
 </resources>

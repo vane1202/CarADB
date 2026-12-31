@@ -70,8 +70,11 @@ import com.sky22333.skyadb.ai.AiDownload
 import com.sky22333.skyadb.ai.AI_INPUT_LIMIT
 import com.sky22333.skyadb.ai.inputLength
 import com.sky22333.skyadb.ui.components.Button
+import com.sky22333.skyadb.ui.components.EmptyState
 import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.AppIcons
+import com.sky22333.skyadb.ui.components.HalcyonCompactTopBar
+import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.components.PopupAnchor
 import com.sky22333.skyadb.ui.theme.AppDimens
@@ -83,12 +86,14 @@ import top.yukonga.miuix.kmp.basic.*
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Add
 import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
+import top.yukonga.miuix.kmp.menu.OverlayIconDropdownMenu
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -166,23 +171,113 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                 messagesListState.layoutInfo.totalItemsCount > 0 && !messagesListState.canScrollBackward
         }.collect { if (it) followsBottom = true }
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(dsColors.bg)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-        SmallTopAppBar(title = stringResource(if (maxWidth < 360.dp) R.string.ai_title_compact else R.string.ai_title), color = MiuixTheme.colorScheme.background, actions = {
-            IconButton(onClick = { focusManager.clearFocus(); keyboard?.hide(); viewModel.refreshDownloads(); showDownloads = true }, modifier = Modifier.size(44.dp), enabled = !state.busy && !state.managingDownload) { Icon(MiuixIcons.Download, stringResource(R.string.ai_downloads)) }
-            IconButton(onClick = { focusManager.clearFocus(); keyboard?.hide(); showHistory = true }, modifier = Modifier.size(44.dp), enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading) { Icon(MiuixIcons.ListView, stringResource(R.string.ai_history)) }
-            IconButton(onClick = { followsBottom = true; messagesListState.requestScrollToItem(0); viewModel.clear() }, modifier = Modifier.size(44.dp), enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading) { Icon(MiuixIcons.Add, stringResource(R.string.ai_new)) }
-            IconButton(onClick = { focusManager.clearFocus(); keyboard?.hide(); onSettingsClick() }, modifier = Modifier.size(44.dp), enabled = !state.busy) { Icon(MiuixIcons.Settings, stringResource(R.string.ai_config)) }
-        })
+            val compactToolbar = maxWidth < 340.dp
+            val titleText = stringResource(if (maxWidth < 360.dp) R.string.ai_title_compact else R.string.ai_title)
+            val downloadsLabel = stringResource(R.string.ai_downloads)
+            val historyLabel = stringResource(R.string.ai_history)
+            val moreLabel = stringResource(R.string.ai_more_actions)
+            HalcyonCompactTopBar(
+                title = titleText,
+                actions = {
+                    if (compactToolbar) {
+                        HalcyonHeroIconButton(
+                            onClick = { followsBottom = true; messagesListState.requestScrollToItem(0); viewModel.clear() },
+                            enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
+                        ) {
+                            Icon(MiuixIcons.Add, stringResource(R.string.ai_new), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                        }
+                        HalcyonHeroIconButton(
+                            onClick = { focusManager.clearFocus(); keyboard?.hide(); onSettingsClick() },
+                            enabled = !state.busy,
+                        ) {
+                            Icon(MiuixIcons.Settings, stringResource(R.string.ai_config), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                        }
+                        val overflowEntries = DropdownEntry(
+                            listOf(
+                                DropdownItem(
+                                    text = historyLabel,
+                                    enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
+                                    onClick = { focusManager.clearFocus(); keyboard?.hide(); showHistory = true },
+                                ),
+                                DropdownItem(
+                                    text = downloadsLabel,
+                                    enabled = !state.busy && !state.managingDownload,
+                                    onClick = { focusManager.clearFocus(); keyboard?.hide(); viewModel.refreshDownloads(); showDownloads = true },
+                                ),
+                            ),
+                        )
+                        PopupAnchor {
+                            OverlayIconDropdownMenu(
+                                entry = overflowEntries,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .semantics { contentDescription = moreLabel },
+                            ) {
+                                Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color.White.copy(alpha = 0.10f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(MiuixIcons.More, contentDescription = null, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        HalcyonHeroIconButton(
+                            onClick = { focusManager.clearFocus(); keyboard?.hide(); viewModel.refreshDownloads(); showDownloads = true },
+                            enabled = !state.busy && !state.managingDownload,
+                        ) {
+                            Icon(MiuixIcons.Download, downloadsLabel, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                        }
+                        HalcyonHeroIconButton(
+                            onClick = { focusManager.clearFocus(); keyboard?.hide(); showHistory = true },
+                            enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
+                        ) {
+                            Icon(MiuixIcons.ListView, historyLabel, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                        }
+                        HalcyonHeroIconButton(
+                            onClick = { followsBottom = true; messagesListState.requestScrollToItem(0); viewModel.clear() },
+                            enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
+                        ) {
+                            Icon(MiuixIcons.Add, stringResource(R.string.ai_new), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                        }
+                        HalcyonHeroIconButton(
+                            onClick = { focusManager.clearFocus(); keyboard?.hide(); onSettingsClick() },
+                            enabled = !state.busy,
+                        ) {
+                            Icon(MiuixIcons.Settings, stringResource(R.string.ai_config), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+            )
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
             if (state.historyLoading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             } else if (state.messages.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.ai_empty), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = AppDimens.ScreenPadding, end = AppDimens.ScreenPadding, top = AppDimens.ScreenPadding, bottom = composerPadding + AppDimens.ScreenPadding),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    EmptyState(
+                        title = stringResource(R.string.ai_empty),
+                        message = stringResource(R.string.ai_empty_hint),
+                        modifier = Modifier.widthIn(max = 460.dp),
+                    )
                 }
             } else {
                 LazyColumn(state = messagesListState, reverseLayout = true, modifier = Modifier.fillMaxSize().testTag("ai_messages"), contentPadding = PaddingValues(start = AppDimens.ScreenPadding, end = AppDimens.ScreenPadding, top = AppDimens.ScreenPadding, bottom = composerPadding + AppDimens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top)) {
@@ -282,10 +377,10 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                 )
                 TextField(
                     value = input, onValueChange = viewModel::updateDraft, enabled = !state.historyLoading,
-                    modifier = Modifier.fillMaxWidth().padding(start = AppDimens.ScreenPadding, end = AppDimens.ScreenPadding, top = 8.dp, bottom = 16.dp)
+                    modifier = Modifier.fillMaxWidth().padding(start = AppDimens.ScreenPadding, end = AppDimens.ScreenPadding, top = 8.dp, bottom = 12.dp)
                         .shadow(2.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
-                        .border(1.dp, MiuixTheme.colorScheme.onBackground.copy(alpha = 0.08f), RoundedCornerShape(24.dp)),
-                    colors = TextFieldDefaults.textFieldColors(backgroundColor = MiuixTheme.colorScheme.background),
+                        .border(1.dp, dsColors.border, RoundedCornerShape(24.dp)),
+                    colors = TextFieldDefaults.textFieldColors(backgroundColor = dsColors.surface),
                     insideMargin = DpSize(16.dp, 8.dp),
                     label = stringResource(R.string.ai_prompt), useLabelAsPlaceholder = true, maxLines = 4,
                     leadingIcon = {
@@ -297,18 +392,19 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                                 val stopDescription = stringResource(R.string.ai_stop)
                                 Box(
                                     modifier = Modifier.size(28.dp)
-                                        .background(MiuixTheme.colorScheme.onBackground, CircleShape)
+                                        .background(dsColors.brand, CircleShape)
                                         .semantics { contentDescription = stopDescription },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(Modifier.size(9.dp).background(MiuixTheme.colorScheme.background))
+                                    Box(Modifier.size(9.dp).background(dsColors.onBrand))
                                 }
                             } else {
-                                Icon(AppIcons.ArrowUp, stringResource(R.string.ai_send), tint = if ((input.isNotBlank() || state.attachments.isNotEmpty()) && inputSize <= AI_INPUT_LIMIT && !state.historyLoading && !state.attachmentsLoading) MiuixTheme.colorScheme.onBackground else MiuixTheme.colorScheme.onBackground.copy(alpha = 0.35f))
+                                Icon(AppIcons.ArrowUp, stringResource(R.string.ai_send), tint = if ((input.isNotBlank() || state.attachments.isNotEmpty()) && inputSize <= AI_INPUT_LIMIT && !state.historyLoading && !state.attachmentsLoading) dsColors.accentText else dsColors.text3)
                             }
                         }
                     },
                 )
+            }
             }
         }
     }
@@ -369,16 +465,17 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                     CarAdbRiskBadge(level = risk)
                 }
                 pending.targetDevice?.takeIf { it.isNotBlank() }?.let { target ->
-                    Text("目标设备：$target", style = MiuixTheme.textStyles.footnote1, color = dsColors.text2)
+                    Text(stringResource(R.string.ai_approval_target_fmt, target), style = MiuixTheme.textStyles.footnote1, color = dsColors.text2)
                 }
                 pending.scope?.takeIf { it.isNotBlank() }?.let { scopeText ->
-                    Text("修改范围：$scopeText", style = MiuixTheme.textStyles.footnote1, color = dsColors.text2)
+                    Text(stringResource(R.string.ai_approval_scope_fmt, scopeText), style = MiuixTheme.textStyles.footnote1, color = dsColors.text2)
                 }
                 pending.recoveryPlan?.takeIf { it.isNotBlank() }?.let { recovery ->
-                    Text("恢复方案：$recovery", style = MiuixTheme.textStyles.footnote1, color = dsColors.accentText)
+                    Text(stringResource(R.string.ai_approval_recovery_fmt, recovery), style = MiuixTheme.textStyles.footnote1, color = dsColors.accentText)
                 }
                 val fullCmd = pending.command
                 if (!fullCmd.isNullOrBlank()) {
+                    val cmdCopiedToast = stringResource(R.string.ai_approval_command_copied)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -392,22 +489,22 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("完整命令", color = dsColors.accent, style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.ai_approval_full_command), color = dsColors.accent, style = MiuixTheme.textStyles.footnote1, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    text = if (commandExpanded) "收起" else "展开",
+                                    text = stringResource(if (commandExpanded) R.string.action_collapse else R.string.action_expand),
                                     color = dsColors.text2,
                                     style = MiuixTheme.textStyles.footnote1,
                                     modifier = Modifier.clickable { commandExpanded = !commandExpanded },
                                 )
                                 Text(
-                                    text = "复制",
+                                    text = stringResource(R.string.command_copy_result),
                                     color = dsColors.accentText,
                                     style = MiuixTheme.textStyles.footnote1,
                                     modifier = Modifier.clickable {
                                         approvalScope.launch {
                                             clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("caradb-cmd", fullCmd)))
-                                            Toast.makeText(approvalContext, "已复制完整命令", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(approvalContext, cmdCopiedToast, Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                 )

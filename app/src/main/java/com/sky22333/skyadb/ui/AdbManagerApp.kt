@@ -141,11 +141,17 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
         else -> MiuixTheme.colorScheme.background
     }
     val lightSystemBarIcons = current != MirrorRoute && MiuixTheme.colorScheme.background.luminance() > 0.5f
-    val darkHeroActive = current == PerformanceRoute || (
+    val darkHeroActive = current in setOf(
+        PerformanceRoute,
+        AppDestination.Apps.route,
+        VehicleCenterRoute,
+        AppDestination.Shell.route,
+    ) || (
         current == RootRoute && selectedTab in setOf(
             AppDestination.Home.route,
             AppDestination.Device.route,
             AppDestination.VehicleLibrary.route,
+            AppDestination.Ai.route,
             AppDestination.Settings.route,
         )
     )
@@ -389,8 +395,22 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                             navigate(AppDestination.Pairing.route)
                         },
                     )
-                    AppDestination.Shell.route -> ShellScreen(bottomPadding = 0.dp, onBackClick = ::back)
-                    AppDestination.Apps.route -> AppsScreen(bottomPadding = 0.dp, onBackClick = ::back)
+                    AppDestination.Shell.route -> ShellScreen(
+                        bottomPadding = 0.dp,
+                        onBackClick = ::back,
+                        onGoConnectClick = {
+                            selectTab(AppDestination.Home.route)
+                            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                        },
+                    )
+                    AppDestination.Apps.route -> AppsScreen(
+                        bottomPadding = 0.dp,
+                        onBackClick = ::back,
+                        onGoConnectClick = {
+                            selectTab(AppDestination.Home.route)
+                            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                        },
+                    )
                     AppDestination.LocalApps.route -> LocalAppsScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     AppDestination.Download.route -> OnlineDownloadScreen(bottomPadding = 0.dp, onBackClick = ::back)
                     AppDestination.Install.route -> InstallApkScreen(bottomPadding = 0.dp, onBackClick = ::back)
@@ -411,6 +431,10 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
                         bottomPadding = 0.dp,
                         initialTab = vehicleCenterInitialTab,
                         onBackClick = ::back,
+                        onGoConnectClick = {
+                            selectTab(AppDestination.Home.route)
+                            while (stack.size > 1) stack.removeAt(stack.lastIndex)
+                        },
                         onOpenVehicleLibrary = { profileId ->
                             pendingVehicleLibraryId = profileId
                             selectTab(AppDestination.VehicleLibrary.route)
