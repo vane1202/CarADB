@@ -1020,4 +1020,17 @@
     <string name="shell_status_fastboot">USB Fastboot</string>
     <string name="shell_status_offline">Offline</string>
     <string name="shell_offline_notice">Connect a device via USB OTG or wireless ADB before executing commands.</string>
+
+    <!-- DS 1.2 Repair Group 1: Multi-user action target scope -->
+    <string name="apps_user0_scope_restriction">User 0 view: only Freeze is bound to User 0. Uninstall, Enable, Launch, and Stop are disabled here to avoid global changes; switch to All Users for global actions.</string>
+    <string name="apps_secondary_user_scope_restriction">User %1$d view is read-only: write and control actions are disabled because the current ADB protocol cannot bind secondary users and would otherwise target User 0 or all users.</string>
+    <string name="apps_target_blocked_title">Action disabled for current user scope</string>
+    <string name="apps_target_changed_title">Target session or user changed</string>
+    <string name="apps_target_changed_hint">The device session, user scope, or package state changed before confirmation. The pending action was cancelled safely.</string>
+    <string name="apps_confirm_target_device">Target device</string>
+    <string name="apps_confirm_target_user">User scope</string>
+    <string name="apps_confirm_target_pkg">Package</string>
+    <string name="apps_scope_all_users_global">All users / global</string>
+    <string name="apps_scope_user_zero_only">User 0</string>
+    <string name="apps_scope_user_fmt">User %1$d</string>
 </resources>

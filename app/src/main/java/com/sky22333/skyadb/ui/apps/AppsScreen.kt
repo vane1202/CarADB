@@ -112,10 +112,10 @@ fun AppsScreen(
         onResult = viewModel::exportPendingApp,
     )
 
-    LaunchedEffect(uiState.connected) {
+    LaunchedEffect(uiState.connected, uiState.sessionToken) {
         if (!uiState.connected) return@LaunchedEffect
         withFrameNanos { }
-        viewModel.loadApps()
+        viewModel.loadApps(force = false)
     }
 
     LaunchedEffect(uiState.pendingExportPackage) {
@@ -326,6 +326,10 @@ internal fun AppsContent(
                                         selectedUserId = uiState.selectedUserId,
                                         onUserSelected = onUserSelected,
                                     )
+                                    UserScopeRestrictionBanner(
+                                        selectedUserId = uiState.selectedUserId,
+                                        capabilities = uiState.actionCapabilities,
+                                    )
                                     if (uiState.operationStatus !is OperationStatus.Idle &&
                                         !(uiState.apps.isEmpty() && uiState.operationStatus is OperationStatus.Failed)
                                     ) {
@@ -426,6 +430,7 @@ internal fun AppsContent(
                                     app = app,
                                     selected = isWide && activeInspectApp?.packageName == app.packageName,
                                     iconRevision = uiState.iconRevision,
+                                    actionCapabilities = uiState.actionCapabilities,
                                     loadIcon = loadIcon,
                                     onInspectClick = { onInspectApp(app) },
                                     onCopyPackageClick = { copyPackageName(app.packageName) },
@@ -452,6 +457,8 @@ internal fun AppsContent(
                     )
                     AppInspectSidePane(
                         app = activeInspectApp,
+                        selectedUserId = uiState.selectedUserId,
+                        actionCapabilities = uiState.actionCapabilities,
                         onCopyPackage = { app -> copyPackageName(app.packageName) },
                         onLaunchClick = onLaunchClick,
                         onStopClick = onStopClick,
@@ -471,6 +478,7 @@ internal fun AppsContent(
 
     PendingActionDialog(
         pendingAction = uiState.pendingAction,
+        fallbackDeviceName = uiState.deviceName.ifBlank { uiState.sessionId.orEmpty() },
         onDismiss = onCancelPendingAction,
         onConfirm = onConfirmPendingAction,
     )
@@ -493,6 +501,8 @@ internal fun AppsContent(
 @Composable
 private fun AppInspectSidePane(
     app: AppInfo?,
+    selectedUserId: Int?,
+    actionCapabilities: AppActionCapabilities,
     onCopyPackage: (AppInfo) -> Unit,
     onLaunchClick: (String) -> Unit,
     onStopClick: (String) -> Unit,
@@ -553,6 +563,10 @@ private fun AppInspectSidePane(
                             color = Warning,
                         )
                     }
+                    UserScopeRestrictionBanner(
+                        selectedUserId = selectedUserId,
+                        capabilities = actionCapabilities,
+                    )
 
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -566,25 +580,32 @@ private fun AppInspectSidePane(
                         HalcyonPillButton(
                             text = stringResource(R.string.action_launch),
                             onClick = { onLaunchClick(app.packageName) },
-                            enabled = app.enabled,
+                            enabled = app.enabled && actionCapabilities.launchEnabled,
+                            modifier = Modifier.testTag("apps_side_launch_btn"),
                         )
                         HalcyonPillButton(
                             text = stringResource(R.string.action_stop),
                             onClick = { onStopClick(app.packageName) },
-                            enabled = app.enabled,
+                            enabled = app.enabled && actionCapabilities.stopEnabled,
+                            modifier = Modifier.testTag("apps_side_stop_btn"),
                         )
                         HalcyonPillButton(
                             text = stringResource(if (app.enabled) R.string.action_freeze else R.string.action_enable),
                             onClick = { onSetEnabledClick(app, !app.enabled) },
+                            enabled = if (app.enabled) actionCapabilities.freezeEnabled else actionCapabilities.enableEnabled,
+                            modifier = Modifier.testTag("apps_side_toggle_btn"),
                         )
                         HalcyonPillButton(
                             text = stringResource(R.string.action_export),
                             onClick = { onExportClick(app.packageName) },
+                            modifier = Modifier.testTag("apps_side_export_btn"),
                         )
                         HalcyonPillButton(
                             text = stringResource(R.string.action_uninstall),
                             onClick = { onUninstallClick(app.packageName) },
+                            enabled = actionCapabilities.uninstallEnabled,
                             danger = true,
+                            modifier = Modifier.testTag("apps_side_uninstall_btn"),
                         )
                     }
                 }
@@ -736,13 +757,43 @@ internal fun AppFilterRow(
 }
 
 @Composable
+private fun UserScopeRestrictionBanner(
+    selectedUserId: Int?,
+    capabilities: AppActionCapabilities,
+) {
+    val reasonRes = capabilities.restrictionReasonRes ?: return
+    val colors = CarAdbTheme.colors
+    val text = if (selectedUserId != null && selectedUserId != 0) {
+        stringResource(reasonRes, selectedUserId)
+    } else {
+        stringResource(reasonRes)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.warningContainer)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("apps_user_scope_notice"),
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1,
+            color = colors.warning,
+        )
+    }
+}
+
+@Composable
 private fun PendingActionDialog(
     pendingAction: AppPendingAction?,
+    fallbackDeviceName: String = "",
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
     if (pendingAction == null) return
 
+    val colors = CarAdbTheme.colors
     val title = stringResource(
         when (pendingAction) {
             is AppPendingAction.Uninstall -> R.string.apps_confirm_uninstall_title
@@ -767,11 +818,41 @@ private fun PendingActionDialog(
             is AppPendingAction.SetEnabled -> if (pendingAction.enabled) R.string.action_enable else R.string.action_freeze
         },
     )
+    val deviceLabel = pendingAction.deviceName.ifBlank {
+        pendingAction.sessionId.orEmpty().ifBlank { fallbackDeviceName.ifBlank { stringResource(R.string.unknown) } }
+    }
+    val userScopeLabel = when {
+        pendingAction.selectedUserId != null -> stringResource(R.string.apps_scope_user_fmt, pendingAction.selectedUserId!!)
+        pendingAction is AppPendingAction.SetEnabled && !pendingAction.enabled -> stringResource(R.string.apps_scope_user_zero_only)
+        else -> stringResource(R.string.apps_scope_all_users_global)
+    }
 
     WindowDialog(show = true, onDismissRequest = onDismiss, title = title, summary = message) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.action_cancel)) }
-            Button(onClick = onConfirm, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColorsPrimary()) { Text(confirmLabel) }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.surface2)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .testTag("apps_confirm_dialog_target"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                InspectRow(stringResource(R.string.apps_confirm_target_device), deviceLabel)
+                InspectRow(stringResource(R.string.apps_confirm_target_user), userScopeLabel)
+                InspectRow(stringResource(R.string.apps_confirm_target_pkg), pendingAction.packageName)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f).testTag("apps_confirm_cancel_btn"),
+                ) { Text(stringResource(R.string.action_cancel)) }
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier.weight(1f).testTag("apps_confirm_ok_btn"),
+                    colors = ButtonDefaults.buttonColorsPrimary(),
+                ) { Text(confirmLabel) }
+            }
         }
     }
 }
@@ -781,6 +862,7 @@ private fun AppItemRow(
     app: AppInfo,
     selected: Boolean,
     iconRevision: Long,
+    actionCapabilities: AppActionCapabilities = AppActionCapabilities.AllAllowed,
     loadIcon: suspend (String) -> Bitmap?,
     onInspectClick: () -> Unit,
     onCopyPackageClick: () -> Unit,
@@ -867,6 +949,7 @@ private fun AppItemRow(
             }
             AppActionMenu(
                 app = app,
+                actionCapabilities = actionCapabilities,
                 onLaunchClick = onLaunchClick,
                 onStopClick = onStopClick,
                 onSetEnabledClick = onSetEnabledClick,
@@ -889,16 +972,18 @@ internal fun AppActionMenu(
     onUninstallClick: (String) -> Unit,
     onInspectClick: () -> Unit = {},
     onCopyPackageClick: () -> Unit = {},
+    actionCapabilities: AppActionCapabilities = AppActionCapabilities.AllAllowed,
 ) {
+    val toggleEnabled = if (app.enabled) actionCapabilities.freezeEnabled else actionCapabilities.enableEnabled
     val entries = DropdownEntry(
         listOf(
             DropdownItem(text = stringResource(R.string.apps_action_inspect), onClick = onInspectClick),
             DropdownItem(text = stringResource(R.string.apps_action_copy_pkg), onClick = onCopyPackageClick),
-            DropdownItem(text = stringResource(R.string.action_launch), enabled = app.enabled, onClick = { onLaunchClick(app.packageName) }),
-            DropdownItem(text = stringResource(R.string.action_stop), enabled = app.enabled, onClick = { onStopClick(app.packageName) }),
-            DropdownItem(text = stringResource(if (app.enabled) R.string.action_freeze else R.string.action_enable), onClick = { onSetEnabledClick(app, !app.enabled) }),
+            DropdownItem(text = stringResource(R.string.action_launch), enabled = app.enabled && actionCapabilities.launchEnabled, onClick = { onLaunchClick(app.packageName) }),
+            DropdownItem(text = stringResource(R.string.action_stop), enabled = app.enabled && actionCapabilities.stopEnabled, onClick = { onStopClick(app.packageName) }),
+            DropdownItem(text = stringResource(if (app.enabled) R.string.action_freeze else R.string.action_enable), enabled = toggleEnabled, onClick = { onSetEnabledClick(app, !app.enabled) }),
             DropdownItem(text = stringResource(R.string.action_export), onClick = { onExportClick(app.packageName) }),
-            DropdownItem(text = stringResource(R.string.action_uninstall), onClick = { onUninstallClick(app.packageName) }),
+            DropdownItem(text = stringResource(R.string.action_uninstall), enabled = actionCapabilities.uninstallEnabled, onClick = { onUninstallClick(app.packageName) }),
         ),
     )
     OverlayIconDropdownMenu(

@@ -1020,4 +1020,17 @@
     <string name="shell_status_fastboot">USB Fastboot</string>
     <string name="shell_status_offline">未連線</string>
     <string name="shell_offline_notice">目前未連線裝置，請先返回裝置頁接入 USB OTG 或無線 ADB 後再執行指令。</string>
+
+    <!-- DS 1.2 返修第一組：多使用者操作目標與作用域 -->
+    <string name="apps_user0_scope_restriction">使用者 0 檢視：僅「凍結」明確綁定使用者 0；解除安裝、啟用、啟動與強制停止未綁定單一使用者作用域，已於此檢視停用以防誤影響其他使用者。如需全域操作請切回「全部使用者」。</string>
+    <string name="apps_secondary_user_scope_restriction">使用者 %1$d 檢視僅支援唯讀檢視、複製套件名稱與匯出 APK：目前 ADB 協定無法將寫入與啟停綁定到副使用者，已停用相關操作以防誤作用於使用者 0 或全域。</string>
+    <string name="apps_target_blocked_title">目前使用者檢視已停用此操作</string>
+    <string name="apps_target_changed_title">目標工作階段或使用者已變更</string>
+    <string name="apps_target_changed_hint">確認前裝置工作階段、使用者範圍或應用程式狀態已變化，已安全取消舊操作。</string>
+    <string name="apps_confirm_target_device">目標裝置</string>
+    <string name="apps_confirm_target_user">使用者範圍</string>
+    <string name="apps_confirm_target_pkg">目標套件</string>
+    <string name="apps_scope_all_users_global">全部使用者 / 全域</string>
+    <string name="apps_scope_user_zero_only">使用者 0</string>
+    <string name="apps_scope_user_fmt">使用者 %1$d</string>
 </resources>
