@@ -63,6 +63,10 @@ import com.sky22333.skyadb.ui.state.ConnectionStatusKind
 import com.sky22333.skyadb.ui.state.DeviceSessionPresentationMapper
 import com.sky22333.skyadb.ui.state.TransportLinkKind
 import com.sky22333.skyadb.ui.state.VehicleMatchStatusKind
+import com.sky22333.skyadb.ui.state.VehicleReadStatusKind
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.sky22333.skyadb.ui.theme.AppDimens
 import com.sky22333.skyadb.ui.theme.CarAdbTheme
 import com.sky22333.skyadb.usb.UsbOtgAttachment
@@ -751,7 +755,8 @@ private fun DeviceStatusOverviewCard(
             return@Column
         }
 
-        val snap = presentation.read.snapshot
+        val read = presentation.read
+        val snap = read.snapshot
         val info = uiState.deviceInfo
 
         val statusLabel = when (match.kind) {
@@ -929,6 +934,70 @@ private fun DeviceStatusOverviewCard(
 
         HorizontalDivider(thickness = 1.dp, color = colors.border)
 
+        val readNote = when (read.kind) {
+            VehicleReadStatusKind.IDLE -> stringResource(R.string.device_read_status_idle)
+            VehicleReadStatusKind.REFRESHING -> {
+                val prev = read.lastSuccessfulAtMillis?.let(::formatHomeReadClockUs)
+                if (prev != null) {
+                    stringResource(R.string.device_read_status_refreshing_prev, prev)
+                } else {
+                    stringResource(R.string.device_read_status_refreshing)
+                }
+            }
+            VehicleReadStatusKind.READY_PARTIAL -> stringResource(
+                R.string.device_read_status_partial,
+                read.succeededFieldCount,
+                read.failedFieldCount,
+            )
+            VehicleReadStatusKind.READY_NO_VALID_FIELDS -> stringResource(R.string.device_read_status_empty)
+            VehicleReadStatusKind.FAILED -> {
+                val reason = read.failureReason ?: stringResource(R.string.device_read_failed_default)
+                val prev = read.lastSuccessfulAtMillis?.let(::formatHomeReadClockUs)
+                if (prev != null) {
+                    stringResource(R.string.device_read_status_failed_prev, reason, prev)
+                } else {
+                    stringResource(R.string.device_read_status_failed, reason)
+                }
+            }
+            VehicleReadStatusKind.READY_SUCCESS,
+            VehicleReadStatusKind.NOT_CONNECTED,
+            -> null
+        }
+
+        if (readNote != null) {
+            val noteBg = when (read.kind) {
+                VehicleReadStatusKind.FAILED -> colors.dangerContainer
+                VehicleReadStatusKind.READY_PARTIAL,
+                VehicleReadStatusKind.READY_NO_VALID_FIELDS,
+                -> colors.warningContainer
+                else -> colors.surface2
+            }
+            val noteFg = when (read.kind) {
+                VehicleReadStatusKind.FAILED -> colors.danger
+                VehicleReadStatusKind.READY_PARTIAL,
+                VehicleReadStatusKind.READY_NO_VALID_FIELDS,
+                -> colors.warning
+                else -> colors.text2
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(noteBg)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("home_read_status_notice"),
+            ) {
+                Text(
+                    text = readNote,
+                    color = noteFg,
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    lineHeight = 16.sp,
+                )
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -938,20 +1007,25 @@ private fun DeviceStatusOverviewCard(
             HeroMetricItem(
                 label = stringResource(R.string.home_metric_android),
                 value = androidVer,
-                modifier = Modifier.weight(1.2f),
+                modifier = Modifier.weight(1.2f).testTag("home_metric_android"),
             )
             HeroMetricItem(
                 label = stringResource(R.string.home_metric_cpu_cores),
                 value = cpuCores,
-                modifier = Modifier.weight(0.75f),
+                modifier = Modifier.weight(0.75f).testTag("home_metric_cpu_cores"),
             )
             HeroMetricItem(
                 label = stringResource(R.string.home_metric_handshake),
                 value = connectTime,
-                modifier = Modifier.weight(0.85f),
+                modifier = Modifier.weight(0.85f).testTag("home_metric_handshake"),
             )
         }
     }
+}
+
+private fun formatHomeReadClockUs(millis: Long): String {
+    if (millis <= 0L) return "--:--:--"
+    return SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(millis))
 }
 
 @Composable
