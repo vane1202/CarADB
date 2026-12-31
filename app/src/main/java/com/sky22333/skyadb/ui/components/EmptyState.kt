@@ -27,19 +27,22 @@ fun EmptyState(
     actionTestTag: String? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 20.dp),
+            .padding(vertical = if (compact) 4.dp else 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
     ) {
-        Icon(
-            imageVector = MiuixIcons.Info,
-            contentDescription = null,
-            tint = MiuixTheme.colorScheme.outline,
-        )
+        if (!compact) {
+            Icon(
+                imageVector = MiuixIcons.Info,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.outline,
+            )
+        }
         Text(
             text = title,
             style = MiuixTheme.textStyles.subtitle,
@@ -57,7 +60,7 @@ fun EmptyState(
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = if (compact) 2.dp else 4.dp),
             ) {
                 if (actionLabel != null && onAction != null) {
                     HalcyonPillButton(

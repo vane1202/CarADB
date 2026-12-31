@@ -238,28 +238,52 @@ internal fun AppsContent(
             },
         )
 
-        // Mutually exclusive state 1: Offline (single prompt with Go to Connect; never shows "0 apps" or "No apps")
+        // Mutually exclusive state 1: Offline (single prompt with Go to Connect; scrollable & compact on short landscape)
         if (!uiState.connected) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(AppDimens.ScreenPadding),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth(),
             ) {
-                HalcyonRecessedPanel(
-                    title = stringResource(R.string.apps_title),
-                    meta = stringResource(R.string.perf_offline_meta),
-                    modifier = Modifier.widthIn(max = 520.dp),
+                val isShortHeight = maxHeight < 300.dp
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            horizontal = AppDimens.ScreenPadding,
+                            vertical = if (isShortHeight) 8.dp else AppDimens.ScreenPadding,
+                        ),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    CarAdbCard {
-                        EmptyState(
-                            title = stringResource(R.string.apps_offline_title),
-                            message = stringResource(R.string.apps_offline_desc),
-                            actionLabel = stringResource(R.string.halcyon_go_connect),
-                            onAction = onGoConnectClick,
-                            actionTestTag = "apps_offline_go_connect",
-                        )
+                    if (isShortHeight) {
+                        CarAdbCard(modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth()) {
+                            EmptyState(
+                                title = stringResource(R.string.apps_offline_title),
+                                message = stringResource(R.string.apps_offline_desc),
+                                actionLabel = stringResource(R.string.halcyon_go_connect),
+                                onAction = onGoConnectClick,
+                                actionTestTag = "apps_offline_go_connect",
+                                compact = true,
+                            )
+                        }
+                    } else {
+                        HalcyonRecessedPanel(
+                            title = stringResource(R.string.apps_title),
+                            meta = stringResource(R.string.perf_offline_meta),
+                            modifier = Modifier.widthIn(max = 520.dp),
+                        ) {
+                            CarAdbCard {
+                                EmptyState(
+                                    title = stringResource(R.string.apps_offline_title),
+                                    message = stringResource(R.string.apps_offline_desc),
+                                    actionLabel = stringResource(R.string.halcyon_go_connect),
+                                    onAction = onGoConnectClick,
+                                    actionTestTag = "apps_offline_go_connect",
+                                )
+                            }
+                        }
                     }
                 }
             }

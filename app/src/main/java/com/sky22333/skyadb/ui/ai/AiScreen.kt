@@ -75,6 +75,7 @@ import com.sky22333.skyadb.ui.components.FlatButton
 import com.sky22333.skyadb.ui.components.AppIcons
 import com.sky22333.skyadb.ui.components.HalcyonCompactTopBar
 import com.sky22333.skyadb.ui.components.HalcyonHeroIconButton
+import com.sky22333.skyadb.ui.components.HalcyonStatusBarSpacer
 import com.sky22333.skyadb.ui.components.TextField
 import com.sky22333.skyadb.ui.components.PopupAnchor
 import com.sky22333.skyadb.ui.theme.AppDimens
@@ -171,115 +172,134 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                 messagesListState.layoutInfo.totalItemsCount > 0 && !messagesListState.canScrollBackward
         }.collect { if (it) followsBottom = true }
     }
-    Column(Modifier.fillMaxSize().background(dsColors.bg)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val compactToolbar = maxWidth < 340.dp
-            val titleText = stringResource(if (maxWidth < 360.dp) R.string.ai_title_compact else R.string.ai_title)
-            val downloadsLabel = stringResource(R.string.ai_downloads)
-            val historyLabel = stringResource(R.string.ai_history)
-            val moreLabel = stringResource(R.string.ai_more_actions)
-            HalcyonCompactTopBar(
-                title = titleText,
-                actions = {
-                    if (compactToolbar) {
-                        HalcyonHeroIconButton(
-                            onClick = { followsBottom = true; messagesListState.requestScrollToItem(0); viewModel.clear() },
-                            enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
-                        ) {
-                            Icon(MiuixIcons.Add, stringResource(R.string.ai_new), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
-                        }
-                        HalcyonHeroIconButton(
-                            onClick = { focusManager.clearFocus(); keyboard?.hide(); onSettingsClick() },
-                            enabled = !state.busy,
-                        ) {
-                            Icon(MiuixIcons.Settings, stringResource(R.string.ai_config), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
-                        }
-                        val overflowEntries = DropdownEntry(
-                            listOf(
-                                DropdownItem(
-                                    text = historyLabel,
-                                    enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
-                                    onClick = { focusManager.clearFocus(); keyboard?.hide(); showHistory = true },
-                                ),
-                                DropdownItem(
-                                    text = downloadsLabel,
-                                    enabled = !state.busy && !state.managingDownload,
-                                    onClick = { focusManager.clearFocus(); keyboard?.hide(); viewModel.refreshDownloads(); showDownloads = true },
-                                ),
-                            ),
-                        )
-                        PopupAnchor {
-                            OverlayIconDropdownMenu(
-                                entry = overflowEntries,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { contentDescription = moreLabel },
+    BoxWithConstraints(Modifier.fillMaxSize().background(dsColors.bg)) {
+        val totalWidth = maxWidth
+        val totalHeight = maxHeight
+        // When system IME opens on short landscape screens (e.g. 640x320 or 750x360),
+        // available height above IME drops below ~195 dp. Prioritize keeping the composer
+        // fully readable and interactive by collapsing the top bar and empty state.
+        val ultraShortHeight = totalHeight < 195.dp
+        val compactHeight = totalHeight < 280.dp
+
+        Column(Modifier.fillMaxSize()) {
+            if (ultraShortHeight) {
+                HalcyonStatusBarSpacer()
+            } else {
+                val compactToolbar = totalWidth < 340.dp
+                val titleText = stringResource(if (totalWidth < 360.dp) R.string.ai_title_compact else R.string.ai_title)
+                val downloadsLabel = stringResource(R.string.ai_downloads)
+                val historyLabel = stringResource(R.string.ai_history)
+                val moreLabel = stringResource(R.string.ai_more_actions)
+                HalcyonCompactTopBar(
+                    title = titleText,
+                    actions = {
+                        if (compactToolbar) {
+                            HalcyonHeroIconButton(
+                                onClick = { followsBottom = true; messagesListState.requestScrollToItem(0); viewModel.clear() },
+                                enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
                             ) {
-                                Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color.White.copy(alpha = 0.10f))
-                                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(MiuixIcons.More, contentDescription = null, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                                Icon(MiuixIcons.Add, stringResource(R.string.ai_new), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                            }
+                            HalcyonHeroIconButton(
+                                onClick = { focusManager.clearFocus(); keyboard?.hide(); onSettingsClick() },
+                                enabled = !state.busy,
+                            ) {
+                                Icon(MiuixIcons.Settings, stringResource(R.string.ai_config), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                            }
+                            val overflowEntries = DropdownEntry(
+                                listOf(
+                                    DropdownItem(
+                                        text = historyLabel,
+                                        enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
+                                        onClick = { focusManager.clearFocus(); keyboard?.hide(); showHistory = true },
+                                    ),
+                                    DropdownItem(
+                                        text = downloadsLabel,
+                                        enabled = !state.busy && !state.managingDownload,
+                                        onClick = { focusManager.clearFocus(); keyboard?.hide(); viewModel.refreshDownloads(); showDownloads = true },
+                                    ),
+                                ),
+                            )
+                            PopupAnchor {
+                                OverlayIconDropdownMenu(
+                                    entry = overflowEntries,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .semantics { contentDescription = moreLabel },
+                                ) {
+                                    Box(Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.Center) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color.White.copy(alpha = 0.10f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(MiuixIcons.More, contentDescription = null, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                 }
                             }
+                        } else {
+                            HalcyonHeroIconButton(
+                                onClick = { focusManager.clearFocus(); keyboard?.hide(); viewModel.refreshDownloads(); showDownloads = true },
+                                enabled = !state.busy && !state.managingDownload,
+                            ) {
+                                Icon(MiuixIcons.Download, downloadsLabel, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                            }
+                            HalcyonHeroIconButton(
+                                onClick = { focusManager.clearFocus(); keyboard?.hide(); showHistory = true },
+                                enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
+                            ) {
+                                Icon(MiuixIcons.ListView, historyLabel, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                            }
+                            HalcyonHeroIconButton(
+                                onClick = { followsBottom = true; messagesListState.requestScrollToItem(0); viewModel.clear() },
+                                enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
+                            ) {
+                                Icon(MiuixIcons.Add, stringResource(R.string.ai_new), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                            }
+                            HalcyonHeroIconButton(
+                                onClick = { focusManager.clearFocus(); keyboard?.hide(); onSettingsClick() },
+                                enabled = !state.busy,
+                            ) {
+                                Icon(MiuixIcons.Settings, stringResource(R.string.ai_config), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                            }
                         }
-                    } else {
-                        HalcyonHeroIconButton(
-                            onClick = { focusManager.clearFocus(); keyboard?.hide(); viewModel.refreshDownloads(); showDownloads = true },
-                            enabled = !state.busy && !state.managingDownload,
+                    },
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
+                if (state.historyLoading) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else if (state.messages.isEmpty()) {
+                    if (!ultraShortHeight) {
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(
+                                    start = AppDimens.ScreenPadding,
+                                    end = AppDimens.ScreenPadding,
+                                    top = if (compactHeight) 6.dp else AppDimens.ScreenPadding,
+                                    bottom = composerPadding + if (compactHeight) 6.dp else AppDimens.ScreenPadding,
+                                ),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Icon(MiuixIcons.Download, downloadsLabel, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
-                        }
-                        HalcyonHeroIconButton(
-                            onClick = { focusManager.clearFocus(); keyboard?.hide(); showHistory = true },
-                            enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
-                        ) {
-                            Icon(MiuixIcons.ListView, historyLabel, tint = dsColors.onHero, modifier = Modifier.size(18.dp))
-                        }
-                        HalcyonHeroIconButton(
-                            onClick = { followsBottom = true; messagesListState.requestScrollToItem(0); viewModel.clear() },
-                            enabled = !state.busy && !state.historyLoading && !state.attachmentsLoading,
-                        ) {
-                            Icon(MiuixIcons.Add, stringResource(R.string.ai_new), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
-                        }
-                        HalcyonHeroIconButton(
-                            onClick = { focusManager.clearFocus(); keyboard?.hide(); onSettingsClick() },
-                            enabled = !state.busy,
-                        ) {
-                            Icon(MiuixIcons.Settings, stringResource(R.string.ai_config), tint = dsColors.onHero, modifier = Modifier.size(18.dp))
+                            EmptyState(
+                                title = stringResource(R.string.ai_empty),
+                                message = stringResource(R.string.ai_empty_hint),
+                                compact = compactHeight,
+                                modifier = Modifier.widthIn(max = 460.dp),
+                            )
                         }
                     }
-                },
-            )
-        }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
-            if (state.historyLoading) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            } else if (state.messages.isEmpty()) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = AppDimens.ScreenPadding, end = AppDimens.ScreenPadding, top = AppDimens.ScreenPadding, bottom = composerPadding + AppDimens.ScreenPadding),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    EmptyState(
-                        title = stringResource(R.string.ai_empty),
-                        message = stringResource(R.string.ai_empty_hint),
-                        modifier = Modifier.widthIn(max = 460.dp),
-                    )
-                }
-            } else {
+                } else {
                 LazyColumn(state = messagesListState, reverseLayout = true, modifier = Modifier.fillMaxSize().testTag("ai_messages"), contentPadding = PaddingValues(start = AppDimens.ScreenPadding, end = AppDimens.ScreenPadding, top = AppDimens.ScreenPadding, bottom = composerPadding + AppDimens.ScreenPadding), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Top)) {
                     item(key = AiBottomKey) { Spacer(Modifier.height(1.dp)) }
                     items(timeline, key = { it.key }, contentType = { if (it is AiTimelineEntry.Work) "work" else "message" }) { entry ->
@@ -377,12 +397,21 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                 )
                 TextField(
                     value = input, onValueChange = viewModel::updateDraft, enabled = !state.historyLoading,
-                    modifier = Modifier.fillMaxWidth().padding(start = AppDimens.ScreenPadding, end = AppDimens.ScreenPadding, top = 8.dp, bottom = 12.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = if (ultraShortHeight) 10.dp else AppDimens.ScreenPadding,
+                            end = if (ultraShortHeight) 10.dp else AppDimens.ScreenPadding,
+                            top = if (ultraShortHeight) 3.dp else 8.dp,
+                            bottom = if (ultraShortHeight) 4.dp else 12.dp,
+                        )
+                        .heightIn(min = 48.dp)
+                        .testTag("ai_composer_input")
                         .shadow(2.dp, RoundedCornerShape(24.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
                         .border(1.dp, dsColors.border, RoundedCornerShape(24.dp)),
                     colors = TextFieldDefaults.textFieldColors(backgroundColor = dsColors.surface),
-                    insideMargin = DpSize(16.dp, 8.dp),
-                    label = stringResource(R.string.ai_prompt), useLabelAsPlaceholder = true, maxLines = 4,
+                    insideMargin = if (ultraShortHeight) DpSize(12.dp, 5.dp) else DpSize(16.dp, 8.dp),
+                    label = stringResource(R.string.ai_prompt), useLabelAsPlaceholder = true, maxLines = if (ultraShortHeight) 2 else 4,
                     leadingIcon = {
                         IconButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.size(48.dp), enabled = !state.busy && !state.attachmentsLoading && !state.historyLoading) { Icon(MiuixIcons.Add, stringResource(R.string.ai_attach)) }
                     },
@@ -406,6 +435,7 @@ fun AiScreen(viewModel: AiViewModel = viewModel(), onSettingsClick: () -> Unit =
                 )
             }
             }
+        }
         }
     }
     if (showDownloads) WindowDialog(show = true, onDismissRequest = { showDownloads = false }, title = stringResource(R.string.ai_downloads)) {
