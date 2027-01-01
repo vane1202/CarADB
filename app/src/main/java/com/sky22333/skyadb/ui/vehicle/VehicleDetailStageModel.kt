@@ -8,6 +8,8 @@ import com.sky22333.skyadb.vehicle.library.VehicleLibraryProfile
 import com.sky22333.skyadb.vehicle.library.VehicleQuickStep
 import com.sky22333.skyadb.vehicle.library.VersionApplicabilityStatus
 
+import java.util.Locale
+
 /**
  * Pure presentation & stage-grouping model for the V2.1 Vehicle Detail screen.
  * Keeps stage mapping, branch restrictions, confirmed header subtitles, and return-anchor
@@ -73,6 +75,32 @@ data class VehicleDetailReadingState(
     val tabScrollPositions: Map<Int, Pair<Int, Int>> = emptyMap(),
     val initialized: Boolean = false,
 )
+
+/**
+ * Localized prompt scaffolding for Stage 1 verification summaries and scope warnings.
+ * Verbatim profile archive fields remain unmodified from the offline JSON assets while
+ * added prompt chrome adapts to EN / zh-CN / zh-TW string resources.
+ */
+data class VehicleVerifySummaryCopy(
+    val fallbackOs: String = "车机系统",
+    val checkIncompleteFormat: String = "核对年款与 %1\$s 版本",
+    val checkBranchSuffixFormat: String = "核对主版本尾号区分 %1\$s",
+    val checkTargetFormat: String = "核对 %1\$s",
+    val checkGeneric: String = "核对适用版本与配置",
+    val sentenceWithMenuFormat: String = "在%1\$s%2\$s。",
+    val sentencePlainFormat: String = "%1\$s。",
+    val exclusionNotApplicableFormat: String = "%1\$s不适用。",
+    val exclusionIncompletePrefixFormat: String = "资料不完整，%1\$s",
+    val exclusionIncompleteDefault: String = "资料不完整，暂无已核实合规接入入口。",
+    val exclusionAdbModeRequired: String = "须实车工程模式保留「ADB 模式」。",
+    val thisModelLabel: String = "本车型",
+    val stopDefault: String = "须停车并获车主授权；存在告警或版本不符时立即停止。",
+    val stopWithParkingPrefixFormat: String = "须停车并获车主授权；%1\$s",
+) {
+    companion object {
+        val ChineseDefault = VehicleVerifySummaryCopy()
+    }
+}
 
 object VehicleDetailStageModel {
     private val unconfirmedHints = listOf(
@@ -288,10 +316,13 @@ object VehicleDetailStageModel {
      * Builds a concise, profile-driven Stage 1 (VERIFY_VERSION) action + exclusion summary
      * dynamically from each profile's real fields. Never duplicates [profile.displayTitle]
      * (already shown in the header) and never hardcodes one vehicle's copy onto another.
+     * Added prompt scaffolding is supplied via [copy] so EN / zh-CN / zh-TW stay localized
+     * while built-in archive text remains verbatim.
      */
     fun buildConciseVerifySummary(
         profile: VehicleLibraryProfile,
         step: VehicleQuickStep,
+        copy: VehicleVerifySummaryCopy = VehicleVerifySummaryCopy.ChineseDefault,
     ): String {
         val menu = cleanInlineMenuPath(step.menuPath)
         val isIncomplete = profile.completeness == ProfileCompleteness.INCOMPLETE
@@ -307,8 +338,8 @@ object VehicleDetailStageModel {
 
         val checkTarget = when {
             isIncomplete -> {
-                val sysName = cleanPlatform ?: "车机系统"
-                "核对年款与 $sysName 版本"
+                val sysName = cleanPlatform ?: copy.fallbackOs
+                String.format(Locale.ROOT, copy.checkIncompleteFormat, sysName)
             }
             profile.branchOptions.size >= 2 && step.action.contains("尾号") -> {
                 val branchNames = profile.branchOptions.map { opt ->
@@ -318,7 +349,7 @@ object VehicleDetailStageModel {
                         .replace(Regex("\\s+"), " ")
                         .trim()
                 }
-                "核对主版本尾号区分 ${branchNames.joinToString(" / ")}"
+                String.format(Locale.ROOT, copy.checkBranchSuffixFormat, branchNames.joinToString(" / "))
             }
             cleanAndroid != null -> {
                 val extraTag = when {
@@ -328,29 +359,62 @@ object VehicleDetailStageModel {
                         "全志 T7 / $cleanAndroid"
                     else -> cleanAndroid
                 }
-                "核对 $extraTag"
+                String.format(Locale.ROOT, copy.checkTargetFormat, extraTag)
             }
             else -> {
-                val rangeMatch = Regex("银河\\s*OS\\s*[0-9.]+(?:[–—-][0-9.]+(?:\\s*之前)?)?").find(profile.applicableVersions)?.value
-                    ?: Regex("1\\.6T\\s*臻/雅").find(profile.applicableVersions)?.value
+                val condition = extractApplicableVersionCondition(profile.applicableVersions)
                     ?: cleanPlatform
-                if (!rangeMatch.isNullOrBlank()) "核对 $rangeMatch" else "核对适用版本与配置"
+                if (!condition.isNullOrBlank()) {
+                    String.format(Locale.ROOT, copy.checkTargetFormat, condition)
+                } else {
+                    copy.checkGeneric
+                }
             }
         }
 
-        val firstSentence = if (menu.isNotBlank()) "在${menu}${checkTarget}。" else "${checkTarget}。"
-        val exclusion = extractConciseExclusion(profile)
-        val combined = if (!exclusion.isNullOrBlank()) "$firstSentence$exclusion" else firstSentence
+        val firstSentence = if (menu.isNotBlank()) {
+            String.format(Locale.ROOT, copy.sentenceWithMenuFormat, menu, checkTarget)
+        } else {
+            val formatted = String.format(Locale.ROOT, copy.sentencePlainFormat, checkTarget)
+            formatted.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+        }
+        val rawExclusion = extractConciseExclusion(profile, copy)
+        val exclusion = rawExclusion?.takeUnless {
+            it == copy.exclusionAdbModeRequired && firstSentence.contains("ADB 模式")
+        }
+        val joiner = if (firstSentence.endsWith("。")) "" else " "
+        val combined = if (!exclusion.isNullOrBlank()) "$firstSentence$joiner$exclusion" else firstSentence
         return combined
             .replace(Regex("\\s{2,}"), " ")
             .trim()
     }
 
     /**
+     * Preserves full version-range and switch preconditions from [applicableVersions]
+     * (e.g. "银河 OS 2.0.0 及以上、2.0.5 以下且工程模式保留 ADB 开关") instead of truncating
+     * a version range down to a single version number.
+     */
+    private fun extractApplicableVersionCondition(applicableVersions: String): String? {
+        val raw = applicableVersions.trim()
+        if (raw.isEmpty()) return null
+        val galaxyCondition = Regex("银河\\s*OS[^；。()（）]+")
+            .find(raw)
+            ?.value
+            ?.trim()
+            ?.removeSuffix("的固件")
+            ?.trim()
+        if (!galaxyCondition.isNullOrBlank()) return galaxyCondition
+        return Regex("1\\.6T\\s*臻/雅").find(raw)?.value?.trim()
+    }
+
+    /**
      * Extracts a concise exclusion / scope boundary sentence from the profile's own
      * [applicableVersions] or [generationNote] without repeating [profile.displayTitle].
      */
-    fun extractConciseExclusion(profile: VehicleLibraryProfile): String? {
+    fun extractConciseExclusion(
+        profile: VehicleLibraryProfile,
+        copy: VehicleVerifySummaryCopy = VehicleVerifySummaryCopy.ChineseDefault,
+    ): String? {
         val rawApplicable = profile.applicableVersions.trim()
         val rawNote = profile.generationNote?.trim().orEmpty()
 
@@ -362,15 +426,15 @@ object VehicleDetailStageModel {
                 parenExclusion.startsWith("不适用") -> {
                     val excludedSubject = parenExclusion.removePrefix("不适用").trim()
                         .replace(Regex("(H6)\\s+(Android\\s*[0-9.]+)"), "$1（$2）")
-                    "${excludedSubject}不适用。"
+                    String.format(Locale.ROOT, copy.exclusionNotApplicableFormat, excludedSubject)
                 }
                 parenExclusion.startsWith("不保证") -> {
                     val subject = parenExclusion.removePrefix("不保证").removeSuffix("通用").trim()
-                    "${subject}不适用。"
+                    String.format(Locale.ROOT, copy.exclusionNotApplicableFormat, subject)
                 }
                 else -> ensureChinesePeriod(parenExclusion)
             }
-            return stripFullTitleIfPresent(normalized, profile.displayTitle)
+            return stripFullTitleIfPresent(normalized, profile.displayTitle, copy.thisModelLabel)
         }
 
         // 2. Check semicolon/comma exclusion clauses in applicableVersions or generationNote
@@ -384,19 +448,19 @@ object VehicleDetailStageModel {
                 .replace("与本档案", "")
                 .trim()
             if (profile.completeness == ProfileCompleteness.INCOMPLETE && !concise.contains("资料不完整")) {
-                concise = "资料不完整，$concise"
+                concise = String.format(Locale.ROOT, copy.exclusionIncompletePrefixFormat, concise)
             }
-            return stripFullTitleIfPresent(ensureChinesePeriod(concise), profile.displayTitle)
+            return stripFullTitleIfPresent(ensureChinesePeriod(concise), profile.displayTitle, copy.thisModelLabel)
         }
 
         // 3. Incomplete profile fallback
         if (profile.completeness == ProfileCompleteness.INCOMPLETE) {
-            return "资料不完整，暂无已核实合规接入入口。"
+            return copy.exclusionIncompleteDefault
         }
 
         // 4. Single-source / precondition caveat (e.g. CA-0004)
         if (rawNote.contains("保留「ADB 模式」")) {
-            return "须实车工程模式保留「ADB 模式」。"
+            return copy.exclusionAdbModeRequired
         }
         return null
     }
@@ -404,8 +468,11 @@ object VehicleDetailStageModel {
     /**
      * Builds a concise persistent scope reminder shown when user leaves Stage 1.
      */
-    fun buildConciseScopeWarning(profile: VehicleLibraryProfile): String? {
-        val exclusion = extractConciseExclusion(profile)
+    fun buildConciseScopeWarning(
+        profile: VehicleLibraryProfile,
+        copy: VehicleVerifySummaryCopy = VehicleVerifySummaryCopy.ChineseDefault,
+    ): String? {
+        val exclusion = extractConciseExclusion(profile, copy)
         if (!exclusion.isNullOrBlank()) return exclusion
         return profile.generationNote?.takeIf(String::isNotBlank)
     }
@@ -414,9 +481,12 @@ object VehicleDetailStageModel {
      * Ensures Stage 1 always displays parking, owner authorization, alert, and version mismatch
      * stop requirements concisely without hiding any profile-specific prohibitions.
      */
-    fun buildConciseVerifyStopWarning(step: VehicleQuickStep): String {
+    fun buildConciseVerifyStopWarning(
+        step: VehicleQuickStep,
+        copy: VehicleVerifySummaryCopy = VehicleVerifySummaryCopy.ChineseDefault,
+    ): String {
         val raw = step.stopConditions.trim()
-        if (raw.isEmpty()) return "须停车并获车主授权；存在告警或版本不符时立即停止。"
+        if (raw.isEmpty()) return copy.stopDefault
         val mentionsParking = raw.contains("停车") || raw.contains("行驶中") || raw.contains("P 档")
         val mentionsAuth = raw.contains("授权")
         return when {
@@ -427,7 +497,11 @@ object VehicleDetailStageModel {
                     val remainder = raw
                         .replace(Regex("^(?:行驶中[、，,]?)?(?:未(?:取得|获)车主授权(?:[、，,]|或)?)?"), "")
                         .trim()
-                    if (remainder.isNotBlank()) "须停车并获车主授权；$remainder" else raw
+                    if (remainder.isNotBlank()) {
+                        String.format(Locale.ROOT, copy.stopWithParkingPrefixFormat, remainder)
+                    } else {
+                        raw
+                    }
                 }
             }
             else -> raw
@@ -439,9 +513,13 @@ object VehicleDetailStageModel {
         return if (trimmed.endsWith("。") || trimmed.endsWith(".")) trimmed else "$trimmed。"
     }
 
-    private fun stripFullTitleIfPresent(text: String, displayTitle: String): String {
+    private fun stripFullTitleIfPresent(
+        text: String,
+        displayTitle: String,
+        replacement: String = "本车型",
+    ): String {
         if (displayTitle.isBlank() || !text.contains(displayTitle)) return text
-        return text.replace(displayTitle, "本车型").trim()
+        return text.replace(displayTitle, replacement).trim()
     }
 
     /**

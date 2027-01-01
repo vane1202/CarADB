@@ -1108,8 +1108,9 @@ private fun QuickConnectTab(
         sessionKind == AdbSessionKind.UsbFastboot
     val firstStageExpanded = stages.firstOrNull()?.key == expandedStageKey &&
         stages.firstOrNull()?.kind == VehicleGuideStageKind.VERIFY_VERSION
-    val scopeWarning = remember(profile) {
-        VehicleDetailStageModel.buildConciseScopeWarning(profile)
+    val verifySummaryCopy = rememberVerifySummaryCopy()
+    val scopeWarning = remember(profile, verifySummaryCopy) {
+        VehicleDetailStageModel.buildConciseScopeWarning(profile, verifySummaryCopy)
     }
     val verticalGap = if (compactViewport) 6.dp else 10.dp
 
@@ -2031,11 +2032,12 @@ private fun ActiveQuickStepBody(
             }
         } else if (isVerifyStage) {
             // Concise Stage 1 summary: profile-driven action + exclusion + safety stop; full verbatim fields in Details.
-            val conciseSummary = remember(profile, step) {
-                VehicleDetailStageModel.buildConciseVerifySummary(profile, step)
+            val verifySummaryCopy = rememberVerifySummaryCopy()
+            val conciseSummary = remember(profile, step, verifySummaryCopy) {
+                VehicleDetailStageModel.buildConciseVerifySummary(profile, step, verifySummaryCopy)
             }
-            val conciseStop = remember(step) {
-                VehicleDetailStageModel.buildConciseVerifyStopWarning(step)
+            val conciseStop = remember(step, verifySummaryCopy) {
+                VehicleDetailStageModel.buildConciseVerifyStopWarning(step, verifySummaryCopy)
             }
 
             Text(
@@ -4083,6 +4085,57 @@ private fun FullTitleDialog(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+@Composable
+private fun rememberVerifySummaryCopy(): VehicleVerifySummaryCopy {
+    val fallbackOs = stringResource(R.string.vl_verify_fallback_os)
+    val checkIncomplete = stringResource(R.string.vl_verify_check_incomplete)
+    val checkBranchSuffix = stringResource(R.string.vl_verify_check_branch_suffix)
+    val checkTarget = stringResource(R.string.vl_verify_check_target)
+    val checkGeneric = stringResource(R.string.vl_verify_check_generic)
+    val sentenceWithMenu = stringResource(R.string.vl_verify_sentence_with_menu)
+    val sentencePlain = stringResource(R.string.vl_verify_sentence_plain)
+    val exclusionNotApplicable = stringResource(R.string.vl_verify_exclusion_not_applicable)
+    val exclusionIncompletePrefix = stringResource(R.string.vl_verify_exclusion_incomplete_prefix)
+    val exclusionIncompleteDefault = stringResource(R.string.vl_verify_exclusion_incomplete_default)
+    val exclusionAdbModeRequired = stringResource(R.string.vl_verify_exclusion_adb_mode_required)
+    val thisModel = stringResource(R.string.vl_verify_this_model)
+    val stopDefault = stringResource(R.string.vl_verify_stop_default)
+    val stopWithParkingPrefix = stringResource(R.string.vl_verify_stop_with_parking_prefix)
+    return remember(
+        fallbackOs,
+        checkIncomplete,
+        checkBranchSuffix,
+        checkTarget,
+        checkGeneric,
+        sentenceWithMenu,
+        sentencePlain,
+        exclusionNotApplicable,
+        exclusionIncompletePrefix,
+        exclusionIncompleteDefault,
+        exclusionAdbModeRequired,
+        thisModel,
+        stopDefault,
+        stopWithParkingPrefix,
+    ) {
+        VehicleVerifySummaryCopy(
+            fallbackOs = fallbackOs,
+            checkIncompleteFormat = checkIncomplete,
+            checkBranchSuffixFormat = checkBranchSuffix,
+            checkTargetFormat = checkTarget,
+            checkGeneric = checkGeneric,
+            sentenceWithMenuFormat = sentenceWithMenu,
+            sentencePlainFormat = sentencePlain,
+            exclusionNotApplicableFormat = exclusionNotApplicable,
+            exclusionIncompletePrefixFormat = exclusionIncompletePrefix,
+            exclusionIncompleteDefault = exclusionIncompleteDefault,
+            exclusionAdbModeRequired = exclusionAdbModeRequired,
+            thisModelLabel = thisModel,
+            stopDefault = stopDefault,
+            stopWithParkingPrefixFormat = stopWithParkingPrefix,
+        )
     }
 }
 

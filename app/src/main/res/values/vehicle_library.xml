@@ -256,4 +256,19 @@
   <string name="vl_session_badge_success">Read OK</string>
   <string name="vl_session_badge_partial">Partial read</string>
   <string name="vl_session_badge_failed">Read failed</string>
+
+  <string name="vl_verify_fallback_os">head-unit OS</string>
+  <string name="vl_verify_check_incomplete">verify model year &amp; %1$s version</string>
+  <string name="vl_verify_check_branch_suffix">check version suffix to distinguish %1$s</string>
+  <string name="vl_verify_check_target">verify %1$s</string>
+  <string name="vl_verify_check_generic">verify applicable version &amp; trim</string>
+  <string name="vl_verify_sentence_with_menu">At %1$s, %2$s.</string>
+  <string name="vl_verify_sentence_plain">%1$s.</string>
+  <string name="vl_verify_exclusion_not_applicable">Not applicable to %1$s.</string>
+  <string name="vl_verify_exclusion_incomplete_prefix">Incomplete data: %1$s</string>
+  <string name="vl_verify_exclusion_incomplete_default">Incomplete data: no verified compliant access path yet.</string>
+  <string name="vl_verify_exclusion_adb_mode_required">Requires engineering mode to retain \"ADB Mode\".</string>
+  <string name="vl_verify_this_model">this model</string>
+  <string name="vl_verify_stop_default">Park safely with owner authorization; stop immediately on warnings or version mismatch.</string>
+  <string name="vl_verify_stop_with_parking_prefix">Park safely with owner authorization; %1$s</string>
 </resources>

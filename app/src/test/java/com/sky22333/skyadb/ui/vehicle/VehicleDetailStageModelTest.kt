@@ -248,6 +248,66 @@ class VehicleDetailStageModelTest {
         assertTrue(ca0001Stop.contains("授权"))
         assertTrue(ca0001Stop.contains("告警"))
         assertTrue(ca0001Stop.contains("版本不符"))
+
+        // Verify CA-0003 preserves full applicableVersions range (>= 2.0.0, < 2.0.5) & ADB switch precondition
+        // instead of truncating down to a single "银河 OS 2.0.0" version.
+        val ca0003 = profiles.first { it.id == "CA-0003" }
+        val ca0003Step1 = ca0003.quickSteps.first()
+        val ca0003Summary = VehicleDetailStageModel.buildConciseVerifySummary(ca0003, ca0003Step1)
+        assertTrue("CA-0003 summary must keep 2.0.0 lower bound: $ca0003Summary", ca0003Summary.contains("银河 OS 2.0.0 及以上"))
+        assertTrue("CA-0003 summary must keep 2.0.5 upper bound: $ca0003Summary", ca0003Summary.contains("2.0.5 以下"))
+        assertTrue("CA-0003 summary must keep ADB switch precondition: $ca0003Summary", ca0003Summary.contains("保留 ADB 开关"))
+        assertFalse(
+            "CA-0003 summary must not collapse range into single '核对 银河 OS 2.0.0。': $ca0003Summary",
+            ca0003Summary.contains("核对 银河 OS 2.0.0。"),
+        )
+
+        // Verify localized scaffolding adapts cleanly for EN & zh-TW while preserving verbatim archive text
+        val englishCopy = VehicleVerifySummaryCopy(
+            fallbackOs = "head-unit OS",
+            checkIncompleteFormat = "verify model year & %1\$s version",
+            checkBranchSuffixFormat = "check version suffix to distinguish %1\$s",
+            checkTargetFormat = "verify %1\$s",
+            checkGeneric = "verify applicable version & trim",
+            sentenceWithMenuFormat = "At %1\$s, %2\$s.",
+            sentencePlainFormat = "%1\$s.",
+            exclusionNotApplicableFormat = "Not applicable to %1\$s.",
+            exclusionIncompletePrefixFormat = "Incomplete data: %1\$s",
+            exclusionIncompleteDefault = "Incomplete data: no verified compliant access path yet.",
+            exclusionAdbModeRequired = "Requires engineering mode to retain \"ADB Mode\".",
+            thisModelLabel = "this model",
+            stopDefault = "Park safely with owner authorization; stop immediately on warnings or version mismatch.",
+            stopWithParkingPrefixFormat = "Park safely with owner authorization; %1\$s",
+        )
+        val enCa0001 = VehicleDetailStageModel.buildConciseVerifySummary(ca0001, ca0001Step1, englishCopy)
+        assertTrue("EN summary must use English prompt chrome: $enCa0001", enCa0001.startsWith("At ") && enCa0001.contains("verify Android 8.1.0."))
+        assertTrue("EN summary must use English exclusion chrome: $enCa0001", enCa0001.contains("Not applicable to "))
+        assertFalse("EN summary must not inject Simplified Chinese '核对': $enCa0001", enCa0001.contains("核对"))
+
+        val enCa0003 = VehicleDetailStageModel.buildConciseVerifySummary(ca0003, ca0003Step1, englishCopy)
+        assertTrue("EN CA-0003 must keep verbatim range & switch condition: $enCa0003", enCa0003.contains("银河 OS 2.0.0 及以上、2.0.5 以下且工程模式保留 ADB 开关"))
+        assertFalse("EN CA-0003 must not inject Simplified Chinese '核对': $enCa0003", enCa0003.contains("核对"))
+
+        val tradCopy = VehicleVerifySummaryCopy(
+            fallbackOs = "車機系統",
+            checkIncompleteFormat = "核對年款與 %1\$s 版本",
+            checkBranchSuffixFormat = "核對主版本尾號區分 %1\$s",
+            checkTargetFormat = "核對 %1\$s",
+            checkGeneric = "核對適用版本與配置",
+            sentenceWithMenuFormat = "在%1\$s%2\$s。",
+            sentencePlainFormat = "%1\$s。",
+            exclusionNotApplicableFormat = "%1\$s不適用。",
+            exclusionIncompletePrefixFormat = "資料不完整，%1\$s",
+            exclusionIncompleteDefault = "資料不完整，暫無已核實合規接入入口。",
+            exclusionAdbModeRequired = "須實車工程模式保留「ADB 模式」。",
+            thisModelLabel = "本車型",
+            stopDefault = "須停車並獲車主授權；存在告警或版本不符時立即停止。",
+            stopWithParkingPrefixFormat = "須停車並獲車主授權；%1\$s",
+        )
+        val twCa0001 = VehicleDetailStageModel.buildConciseVerifySummary(ca0001, ca0001Step1, tradCopy)
+        assertTrue("zh-TW summary must use Traditional Chinese chrome: $twCa0001", twCa0001.contains("核對 Android 8.1.0") && twCa0001.contains("不適用。"))
+        val twCa0001Stop = VehicleDetailStageModel.buildConciseVerifyStopWarning(ca0001Step1, tradCopy)
+        assertTrue("zh-TW stop prefix must use Traditional Chinese: $twCa0001Stop", twCa0001Stop.startsWith("須停車並獲車主授權；"))
     }
 
     @Test

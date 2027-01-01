@@ -256,4 +256,19 @@
   <string name="vl_session_badge_success">读取成功</string>
   <string name="vl_session_badge_partial">部分读取</string>
   <string name="vl_session_badge_failed">读取失败</string>
+
+  <string name="vl_verify_fallback_os">车机系统</string>
+  <string name="vl_verify_check_incomplete">核对年款与 %1$s 版本</string>
+  <string name="vl_verify_check_branch_suffix">核对主版本尾号区分 %1$s</string>
+  <string name="vl_verify_check_target">核对 %1$s</string>
+  <string name="vl_verify_check_generic">核对适用版本与配置</string>
+  <string name="vl_verify_sentence_with_menu">在%1$s%2$s。</string>
+  <string name="vl_verify_sentence_plain">%1$s。</string>
+  <string name="vl_verify_exclusion_not_applicable">%1$s不适用。</string>
+  <string name="vl_verify_exclusion_incomplete_prefix">资料不完整，%1$s</string>
+  <string name="vl_verify_exclusion_incomplete_default">资料不完整，暂无已核实合规接入入口。</string>
+  <string name="vl_verify_exclusion_adb_mode_required">须实车工程模式保留「ADB 模式」。</string>
+  <string name="vl_verify_this_model">本车型</string>
+  <string name="vl_verify_stop_default">须停车并获车主授权；存在告警或版本不符时立即停止。</string>
+  <string name="vl_verify_stop_with_parking_prefix">须停车并获车主授权；%1$s</string>
 </resources>

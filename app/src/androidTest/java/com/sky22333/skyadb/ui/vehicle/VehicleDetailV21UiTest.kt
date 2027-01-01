@@ -1090,6 +1090,52 @@ class VehicleDetailV21UiTest {
         }
     }
 
+    @Test
+    fun ca0003Stage1ShowsFullGalaxyOsRangeAndAdbSwitchCondition() {
+        val loaded = loadCatalog()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1f)) {
+                        AdbManagerTheme {
+                            Box(Modifier.requiredSize(390.dp, 844.dp)) {
+                                VehicleLibraryContent(
+                                    uiState = VehicleLibraryUiState(
+                                        loading = false,
+                                        profiles = loaded.profiles,
+                                        availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                                        filteredProfiles = loaded.profiles,
+                                        guides = loaded.guides,
+                                        selectedProfileId = "CA-0003",
+                                    ),
+                                    narrowDetailOpen = true,
+                                    onQueryChanged = {},
+                                    onBrandSelectionChanged = {},
+                                    onStatusFilterChanged = {},
+                                    onFavoritesOnlyChanged = {},
+                                    onClearFilters = {},
+                                    onSelectProfile = {},
+                                    onToggleFavorite = {},
+                                    onGoConnectClick = { _, _ -> },
+                                    onToggleStep = { _, _ -> },
+                                    onMarkStepsReviewed = {},
+                                    onResetSteps = {},
+                                    onAddFieldRecord = { _, _, _, _, _ -> },
+                                    onDeleteFieldRecord = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            compose.onNodeWithTag("vl_step_action_ca0003-step-1-version")
+                .assertIsDisplayed()
+                .assertTextContains("银河 OS 2.0.0 及以上、2.0.5 以下且工程模式保留 ADB 开关", substring = true)
+            compose.onNodeWithTag("vl_step_stop_ca0003-step-1-version").assertIsDisplayed()
+        }
+    }
+
     private fun runUiShell(command: String): String {
         val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
         return ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
