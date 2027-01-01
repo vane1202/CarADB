@@ -43,6 +43,7 @@ data class VehicleLibraryUiState(
     val favoritesOnly: Boolean = false,
     val selectedProfileId: String? = null,
     val selectedDetailTab: Int = 0,
+    val detailReadingStates: Map<String, VehicleDetailReadingState> = emptyMap(),
     val localState: VehicleLibraryLocalState = VehicleLibraryLocalState(),
     val deviceMatch: VehicleMatchResult = VehicleMatchResult.Disconnected,
     val sessionReadStatus: CurrentSessionReadStatus = CurrentSessionReadStatus.Disconnected,
@@ -194,6 +195,13 @@ class VehicleLibraryViewModel(
 
     fun onDetailTabSelected(tabIndex: Int) {
         mutableState.update { it.copy(selectedDetailTab = tabIndex.coerceIn(0, 3)) }
+    }
+
+    fun onDetailReadingStateChanged(profileId: String, state: VehicleDetailReadingState) {
+        mutableState.update { current ->
+            if (current.detailReadingStates[profileId] == state) current
+            else current.copy(detailReadingStates = current.detailReadingStates + (profileId to state))
+        }
     }
 
     fun toggleFavorite(profileId: String) {

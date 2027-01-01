@@ -178,6 +178,76 @@ class VehicleDetailStageModelTest {
         assertEquals(VehicleAccessEvidenceLevel.BRANCH_RESTRICTED, aptivBanner.level)
         assertTrue(aptivBanner.isRestrictedPath)
         assertFalse("Aptiv 403A must not claim standard USB connect path", aptivBanner.hasConnectablePath)
+        assertNotNull(VehicleDetailStageModel.activeRestrictedBranchReason(h6Gen3, aptivResolved))
+
+        // Unified step applicability: on Aptiv 403A, shared USB prep & connect/auth/verify steps are RESTRICTED_REFERENCE_ONLY;
+        // on Adayo 100A, all 7 steps are APPLICABLE.
+        val aptivStages = VehicleDetailStageModel.buildStages(h6Gen3, aptivResolved)
+        aptivStages.forEach { stage ->
+            stage.steps.forEach { step ->
+                val applicability = VehicleDetailStageModel.resolveStepApplicability(h6Gen3, aptivResolved, stage, step)
+                val expected = when (stage.kind) {
+                    VehicleGuideStageKind.PREPARE_GEAR,
+                    VehicleGuideStageKind.CONNECT_AND_VERIFY -> VehicleStepApplicability.RESTRICTED_REFERENCE_ONLY
+                    else -> VehicleStepApplicability.APPLICABLE
+                }
+                assertEquals("Unexpected Aptiv applicability for ${step.id}", expected, applicability)
+            }
+        }
+        val adayoStages = VehicleDetailStageModel.buildStages(h6Gen3, adayoResolved)
+        adayoStages.forEach { stage ->
+            stage.steps.forEach { step ->
+                assertEquals(
+                    "All Adayo 100A steps must be APPLICABLE (${step.id})",
+                    VehicleStepApplicability.APPLICABLE,
+                    VehicleDetailStageModel.resolveStepApplicability(h6Gen3, adayoResolved, stage, step),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun conciseVerifySummaryAndActorDeduplicationWorkAcrossAllElevenProfiles() {
+        val profiles = loadAllBuiltInProfiles()
+        val summaries = mutableSetOf<String>()
+
+        profiles.forEach { profile ->
+            val resolved = VehicleLibraryStateCodec.resolveStepProgress(null, profile)
+            val step1 = resolved.visibleSteps.first()
+            val summary = VehicleDetailStageModel.buildConciseVerifySummary(profile, step1)
+            assertTrue("Summary must be non-blank for ${profile.id}", summary.isNotBlank())
+            assertFalse(
+                "Summary must not repeat full displayTitle for ${profile.id}: $summary",
+                summary.contains(profile.displayTitle),
+            )
+            summaries += summary
+
+            val stop = VehicleDetailStageModel.buildConciseVerifyStopWarning(step1)
+            assertTrue("Stop warning must be non-blank for ${profile.id}", stop.isNotBlank())
+
+            // Every step across all 11 profiles must never produce duplicated actor prefix like "车机 · 车机"
+            profile.quickSteps.forEach { step ->
+                val loc = VehicleDetailStageModel.formatStepLocation("车机", step.menuPath)
+                assertFalse("Duplicate actor prefix in ${profile.id}/${step.id}: $loc", loc.contains("车机 · 车机"))
+            }
+        }
+
+        // Every one of the 11 built-in profiles must produce a distinct, profile-specific summary (never hardcoded!).
+        assertEquals("All 11 profiles must produce distinct profile-driven summaries", 11, summaries.size)
+
+        // Verify CA-0001 concise summary and safety stop contain expected essentials
+        val ca0001 = profiles.first { it.id == "CA-0001" }
+        val ca0001Step1 = ca0001.quickSteps.first()
+        val ca0001Summary = VehicleDetailStageModel.buildConciseVerifySummary(ca0001, ca0001Step1)
+        assertTrue(ca0001Summary.contains("设置 → 系统信息"))
+        assertTrue(ca0001Summary.contains("Android 8.1.0"))
+        assertTrue(ca0001Summary.contains("第三代 H6"))
+        assertTrue(ca0001Summary.contains("不适用"))
+        val ca0001Stop = VehicleDetailStageModel.buildConciseVerifyStopWarning(ca0001Step1)
+        assertTrue(ca0001Stop.contains("停车"))
+        assertTrue(ca0001Stop.contains("授权"))
+        assertTrue(ca0001Stop.contains("告警"))
+        assertTrue(ca0001Stop.contains("版本不符"))
     }
 
     @Test

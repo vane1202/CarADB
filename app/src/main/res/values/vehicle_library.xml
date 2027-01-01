@@ -83,18 +83,13 @@
   <string name="vl_actor_both">Both sides</string>
   <string name="vl_actor_caradb">CarADB</string>
 
-  <string name="vl_tutorial_progress_title">Guide progress</string>
   <string name="vl_steps_progress">%1$d / %2$d checked</string>
-  <string name="vl_steps_check_note">Checkmarks track operator reading/field progress only, not verified compatibility.</string>
   <string name="vl_steps_review_warning">Guide content updated (%1$d to review, %2$d replaced). Unchanged progress is preserved.</string>
   <string name="vl_step_review_tag">Updated · Review</string>
   <string name="vl_steps_mark_reviewed">Mark reviewed</string>
   <string name="vl_steps_reset">Reset checks</string>
   <string name="vl_step_label">Step %1$d</string>
-  <string name="vl_step_menu">Menu / Port</string>
   <string name="vl_step_preconditions">Preconditions</string>
-  <string name="vl_step_action">Action</string>
-  <string name="vl_step_expected">Expected result</string>
   <string name="vl_step_on_failure">If it fails</string>
   <string name="vl_step_stop">When to stop</string>
   <string name="vl_step_source">Source</string>
@@ -106,7 +101,6 @@
   <string name="vl_wireless_connect_port">Connect port</string>
 
   <string name="vl_session_read_title">Current device read result</string>
-  <string name="vl_session_read_disconnected">Not connected. No stale cached data is shown. Tap "Go to connect" when ready.</string>
   <string name="vl_session_read_waiting">Session #%1$d (%2$s) connected. Waiting for live read-only telemetry.</string>
   <string name="vl_session_badge_refreshing">Refreshing</string>
   <string name="vl_session_badge_refresh_failed">Refresh failed</string>
@@ -115,9 +109,9 @@
   <string name="vl_session_read_refresh_failed_at">Refresh failed for session #%1$d at %2$s. Previous data is not marked as current success.</string>
   <string name="vl_session_historical_during_refresh">Previous snapshot (%1$s · refresh in progress, not current result)</string>
   <string name="vl_session_historical_after_failure">Previous snapshot (%1$s · historical reference only, latest refresh failed)</string>
-  <string name="vl_session_read_success">Session #%1$d read succeeded</string>
-  <string name="vl_session_read_partial">Session #%1$d partial read (%2$d OK / %3$d failed)</string>
-  <string name="vl_session_read_failed">Session #%1$d read failed (%2$d errors)</string>
+  <string name="vl_session_read_success">Session #%1$d: read succeeded</string>
+  <string name="vl_session_read_partial">Session #%1$d: partial read (%2$d OK / %3$d failed)</string>
+  <string name="vl_session_read_failed">Session #%1$d: read failed (%2$d errors)</string>
   <string name="vl_session_succeeded_items">Succeeded fields</string>
   <string name="vl_session_failed_items">Failed / unavailable fields</string>
   <string name="vl_session_relation_exact">Connected device matches this profile exactly</string>
@@ -149,8 +143,6 @@
   <string name="vl_source_conflict">Conflict note: %1$s</string>
   <string name="vl_open_source">Open link</string>
 
-  <string name="vl_capabilities_title">Built-in capability baseline</string>
-  <string name="vl_capabilities_hint">Each capability tracks its own status and evidence. No blanket compatibility badge is used.</string>
   <string name="vl_cap_source">Source: %1$s</string>
   <string name="vl_cap_tool">Tool: %1$s</string>
   <string name="vl_cap_date">Date: %1$s</string>
@@ -194,8 +186,19 @@
   <string name="vl_access_badge_unverified">Not yet verified</string>
 
   <string name="vl_guide_section_title">Access guide</string>
-  <string name="vl_step_detail_expand">View details</string>
+  <string name="vl_step_detail_expand">Details</string>
   <string name="vl_step_detail_collapse">Hide details</string>
+  <string name="vl_step_raw_ref_expand">View original reference</string>
+  <string name="vl_step_raw_ref_collapse">Hide original reference</string>
+  <string name="vl_step_raw_action_label">Original step</string>
+  <string name="vl_step_raw_location_label">Menu / Port</string>
+  <string name="vl_step_raw_expected_label">Expected result</string>
+  <string name="vl_step_restricted_stage_tag">Ref only · Restricted</string>
+  <string name="vl_step_restricted_title">Generic USB reference (not applicable to restricted unit)</string>
+  <string name="vl_step_restricted_guidance">Selected unit has no standard USB ADB switch. This generic USB step is not recommended or required; view wireless notes or troubleshooting below instead.</string>
+  <string name="vl_step_restricted_raw_notice">Original generic USB reference below applies only with authorized factory debugging and does not indicate USB support on this restricted unit.</string>
+  <string name="vl_step_restricted_check_action">Mark read (optional)</string>
+  <string name="vl_step_restricted_checked_action">Marked read</string>
   <string name="vl_step_check_action">Check step</string>
   <string name="vl_step_checked_action">Checked</string>
   <string name="vl_all_steps_checked_title">All steps checked</string>
@@ -211,9 +214,9 @@
   <string name="vl_bottom_fastboot">Fastboot mode active (not ADB ready)</string>
   <string name="vl_bottom_waiting_read">Connected (#%1$d), not yet read</string>
   <string name="vl_bottom_refreshing">Reading session #%1$d…</string>
-  <string name="vl_bottom_read_success">Session #%1$d read succeeded</string>
-  <string name="vl_bottom_read_partial">Session #%1$d partial (%2$d OK / %3$d failed)</string>
-  <string name="vl_bottom_read_failed">Session #%1$d read failed</string>
+  <string name="vl_bottom_read_success">Session #%1$d: read succeeded</string>
+  <string name="vl_bottom_read_partial">Session #%1$d: partial (%2$d OK / %3$d failed)</string>
+  <string name="vl_bottom_read_failed">Session #%1$d: read failed</string>
 
   <string name="vl_action_view_device_details">View device details</string>
   <string name="vl_action_view_read_result">View read results</string>

@@ -57,6 +57,23 @@ data class VehicleGuideFocusTarget(
     val allChecked: Boolean = false,
 )
 
+enum class VehicleStepApplicability {
+    APPLICABLE,
+    RESTRICTED_REFERENCE_ONLY,
+}
+
+data class VehicleDetailReadingState(
+    val expandedStageKey: String? = null,
+    val activeStepId: String? = null,
+    val expandedDetailStepIds: Set<String> = emptySet(),
+    val recoveryExpanded: Boolean = false,
+    val wirelessExpanded: Boolean = false,
+    val commandsExpanded: Boolean = false,
+    val sessionDetailsExpanded: Boolean = true,
+    val tabScrollPositions: Map<Int, Pair<Int, Int>> = emptyMap(),
+    val initialized: Boolean = false,
+)
+
 object VehicleDetailStageModel {
     private val unconfirmedHints = listOf(
         "待实车",
@@ -170,6 +187,261 @@ object VehicleDetailStageModel {
             !step.branchGroup.isNullOrBlank() &&
                 restrictedBranchKeywords.any { kw -> step.title.contains(kw, ignoreCase = true) }
         }
+    }
+
+    /**
+     * Returns the description of the active restricted branch (if any), used as the single source
+     * of truth for restricted-path explanations in banners, stage headers, and step bodies.
+     */
+    fun activeRestrictedBranchReason(
+        profile: VehicleLibraryProfile,
+        resolvedProgress: ResolvedStepProgress,
+    ): String? {
+        if (!isSelectedBranchRestricted(profile, resolvedProgress)) return null
+        val selectedOptions = profile.branchOptions.filter { option ->
+            resolvedProgress.selectedBranches[option.groupId] == option.branchId
+        }
+        val restrictedOption = selectedOptions.firstOrNull { option ->
+            option.branchId.equals("aptiv_403a", ignoreCase = true) ||
+                restrictedBranchKeywords.any { kw ->
+                    option.label.contains(kw, ignoreCase = true) ||
+                        option.description.contains(kw, ignoreCase = true)
+                }
+        }
+        return restrictedOption?.description?.takeIf(String::isNotBlank)
+    }
+
+    /**
+     * Single source of truth for step applicability under the currently selected branch.
+     * On a restricted host (e.g., CA-0010 Aptiv 403A), shared generic USB preparation and
+     * USB connect/auth/verify steps are downgraded to [VehicleStepApplicability.RESTRICTED_REFERENCE_ONLY]
+     * so they are never presented as recommended or required USB actions.
+     */
+    fun resolveStepApplicability(
+        profile: VehicleLibraryProfile,
+        resolvedProgress: ResolvedStepProgress,
+        stage: VehicleGuideStage,
+        step: VehicleQuickStep,
+    ): VehicleStepApplicability {
+        val restricted = isSelectedBranchRestricted(profile, resolvedProgress)
+        if (!restricted) return VehicleStepApplicability.APPLICABLE
+        val isGenericSharedUsbStep = step.branchGroup.isNullOrBlank() &&
+            !step.isWireless &&
+            (stage.kind == VehicleGuideStageKind.PREPARE_GEAR || stage.kind == VehicleGuideStageKind.CONNECT_AND_VERIFY)
+        return if (isGenericSharedUsbStep) {
+            VehicleStepApplicability.RESTRICTED_REFERENCE_ONLY
+        } else {
+            VehicleStepApplicability.APPLICABLE
+        }
+    }
+
+    /**
+     * Formats the step actor + menu path without duplicate prefixes like "车机 · 车机：..." or
+     * "手机或平板 · 手机/平板：...".
+     */
+    fun formatStepLocation(actorLabel: String, menuPath: String): String {
+        val trimmedPath = menuPath.trim()
+        if (trimmedPath.isEmpty()) return actorLabel
+        val cleaned = stripLeadingActorPrefix(trimmedPath, actorLabel)
+        if (cleaned.isEmpty()) return actorLabel
+        val lowerPath = cleaned.lowercase()
+        val lowerActor = actorLabel.trim().lowercase()
+        return if (lowerPath.startsWith(lowerActor)) cleaned else "$actorLabel · $cleaned"
+    }
+
+    private fun stripLeadingActorPrefix(menuPath: String, actorLabel: String): String {
+        val prefixes = listOf(
+            actorLabel.trim(),
+            "车机",
+            "車機",
+            "手机/平板",
+            "手機/平板",
+            "手机或平板",
+            "手機或平板",
+            "两端",
+            "兩端",
+            "Head unit",
+            "Phone / Tablet",
+            "Both sides",
+        ).filter { it.isNotBlank() }.distinct()
+        for (prefix in prefixes) {
+            for (sep in listOf("：", ":", " · ", " - ")) {
+                val candidate = "$prefix$sep"
+                if (menuPath.startsWith(candidate, ignoreCase = true)) {
+                    return menuPath.substring(candidate.length).trim()
+                }
+            }
+        }
+        return menuPath
+    }
+
+    private fun cleanInlineMenuPath(menuPath: String): String {
+        var cleaned = stripLeadingActorPrefix(menuPath.trim(), "")
+        cleaned = cleaned
+            .replace(Regex("[（(][^）)]*[）)]"), "")
+            .replace(Regex("\\s*/\\s*[^→]+$"), "")
+            .trim()
+        return cleaned
+    }
+
+    /**
+     * Builds a concise, profile-driven Stage 1 (VERIFY_VERSION) action + exclusion summary
+     * dynamically from each profile's real fields. Never duplicates [profile.displayTitle]
+     * (already shown in the header) and never hardcodes one vehicle's copy onto another.
+     */
+    fun buildConciseVerifySummary(
+        profile: VehicleLibraryProfile,
+        step: VehicleQuickStep,
+    ): String {
+        val menu = cleanInlineMenuPath(step.menuPath)
+        val isIncomplete = profile.completeness == ProfileCompleteness.INCOMPLETE
+        val cleanPlatform = profile.platform
+            ?.substringBefore("（")
+            ?.substringBefore("(")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !isUnconfirmedText(it) }
+        val cleanAndroid = profile.androidRelease
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !isUnconfirmedText(it) }
+            ?.let { if (it.startsWith("Android", ignoreCase = true)) it else "Android $it" }
+
+        val checkTarget = when {
+            isIncomplete -> {
+                val sysName = cleanPlatform ?: "车机系统"
+                "核对年款与 $sysName 版本"
+            }
+            profile.branchOptions.size >= 2 && step.action.contains("尾号") -> {
+                val branchNames = profile.branchOptions.map { opt ->
+                    opt.label
+                        .replace("主机", "")
+                        .replace(Regex("[（(]如主版本尾号\\s*([^）)·]+).*?[）)]"), " $1")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                }
+                "核对主版本尾号区分 ${branchNames.joinToString(" / ")}"
+            }
+            cleanAndroid != null -> {
+                val extraTag = when {
+                    profile.platform?.contains("OnStyle", ignoreCase = true) == true && cleanPlatform != null ->
+                        "$cleanPlatform / $cleanAndroid"
+                    profile.platform?.contains("全志 T7", ignoreCase = true) == true ->
+                        "全志 T7 / $cleanAndroid"
+                    else -> cleanAndroid
+                }
+                "核对 $extraTag"
+            }
+            else -> {
+                val rangeMatch = Regex("银河\\s*OS\\s*[0-9.]+(?:[–—-][0-9.]+(?:\\s*之前)?)?").find(profile.applicableVersions)?.value
+                    ?: Regex("1\\.6T\\s*臻/雅").find(profile.applicableVersions)?.value
+                    ?: cleanPlatform
+                if (!rangeMatch.isNullOrBlank()) "核对 $rangeMatch" else "核对适用版本与配置"
+            }
+        }
+
+        val firstSentence = if (menu.isNotBlank()) "在${menu}${checkTarget}。" else "${checkTarget}。"
+        val exclusion = extractConciseExclusion(profile)
+        val combined = if (!exclusion.isNullOrBlank()) "$firstSentence$exclusion" else firstSentence
+        return combined
+            .replace(Regex("\\s{2,}"), " ")
+            .trim()
+    }
+
+    /**
+     * Extracts a concise exclusion / scope boundary sentence from the profile's own
+     * [applicableVersions] or [generationNote] without repeating [profile.displayTitle].
+     */
+    fun extractConciseExclusion(profile: VehicleLibraryProfile): String? {
+        val rawApplicable = profile.applicableVersions.trim()
+        val rawNote = profile.generationNote?.trim().orEmpty()
+
+        // 1. Check parenthetical exclusion in applicableVersions first, e.g. "(不适用第三代 H6 Android 9)"
+        val parenExclusion = Regex("[（(]((?:不适用|不保证|严禁|不可)[^）)]+)[）)]")
+            .find(rawApplicable)?.groupValues?.getOrNull(1)?.trim()
+        if (!parenExclusion.isNullOrBlank()) {
+            val normalized = when {
+                parenExclusion.startsWith("不适用") -> {
+                    val excludedSubject = parenExclusion.removePrefix("不适用").trim()
+                        .replace(Regex("(H6)\\s+(Android\\s*[0-9.]+)"), "$1（$2）")
+                    "${excludedSubject}不适用。"
+                }
+                parenExclusion.startsWith("不保证") -> {
+                    val subject = parenExclusion.removePrefix("不保证").removeSuffix("通用").trim()
+                    "${subject}不适用。"
+                }
+                else -> ensureChinesePeriod(parenExclusion)
+            }
+            return stripFullTitleIfPresent(normalized, profile.displayTitle)
+        }
+
+        // 2. Check semicolon/comma exclusion clauses in applicableVersions or generationNote
+        val combinedSource = listOf(rawApplicable, rawNote).filter { it.isNotBlank() }.joinToString("；")
+        val clauseRegex = Regex("((?:严禁|不得|不可|不适用|切勿)[^；。]+)")
+        val clause = clauseRegex.find(combinedSource)?.groupValues?.getOrNull(1)?.trim()
+        if (!clause.isNullOrBlank()) {
+            var concise = clause
+                .replace(Regex("（CA-\\d+[^）]*）"), "")
+                .replace("技术方案", "")
+                .replace("与本档案", "")
+                .trim()
+            if (profile.completeness == ProfileCompleteness.INCOMPLETE && !concise.contains("资料不完整")) {
+                concise = "资料不完整，$concise"
+            }
+            return stripFullTitleIfPresent(ensureChinesePeriod(concise), profile.displayTitle)
+        }
+
+        // 3. Incomplete profile fallback
+        if (profile.completeness == ProfileCompleteness.INCOMPLETE) {
+            return "资料不完整，暂无已核实合规接入入口。"
+        }
+
+        // 4. Single-source / precondition caveat (e.g. CA-0004)
+        if (rawNote.contains("保留「ADB 模式」")) {
+            return "须实车工程模式保留「ADB 模式」。"
+        }
+        return null
+    }
+
+    /**
+     * Builds a concise persistent scope reminder shown when user leaves Stage 1.
+     */
+    fun buildConciseScopeWarning(profile: VehicleLibraryProfile): String? {
+        val exclusion = extractConciseExclusion(profile)
+        if (!exclusion.isNullOrBlank()) return exclusion
+        return profile.generationNote?.takeIf(String::isNotBlank)
+    }
+
+    /**
+     * Ensures Stage 1 always displays parking, owner authorization, alert, and version mismatch
+     * stop requirements concisely without hiding any profile-specific prohibitions.
+     */
+    fun buildConciseVerifyStopWarning(step: VehicleQuickStep): String {
+        val raw = step.stopConditions.trim()
+        if (raw.isEmpty()) return "须停车并获车主授权；存在告警或版本不符时立即停止。"
+        val mentionsParking = raw.contains("停车") || raw.contains("行驶中") || raw.contains("P 档")
+        val mentionsAuth = raw.contains("授权")
+        return when {
+            mentionsParking && mentionsAuth && raw.length <= 42 -> {
+                if (raw.contains("停车")) {
+                    raw
+                } else {
+                    val remainder = raw
+                        .replace(Regex("^(?:行驶中[、，,]?)?(?:未(?:取得|获)车主授权(?:[、，,]|或)?)?"), "")
+                        .trim()
+                    if (remainder.isNotBlank()) "须停车并获车主授权；$remainder" else raw
+                }
+            }
+            else -> raw
+        }
+    }
+
+    private fun ensureChinesePeriod(text: String): String {
+        val trimmed = text.trim().trimEnd('，', ',', '；', ';')
+        return if (trimmed.endsWith("。") || trimmed.endsWith(".")) trimmed else "$trimmed。"
+    }
+
+    private fun stripFullTitleIfPresent(text: String, displayTitle: String): String {
+        if (displayTitle.isBlank() || !text.contains(displayTitle)) return text
+        return text.replace(displayTitle, "本车型").trim()
     }
 
     /**

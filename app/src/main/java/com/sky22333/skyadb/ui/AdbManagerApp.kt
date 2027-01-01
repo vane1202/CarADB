@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +47,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import android.view.ViewTreeObserver
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -156,13 +163,57 @@ fun AdbManagerApp(aiViewModel: AiViewModel? = null, aiListState: LazyListState =
         )
     )
     val lightStatusBarIcons = lightSystemBarIcons && !darkHeroActive
-    SideEffect {
+    val configuration = LocalConfiguration.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+
+    fun applySystemBarAppearance() {
         activity?.window?.let { window ->
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
             window.decorView.setBackgroundColor(systemBarBackground.toArgb())
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = lightStatusBarIcons
                 isAppearanceLightNavigationBars = lightSystemBarIcons
+            }
+        }
+    }
+
+    SideEffect {
+        applySystemBarAppearance()
+    }
+    DisposableEffect(
+        activity,
+        lifecycleOwner,
+        systemBarBackground,
+        lightStatusBarIcons,
+        lightSystemBarIcons,
+        configuration,
+        windowFocused,
+    ) {
+        applySystemBarAppearance()
+        val window = activity?.window
+        val decorView = window?.decorView
+        val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+            if (hasFocus) applySystemBarAppearance()
+        }
+        val layoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+            applySystemBarAppearance()
+        }
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                applySystemBarAppearance()
+            }
+        }
+        decorView?.viewTreeObserver?.addOnWindowFocusChangeListener(focusListener)
+        decorView?.viewTreeObserver?.addOnGlobalLayoutListener(layoutListener)
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            if (decorView?.viewTreeObserver?.isAlive == true) {
+                decorView.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+                decorView.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.sky22333.skyadb.ui.vehicle
 
 import android.content.ClipData
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -16,45 +17,55 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -73,8 +84,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import androidx.core.view.WindowCompat
 import com.sky22333.skyadb.R
 import com.sky22333.skyadb.adb.AdbSessionKind
 import com.sky22333.skyadb.ui.components.AppIcons
@@ -146,6 +159,9 @@ internal fun VehicleDetailPane(
     onDeleteFieldRecord: (String) -> Unit,
     modifier: Modifier = Modifier,
     sessionKind: AdbSessionKind = AdbSessionKind.None,
+    readingState: VehicleDetailReadingState? = null,
+    onReadingStateChanged: (VehicleDetailReadingState) -> Unit = {},
+    tabListStates: List<LazyListState>? = null,
     returnAnchorStepId: String? = null,
     returnAnchorNonce: Int = 0,
     onReturnAnchorConsumed: () -> Unit = {},
@@ -165,6 +181,7 @@ internal fun VehicleDetailPane(
     var showResetConfirmDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
     var showFullTitleDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
     var moreMenuExpanded by remember(profile.id) { mutableStateOf(false) }
+    var scrollToWirelessNonce by remember(profile.id) { mutableIntStateOf(0) }
 
     val isFavorite = profile.id in localState.favoriteIds
     val progress = localState.stepProgress[profile.id]
@@ -181,6 +198,9 @@ internal fun VehicleDetailPane(
     val accessBanner = remember(profile, resolvedProgress) {
         VehicleDetailStageModel.resolveAccessBanner(profile, resolvedProgress)
     }
+    val restrictedBranchReason = remember(profile, resolvedProgress) {
+        VehicleDetailStageModel.activeRestrictedBranchReason(profile, resolvedProgress)
+    }
     val localRecords = remember(localState.fieldTestRecords, profile.id) {
         localState.fieldTestRecords.filter { it.profileId == profile.id }
     }
@@ -191,17 +211,19 @@ internal fun VehicleDetailPane(
         ReadOnlyCommandAllowlist.filterAllowed(profile.readOnlyQueryCommands)
     }
 
-    // Per-profile, per-tab scroll states so switching tabs retains each tab's position without cross-profile bleed.
-    val tabListStates = remember(profile.id) { List(4) { LazyListState() } }
-    val activeListState = tabListStates[selectedTab.coerceIn(0, 3)]
+    // Per-profile, per-tab scroll states hoisted above single/two-pane switch when provided.
+    val effectiveTabListStates = tabListStates ?: remember(profile.id) { List(4) { LazyListState() } }
+    val safeTab = selectedTab.coerceIn(0, 3)
+    val activeListState = effectiveTabListStates[safeTab]
     val headerCollapsed by remember(activeListState) {
         derivedStateOf {
             activeListState.firstVisibleItemIndex > 0 || activeListState.firstVisibleItemScrollOffset > 36
         }
     }
 
-    // Quick-connect accordion state (keyed by profile.id so switching vehicles resets cleanly without leaking).
-    val initialFocus = remember(profile.id) {
+    // Quick-connect reading state: uses hoisted per-profile state when available so 390 <-> 700,
+    // 679 <-> 680, rotation, and Home return preserve exact stage/step/scroll without cross-profile bleed.
+    val fallbackFocus = remember(profile.id) {
         VehicleDetailStageModel.resolveFocusTarget(
             profile = profile,
             stages = stages,
@@ -209,46 +231,77 @@ internal fun VehicleDetailPane(
             returnAnchorStepId = returnAnchorStepId,
         )
     }
-    var expandedStageKey by rememberSaveable(profile.id) { mutableStateOf(initialFocus.stageKey) }
-    var activeStepId by rememberSaveable(profile.id) { mutableStateOf(initialFocus.stepId) }
-    var expandedDetailStepIds by rememberSaveable(profile.id) { mutableStateOf(emptySet<String>()) }
-    var recoveryExpanded by rememberSaveable(profile.id) { mutableStateOf(false) }
-    var wirelessExpanded by rememberSaveable(profile.id) { mutableStateOf(initialFocus.focusWireless) }
-    var commandsExpanded by rememberSaveable(profile.id) { mutableStateOf(false) }
-    var sessionDetailsExpanded by rememberSaveable(profile.id) { mutableStateOf(true) }
-
-    // Apply return anchor when returning from Home ("返回车型教程"), then consume once.
-    LaunchedEffect(profile.id, returnAnchorNonce, returnAnchorStepId) {
-        if (returnAnchorNonce <= 0 || returnAnchorStepId.isNullOrBlank()) return@LaunchedEffect
-        val target = VehicleDetailStageModel.resolveFocusTarget(
-            profile = profile,
-            stages = stages,
-            resolvedProgress = resolvedProgress,
-            returnAnchorStepId = returnAnchorStepId,
+    var localFallbackReading by remember(profile.id) {
+        mutableStateOf(
+            VehicleDetailReadingState(
+                expandedStageKey = fallbackFocus.stageKey,
+                activeStepId = fallbackFocus.stepId,
+                wirelessExpanded = fallbackFocus.focusWireless,
+                initialized = true,
+            ),
         )
-        if (target.focusWireless) {
-            wirelessExpanded = true
-            expandedStageKey = null
-        } else {
-            expandedStageKey = target.stageKey
-            activeStepId = target.stepId
-        }
-        onReturnAnchorConsumed()
     }
+    val currentReading = if (readingState != null && readingState.initialized) {
+        readingState
+    } else {
+        localFallbackReading
+    }
+    val latestReadingState = rememberUpdatedState(currentReading)
+
+    fun updateReading(transform: (VehicleDetailReadingState) -> VehicleDetailReadingState) {
+        val next = transform(latestReadingState.value).copy(initialized = true)
+        localFallbackReading = next
+        onReadingStateChanged(next)
+    }
+
+    LaunchedEffect(profile.id, readingState?.initialized) {
+        if (readingState?.initialized != true) {
+            onReadingStateChanged(localFallbackReading)
+        }
+    }
+
+    LaunchedEffect(profile.id, safeTab, activeListState) {
+        snapshotFlow {
+            activeListState.firstVisibleItemIndex to activeListState.firstVisibleItemScrollOffset
+        }.collect { pos ->
+            val latest = latestReadingState.value
+            if (latest.tabScrollPositions[safeTab] != pos) {
+                val updated = latest.copy(
+                    tabScrollPositions = latest.tabScrollPositions + (safeTab to pos),
+                    initialized = true,
+                )
+                localFallbackReading = updated
+                onReadingStateChanged(updated)
+            }
+        }
+    }
+
+    val expandedStageKey = currentReading.expandedStageKey
+    val activeStepId = currentReading.activeStepId
+    val expandedDetailStepIds = currentReading.expandedDetailStepIds
+    val recoveryExpanded = currentReading.recoveryExpanded
+    val wirelessExpanded = currentReading.wirelessExpanded
+    val commandsExpanded = currentReading.commandsExpanded
+    val sessionDetailsExpanded = currentReading.sessionDetailsExpanded
+
+    val allChecked = visibleSteps.isNotEmpty() && visibleCheckedCount == visibleSteps.size
+    val showLiveSessionPanel = sessionReadStatus !is CurrentSessionReadStatus.Disconnected ||
+        sessionKind == AdbSessionKind.UsbFastboot
 
     // When branch changes, ensure expandedStageKey & activeStepId remain valid for current visibleSteps.
     LaunchedEffect(profile.id, resolvedProgress.selectedBranches) {
-        val currentStepValid = activeStepId != null && visibleSteps.any { it.id == activeStepId }
-        val currentStageValid = expandedStageKey == null || stages.any { it.key == expandedStageKey }
+        val latest = latestReadingState.value
+        val currentStepValid = latest.activeStepId != null && visibleSteps.any { it.id == latest.activeStepId }
+        val currentStageValid = latest.expandedStageKey == null || stages.any { it.key == latest.expandedStageKey }
         if (!currentStageValid) {
             val fallback = VehicleDetailStageModel.resolveFocusTarget(profile, stages, resolvedProgress, null)
-            expandedStageKey = fallback.stageKey
-            activeStepId = fallback.stepId
-        } else if (!currentStepValid && expandedStageKey != null) {
-            val openStage = stages.firstOrNull { it.key == expandedStageKey }
-            activeStepId = openStage?.let {
+            updateReading { it.copy(expandedStageKey = fallback.stageKey, activeStepId = fallback.stepId) }
+        } else if (!currentStepValid && latest.expandedStageKey != null) {
+            val openStage = stages.firstOrNull { it.key == latest.expandedStageKey }
+            val nextStepId = openStage?.let {
                 VehicleDetailStageModel.activeStepInStage(it, null, resolvedProgress).id
             }
+            updateReading { it.copy(activeStepId = nextStepId) }
         }
     }
 
@@ -275,14 +328,96 @@ internal fun VehicleDetailPane(
             .background(colors.bg)
             .testTag("vl_detail_pane"),
     ) {
+        val fontScale = LocalDensity.current.fontScale
         val isShortHeight = maxHeight < 420.dp
+        val isCompactSmallScreen = maxWidth < 360.dp && fontScale > 1.15f
+        val useInlineDock = isShortHeight || isCompactSmallScreen
         val compactHeader = headerCollapsed || isShortHeight
+
+        // Apply return anchor when returning from Home ("返回车型教程"), scroll exact target into view, then consume once.
+        LaunchedEffect(profile.id, returnAnchorNonce, returnAnchorStepId) {
+            if (returnAnchorNonce <= 0 || returnAnchorStepId.isNullOrBlank()) return@LaunchedEffect
+            val target = VehicleDetailStageModel.resolveFocusTarget(
+                profile = profile,
+                stages = stages,
+                resolvedProgress = resolvedProgress,
+                returnAnchorStepId = returnAnchorStepId,
+            )
+            val nextStageKey = if (target.focusWireless) null else target.stageKey
+            val nextStepId = if (target.focusWireless) latestReadingState.value.activeStepId else target.stepId
+            val nextWireless = target.focusWireless || latestReadingState.value.wirelessExpanded
+            updateReading {
+                it.copy(
+                    expandedStageKey = nextStageKey,
+                    activeStepId = nextStepId,
+                    wirelessExpanded = nextWireless,
+                )
+            }
+            // Wait two frames so LazyColumn recomposes with expanded target stage / wireless card before scrolling.
+            withFrameNanos {}
+            withFrameNanos {}
+            val keys = computeQuickConnectItemKeys(
+                profile = profile,
+                resolvedProgress = resolvedProgress,
+                stages = stages,
+                accessBanner = accessBanner,
+                expandedStageKey = nextStageKey,
+                showLiveSessionPanel = showLiveSessionPanel,
+                allChecked = allChecked,
+                safeCommands = safeCommands,
+                hasInlineDock = useInlineDock,
+            )
+            val targetKey = when {
+                target.focusWireless -> "extra-wireless-${profile.id}"
+                !target.stepId.isNullOrBlank() -> {
+                    val stage = stages.firstOrNull { it.key == target.stageKey }
+                    val isFirstStepInStage = stage?.steps?.firstOrNull()?.id == target.stepId
+                    if (isFirstStepInStage && !useInlineDock) {
+                        "${profile.id}-stage-${target.stageKey}"
+                    } else {
+                        "${profile.id}-step-${target.stepId}"
+                    }
+                }
+                !target.stageKey.isNullOrBlank() -> "${profile.id}-stage-${target.stageKey}"
+                else -> null
+            }
+            val targetIndex = targetKey?.let(keys::indexOf) ?: -1
+            if (targetIndex >= 0) {
+                effectiveTabListStates[0].scrollToItem(targetIndex, 0)
+            }
+            onReturnAnchorConsumed()
+        }
+
+        // Scroll wireless reference into visible viewport every time CTA is tapped (even if already expanded).
+        LaunchedEffect(profile.id, scrollToWirelessNonce) {
+            if (scrollToWirelessNonce <= 0) return@LaunchedEffect
+            if (profile.wirelessGuide == null) return@LaunchedEffect
+            updateReading { it.copy(wirelessExpanded = true) }
+            withFrameNanos {}
+            withFrameNanos {}
+            val keys = computeQuickConnectItemKeys(
+                profile = profile,
+                resolvedProgress = resolvedProgress,
+                stages = stages,
+                accessBanner = accessBanner,
+                expandedStageKey = latestReadingState.value.expandedStageKey,
+                showLiveSessionPanel = showLiveSessionPanel,
+                allChecked = allChecked,
+                safeCommands = safeCommands,
+                hasInlineDock = useInlineDock,
+            )
+            val wirelessIdx = keys.indexOf("extra-wireless-${profile.id}")
+            if (wirelessIdx >= 0) {
+                effectiveTabListStates[0].scrollToItem(wirelessIdx, 0)
+            }
+        }
 
         Column(modifier = Modifier.fillMaxSize()) {
             VehicleDetailHeader(
                 profile = profile,
                 isFavorite = isFavorite,
                 collapsed = compactHeader,
+                compactSpacing = isCompactSmallScreen,
                 showBackButton = showBackButton,
                 applyStatusBarPadding = applyStatusBarPadding,
                 canResetSteps = canResetSteps,
@@ -306,11 +441,11 @@ internal fun VehicleDetailPane(
             )
 
             VehicleDetailTabBar(
-                selectedTab = selectedTab,
+                selectedTab = safeTab,
                 onTabSelected = onTabSelected,
             )
 
-            when (selectedTab) {
+            when (safeTab) {
                 0 -> {
                     val goConnectStepId = VehicleDetailStageModel.currentStepIdForGoConnect(
                         stages = stages,
@@ -325,15 +460,18 @@ internal fun VehicleDetailPane(
                             sessionKind = sessionKind,
                             sessionDetailsExpanded = sessionDetailsExpanded,
                             hasWirelessGuide = profile.wirelessGuide != null,
-                            pinned = !isShortHeight,
+                            pinned = !useInlineDock,
                             onGoConnectClick = { onGoConnectClick(goConnectStepId) },
                             onOpenDeviceClick = onOpenDeviceClick,
-                            onToggleSessionDetails = { sessionDetailsExpanded = !sessionDetailsExpanded },
+                            onToggleSessionDetails = {
+                                updateReading { it.copy(sessionDetailsExpanded = !it.sessionDetailsExpanded) }
+                            },
                             onOpenArchiveTab = { onTabSelected(1) },
                             onOpenTroubleshootTab = { onTabSelected(2) },
                             onOpenWirelessOrTroubleshoot = {
                                 if (profile.wirelessGuide != null) {
-                                    wirelessExpanded = true
+                                    updateReading { it.copy(wirelessExpanded = true) }
+                                    scrollToWirelessNonce += 1
                                 } else {
                                     onTabSelected(2)
                                 }
@@ -346,11 +484,15 @@ internal fun VehicleDetailPane(
                         resolvedProgress = resolvedProgress,
                         stages = stages,
                         accessBanner = accessBanner,
+                        restrictedBranchReason = restrictedBranchReason,
                         visibleCheckedCount = visibleCheckedCount,
                         sessionReadStatus = sessionReadStatus,
                         sessionKind = sessionKind,
                         sessionDetailsExpanded = sessionDetailsExpanded,
-                        onToggleSessionDetails = { sessionDetailsExpanded = !sessionDetailsExpanded },
+                        compactViewport = isCompactSmallScreen,
+                        onToggleSessionDetails = {
+                            updateReading { it.copy(sessionDetailsExpanded = !it.sessionDetailsExpanded) }
+                        },
                         expandedStageKey = expandedStageKey,
                         activeStepId = activeStepId,
                         expandedDetailStepIds = expandedDetailStepIds,
@@ -358,29 +500,39 @@ internal fun VehicleDetailPane(
                         wirelessExpanded = wirelessExpanded,
                         commandsExpanded = commandsExpanded,
                         safeCommands = safeCommands,
-                        listState = tabListStates[0],
-                        inlineBottomDock = if (isShortHeight) dockAction else null,
+                        listState = effectiveTabListStates[0],
+                        inlineBottomDock = if (useInlineDock) dockAction else null,
                         onToggleStage = { stageKey ->
                             if (expandedStageKey == stageKey) {
-                                expandedStageKey = null
+                                updateReading { it.copy(expandedStageKey = null) }
                             } else {
-                                expandedStageKey = stageKey
                                 val openedStage = stages.firstOrNull { it.key == stageKey }
-                                if (openedStage != null) {
-                                    activeStepId = VehicleDetailStageModel.activeStepInStage(
-                                        stage = openedStage,
+                                val nextStepId = openedStage?.let {
+                                    VehicleDetailStageModel.activeStepInStage(
+                                        stage = it,
                                         preferredStepId = activeStepId,
                                         resolvedProgress = resolvedProgress,
                                     ).id
                                 }
+                                updateReading {
+                                    it.copy(
+                                        expandedStageKey = stageKey,
+                                        activeStepId = nextStepId ?: it.activeStepId,
+                                    )
+                                }
                             }
                         },
-                        onSelectStepInStage = { stepId -> activeStepId = stepId },
+                        onSelectStepInStage = { stepId ->
+                            updateReading { it.copy(activeStepId = stepId) }
+                        },
                         onToggleStepDetail = { stepId ->
-                            expandedDetailStepIds = if (stepId in expandedDetailStepIds) {
-                                expandedDetailStepIds - stepId
-                            } else {
-                                expandedDetailStepIds + stepId
+                            updateReading { state ->
+                                val nextSet = if (stepId in state.expandedDetailStepIds) {
+                                    state.expandedDetailStepIds - stepId
+                                } else {
+                                    state.expandedDetailStepIds + stepId
+                                }
+                                state.copy(expandedDetailStepIds = nextSet)
                             }
                         },
                         onToggleStepChecked = { stepId ->
@@ -398,14 +550,18 @@ internal fun VehicleDetailPane(
                                 toggledStepId = stepId,
                                 becameChecked = !wasChecked,
                             )
-                            expandedStageKey = nextTarget.stageKey
-                            activeStepId = nextTarget.stepId
+                            updateReading {
+                                it.copy(
+                                    expandedStageKey = nextTarget.stageKey,
+                                    activeStepId = nextTarget.stepId,
+                                )
+                            }
                         },
                         onSelectBranch = onSelectBranch,
                         onMarkStepsReviewed = onMarkStepsReviewed,
-                        onToggleRecovery = { recoveryExpanded = !recoveryExpanded },
-                        onToggleWireless = { wirelessExpanded = !wirelessExpanded },
-                        onToggleCommands = { commandsExpanded = !commandsExpanded },
+                        onToggleRecovery = { updateReading { it.copy(recoveryExpanded = !it.recoveryExpanded) } },
+                        onToggleWireless = { updateReading { it.copy(wirelessExpanded = !it.wirelessExpanded) } },
+                        onToggleCommands = { updateReading { it.copy(commandsExpanded = !it.commandsExpanded) } },
                         onCopyCommand = { cmd -> copyText(copyCmdLabel, cmd, copiedCmdToast) },
                         onGoConnectClick = onGoConnectClick,
                         onOpenArchiveTab = { onTabSelected(1) },
@@ -414,7 +570,7 @@ internal fun VehicleDetailPane(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
 
-                    if (!isShortHeight) {
+                    if (!useInlineDock) {
                         dockAction()
                     }
                 }
@@ -422,14 +578,14 @@ internal fun VehicleDetailPane(
                 1 -> TechArchiveTab(
                     profile = profile,
                     guide = guide,
-                    listState = tabListStates[1],
+                    listState = effectiveTabListStates[1],
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
 
                 2 -> TroubleshootTab(
                     profile = profile,
                     items = troubleshootItems,
-                    listState = tabListStates[2],
+                    listState = effectiveTabListStates[2],
                     onOpenDiagnosticsClick = onOpenDiagnosticsClick,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
@@ -437,7 +593,7 @@ internal fun VehicleDetailPane(
                 3 -> FieldRecordsTab(
                     profile = profile,
                     localRecords = localRecords,
-                    listState = tabListStates[3],
+                    listState = effectiveTabListStates[3],
                     onAddRecordClick = { showAddRecordDialog = true },
                     onCopyFeedbackClick = {
                         val text = buildRedactedFieldFeedback(profile, localRecords)
@@ -484,6 +640,7 @@ private fun VehicleDetailHeader(
     profile: VehicleLibraryProfile,
     isFavorite: Boolean,
     collapsed: Boolean,
+    compactSpacing: Boolean,
     showBackButton: Boolean,
     applyStatusBarPadding: Boolean,
     canResetSteps: Boolean,
@@ -510,8 +667,16 @@ private fun VehicleDetailHeader(
             .padding(
                 start = if (showBackButton) 6.dp else 16.dp,
                 end = 6.dp,
-                top = if (collapsed) 6.dp else 8.dp,
-                bottom = if (collapsed) 8.dp else 12.dp,
+                top = when {
+                    collapsed -> 5.dp
+                    compactSpacing -> 4.dp
+                    else -> 8.dp
+                },
+                bottom = when {
+                    collapsed -> 6.dp
+                    compactSpacing -> 6.dp
+                    else -> 10.dp
+                },
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -543,7 +708,7 @@ private fun VehicleDetailHeader(
                         Modifier.padding(horizontal = 4.dp)
                     },
                 ),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
                 text = profile.displayTitle,
@@ -561,7 +726,7 @@ private fun VehicleDetailHeader(
                     color = colors.onHeroSecondary,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -801,16 +966,114 @@ private fun DetailTabButton(
     }
 }
 
+private fun computeQuickConnectItemKeys(
+    profile: VehicleLibraryProfile,
+    resolvedProgress: com.sky22333.skyadb.vehicle.library.ResolvedStepProgress,
+    stages: List<VehicleGuideStage>,
+    accessBanner: VehicleAccessBannerSummary,
+    expandedStageKey: String?,
+    showLiveSessionPanel: Boolean,
+    allChecked: Boolean,
+    safeCommands: List<String>,
+    hasInlineDock: Boolean,
+): List<String> {
+    val keys = mutableListOf<String>()
+    keys += "access-evidence-${profile.id}"
+    if (showLiveSessionPanel) keys += "live-session-${profile.id}"
+    keys += "guide-header-${profile.id}"
+    if (resolvedProgress.needsReview) keys += "review-banner-${profile.id}"
+    if (allChecked) keys += "all-checked-${profile.id}"
+
+    val firstStageExpanded = stages.firstOrNull()?.key == expandedStageKey &&
+        stages.firstOrNull()?.kind == VehicleGuideStageKind.VERIFY_VERSION
+    val scopeWarning = VehicleDetailStageModel.buildConciseScopeWarning(profile)
+    if (!scopeWarning.isNullOrBlank() && !firstStageExpanded) {
+        keys += "scope-warning-${profile.id}"
+    }
+    if (accessBanner.isRestrictedPath) {
+        keys += "restricted-banner-${profile.id}"
+    }
+
+    if (stages.isEmpty()) {
+        keys += "stages-empty-${profile.id}"
+    } else {
+        stages.forEach { stage ->
+            keys += "${profile.id}-stage-${stage.key}"
+            if (expandedStageKey == stage.key) {
+                val hasBranches = stage.branchGroupIds.any { gid ->
+                    profile.branchOptions.any { it.groupId == gid }
+                }
+                if (hasBranches) {
+                    keys += "${profile.id}-branch-${stage.key}"
+                }
+                stage.steps.forEach { step ->
+                    keys += "${profile.id}-step-${step.id}"
+                }
+            }
+        }
+    }
+
+    if (profile.completeness == ProfileCompleteness.INCOMPLETE) {
+        keys += "incomplete-gaps-${profile.id}"
+    }
+    val hasExtras = profile.recoveryGuide != null || profile.wirelessGuide != null || safeCommands.isNotEmpty()
+    if (hasExtras) {
+        keys += "extras-header-${profile.id}"
+        if (profile.recoveryGuide != null) keys += "extra-recovery-${profile.id}"
+        if (profile.wirelessGuide != null) keys += "extra-wireless-${profile.id}"
+        if (safeCommands.isNotEmpty()) keys += "extra-commands-${profile.id}"
+    }
+    if (hasInlineDock) {
+        keys += "inline-bottom-dock-${profile.id}"
+    }
+    return keys
+}
+
+private fun Modifier.seamlessSheetSegment(
+    isTop: Boolean,
+    isBottom: Boolean,
+    surfaceColor: Color,
+    borderColor: Color,
+    drawTopDivider: Boolean = false,
+): Modifier {
+    val shape = RoundedCornerShape(
+        topStart = if (isTop) DetailSheetRadius else 0.dp,
+        topEnd = if (isTop) DetailSheetRadius else 0.dp,
+        bottomStart = if (isBottom) DetailSheetRadius else 0.dp,
+        bottomEnd = if (isBottom) DetailSheetRadius else 0.dp,
+    )
+    return this
+        .fillMaxWidth()
+        .clip(shape)
+        .background(surfaceColor)
+        .drawWithContent {
+            drawContent()
+            val stroke = 1.dp.toPx()
+            val half = stroke / 2f
+            // Left and right vertical edges
+            drawLine(borderColor, Offset(half, 0f), Offset(half, size.height), strokeWidth = stroke)
+            drawLine(borderColor, Offset(size.width - half, 0f), Offset(size.width - half, size.height), strokeWidth = stroke)
+            if (isTop || drawTopDivider) {
+                drawLine(borderColor, Offset(0f, half), Offset(size.width, half), strokeWidth = stroke)
+            }
+            if (isBottom) {
+                drawLine(borderColor, Offset(0f, size.height - half), Offset(size.width, size.height - half), strokeWidth = stroke)
+            }
+        }
+}
+
 @Composable
 private fun QuickConnectTab(
     profile: VehicleLibraryProfile,
     resolvedProgress: com.sky22333.skyadb.vehicle.library.ResolvedStepProgress,
     stages: List<VehicleGuideStage>,
     accessBanner: VehicleAccessBannerSummary,
+    restrictedBranchReason: String?,
     visibleCheckedCount: Int,
     sessionReadStatus: CurrentSessionReadStatus,
     sessionKind: AdbSessionKind,
     sessionDetailsExpanded: Boolean,
+    compactViewport: Boolean,
     onToggleSessionDetails: () -> Unit,
     expandedStageKey: String?,
     activeStepId: String?,
@@ -844,6 +1107,10 @@ private fun QuickConnectTab(
         sessionKind == AdbSessionKind.UsbFastboot
     val firstStageExpanded = stages.firstOrNull()?.key == expandedStageKey &&
         stages.firstOrNull()?.kind == VehicleGuideStageKind.VERIFY_VERSION
+    val scopeWarning = remember(profile) {
+        VehicleDetailStageModel.buildConciseScopeWarning(profile)
+    }
+    val verticalGap = if (compactViewport) 6.dp else 10.dp
 
     Box(
         modifier = modifier,
@@ -855,24 +1122,24 @@ private fun QuickConnectTab(
                 .widthIn(max = DetailReadableMaxWidth)
                 .fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 10.dp,
+                start = if (compactViewport) 12.dp else 16.dp,
+                end = if (compactViewport) 12.dp else 16.dp,
+                top = if (compactViewport) 6.dp else 10.dp,
                 bottom = 20.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             // 1. Single concise access evidence strip
             item(key = "access-evidence-${profile.id}") {
-                Box(modifier = Modifier.padding(bottom = 10.dp)) {
-                    AccessEvidenceStrip(banner = accessBanner)
+                Box(modifier = Modifier.padding(bottom = verticalGap)) {
+                    AccessEvidenceStrip(banner = accessBanner, compact = compactViewport)
                 }
             }
 
             // 2. Live session panel ONLY when connected / reading / failed / Fastboot
             if (showLiveSessionPanel) {
                 item(key = "live-session-${profile.id}") {
-                    Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                    Box(modifier = Modifier.padding(bottom = verticalGap)) {
                         LiveSessionStatusPanel(
                             status = sessionReadStatus,
                             sessionKind = sessionKind,
@@ -889,7 +1156,7 @@ private fun QuickConnectTab(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 2.dp, end = 2.dp, bottom = 8.dp),
+                        .padding(start = 2.dp, end = 2.dp, bottom = if (compactViewport) 5.dp else 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -915,7 +1182,7 @@ private fun QuickConnectTab(
             // Pending review banner (when step content updated or replaced)
             if (resolvedProgress.needsReview) {
                 item(key = "review-banner-${profile.id}") {
-                    Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                    Box(modifier = Modifier.padding(bottom = verticalGap)) {
                         ReviewBanner(
                             reviewCount = resolvedProgress.reviewNeededStepIds.size,
                             obsoleteCount = resolvedProgress.obsoleteCheckedStepIds.size,
@@ -932,7 +1199,7 @@ private fun QuickConnectTab(
                         borderColor = colors.accent.copy(alpha = 0.45f),
                         backgroundColor = colors.accentContainer.copy(alpha = 0.55f),
                         modifier = Modifier
-                            .padding(bottom = 10.dp)
+                            .padding(bottom = verticalGap)
                             .testTag("vl_all_steps_checked"),
                     ) {
                         Column(
@@ -956,37 +1223,37 @@ private fun QuickConnectTab(
                 }
             }
 
-            // Persistent applicability exclusion warning when user switches away from Stage 1
-            val generationNote = profile.generationNote?.takeIf(String::isNotBlank)
-            if (generationNote != null && !firstStageExpanded) {
+            // Persistent concise applicability exclusion warning when user switches away from Stage 1
+            if (!scopeWarning.isNullOrBlank() && !firstStageExpanded) {
                 item(key = "scope-warning-${profile.id}") {
                     WarningNoticeBox(
                         prefix = "⚠",
                         label = stringResource(R.string.vl_scope_warning_label),
-                        body = generationNote,
+                        body = scopeWarning,
                         modifier = Modifier
-                            .padding(bottom = 10.dp)
+                            .padding(bottom = verticalGap)
                             .testTag("vl_scope_warning"),
                     )
                 }
             }
 
-            // Restricted branch banner (e.g. CA-0010 Aptiv 403A)
+            // Restricted branch banner (e.g. CA-0010 Aptiv 403A) using the exact same branch applicability model
             if (accessBanner.isRestrictedPath) {
                 item(key = "restricted-banner-${profile.id}") {
                     WarningNoticeBox(
                         prefix = "⛔",
                         label = stringResource(R.string.vl_access_channel_restricted),
-                        body = stringResource(R.string.vl_restricted_branch_notice),
+                        body = restrictedBranchReason ?: stringResource(R.string.vl_restricted_branch_notice),
                         danger = true,
                         modifier = Modifier
-                            .padding(bottom = 10.dp)
+                            .padding(bottom = verticalGap)
                             .testTag("vl_restricted_branch_notice"),
                     )
                 }
             }
 
-            // 4. Seamless single-surface 4-stage accordion (per-stage LazyColumn items for smooth scroll & focus)
+            // 4. Seamless single-surface 4-stage accordion with per-stage & per-step LazyColumn items
+            // so returning to ANY step (e.g. Step 5/6/7) scrolls that exact item right into the viewport.
             if (stages.isEmpty()) {
                 item(key = "stages-empty-${profile.id}") {
                     DetailSurface(modifier = Modifier.padding(bottom = 12.dp)) {
@@ -1014,41 +1281,140 @@ private fun QuickConnectTab(
                     }
                 }
             } else {
-                itemsIndexed(
-                    items = stages,
-                    key = { _, stage -> "${profile.id}-stage-${stage.key}" },
-                ) { index, stage ->
-                    val isFirst = index == 0
-                    val isLast = index == stages.lastIndex
-                    val stageShape = RoundedCornerShape(
-                        topStart = if (isFirst) DetailSheetRadius else 0.dp,
-                        topEnd = if (isFirst) DetailSheetRadius else 0.dp,
-                        bottomStart = if (isLast) DetailSheetRadius else 0.dp,
-                        bottomEnd = if (isLast) DetailSheetRadius else 0.dp,
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = if (isLast) 12.dp else 0.dp)
-                            .clip(stageShape)
-                            .background(colors.surface)
-                            .border(BorderStroke(1.dp, colors.border), stageShape)
-                            .testTag("vl_stage_card_${stage.key}"),
-                    ) {
-                        StageAccordionItem(
+                stages.forEachIndexed { stageIdx, stage ->
+                    val isFirstStage = stageIdx == 0
+                    val isLastStage = stageIdx == stages.lastIndex
+                    val isStageExpanded = expandedStageKey == stage.key
+                    val stageAllRestricted = stage.steps.isNotEmpty() && stage.steps.all { step ->
+                        VehicleDetailStageModel.resolveStepApplicability(
                             profile = profile,
-                            stage = stage,
-                            expanded = expandedStageKey == stage.key,
-                            activeStepId = activeStepId,
                             resolvedProgress = resolvedProgress,
-                            accessBanner = accessBanner,
-                            expandedDetailStepIds = expandedDetailStepIds,
-                            onToggleStage = { onToggleStage(stage.key) },
-                            onSelectStep = onSelectStepInStage,
-                            onToggleStepDetail = onToggleStepDetail,
-                            onToggleStepChecked = onToggleStepChecked,
-                            onSelectBranch = onSelectBranch,
+                            stage = stage,
+                            step = step,
+                        ) == VehicleStepApplicability.RESTRICTED_REFERENCE_ONLY
+                    }
+
+                    item(key = "${profile.id}-stage-${stage.key}") {
+                        val segmentIsBottom = isLastStage && !isStageExpanded
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = if (segmentIsBottom) 12.dp else 0.dp)
+                                .seamlessSheetSegment(
+                                    isTop = isFirstStage,
+                                    isBottom = segmentIsBottom,
+                                    surfaceColor = colors.surface,
+                                    borderColor = colors.border,
+                                    drawTopDivider = !isFirstStage,
+                                )
+                                .testTag("vl_stage_card_${stage.key}"),
+                        ) {
+                            StageHeaderRow(
+                                stage = stage,
+                                expanded = isStageExpanded,
+                                isRestrictedStage = stageAllRestricted,
+                                resolvedProgress = resolvedProgress,
+                                compact = compactViewport,
+                                onToggleStage = { onToggleStage(stage.key) },
+                            )
+                        }
+                    }
+
+                    if (isStageExpanded) {
+                        val branchGroupsWithOptions = stage.branchGroupIds.mapNotNull { gid ->
+                            val opts = profile.branchOptions.filter { it.groupId == gid }
+                            if (opts.isNotEmpty()) gid to opts else null
+                        }
+                        if (branchGroupsWithOptions.isNotEmpty()) {
+                            item(key = "${profile.id}-branch-${stage.key}") {
+                                Column(
+                                    modifier = Modifier
+                                        .seamlessSheetSegment(
+                                            isTop = false,
+                                            isBottom = isLastStage && stage.steps.isEmpty(),
+                                            surfaceColor = colors.surface,
+                                            borderColor = colors.border,
+                                        )
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    branchGroupsWithOptions.forEach { (groupId, options) ->
+                                        InlineBranchSelector(
+                                            options = options,
+                                            selectedBranchId = resolvedProgress.selectedBranches[groupId],
+                                            onSelect = { branchId -> onSelectBranch(groupId, branchId) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        val activeStep = VehicleDetailStageModel.activeStepInStage(
+                            stage = stage,
+                            preferredStepId = activeStepId,
+                            resolvedProgress = resolvedProgress,
                         )
+                        stage.steps.forEachIndexed { stepIdx, step ->
+                            val isCurrent = step.id == activeStep.id
+                            val checked = step.id in resolvedProgress.activeCheckedIds
+                            val needsReview = step.id in resolvedProgress.reviewNeededStepIds
+                            val isLastStepInStage = stepIdx == stage.steps.lastIndex
+                            val segmentIsBottom = isLastStage && isLastStepInStage
+                            val stepApplicability = VehicleDetailStageModel.resolveStepApplicability(
+                                profile = profile,
+                                resolvedProgress = resolvedProgress,
+                                stage = stage,
+                                step = step,
+                            )
+
+                            item(key = "${profile.id}-step-${step.id}") {
+                                Column(
+                                    modifier = Modifier
+                                        .padding(bottom = if (segmentIsBottom) 12.dp else 0.dp)
+                                        .seamlessSheetSegment(
+                                            isTop = false,
+                                            isBottom = segmentIsBottom,
+                                            surfaceColor = colors.surface,
+                                            borderColor = colors.border,
+                                        )
+                                        .padding(
+                                            start = 14.dp,
+                                            end = 14.dp,
+                                            bottom = if (isLastStepInStage) 10.dp else 4.dp,
+                                        ),
+                                ) {
+                                    if (stepIdx > 0) {
+                                        HorizontalDivider(
+                                            color = colors.border.copy(alpha = 0.7f),
+                                            modifier = Modifier.padding(bottom = 6.dp),
+                                        )
+                                    }
+                                    if (isCurrent) {
+                                        ActiveQuickStepBody(
+                                            profile = profile,
+                                            step = step,
+                                            isVerifyStage = stage.kind == VehicleGuideStageKind.VERIFY_VERSION,
+                                            applicability = stepApplicability,
+                                            restrictedReason = restrictedBranchReason,
+                                            showStepTitle = stage.steps.size > 1,
+                                            checked = checked,
+                                            needsReview = needsReview,
+                                            detailsExpanded = step.id in expandedDetailStepIds,
+                                            onToggleDetails = { onToggleStepDetail(step.id) },
+                                            onToggleChecked = { onToggleStepChecked(step.id) },
+                                        )
+                                    } else {
+                                        CompactSiblingStepRow(
+                                            step = step,
+                                            applicability = stepApplicability,
+                                            checked = checked,
+                                            needsReview = needsReview,
+                                            onExpand = { onSelectStepInStage(step.id) },
+                                            onToggleChecked = { onToggleStepChecked(step.id) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1092,9 +1458,14 @@ private fun QuickConnectTab(
                 }
             }
 
-            // 5. Collapsible secondary references (Recovery / Wireless / Copy-only Read-only commands)
-            val hasExtras = profile.recoveryGuide != null || profile.wirelessGuide != null || safeCommands.isNotEmpty()
-            if (hasExtras) {
+            // 5. Collapsible secondary references as individual seamless LazyColumn items
+            // so tapping "查看无线说明与排障" can scroll directly to the wireless card every time.
+            val extraOrder = buildList {
+                if (profile.recoveryGuide != null) add("recovery")
+                if (profile.wirelessGuide != null) add("wireless")
+                if (safeCommands.isNotEmpty()) add("commands")
+            }
+            if (extraOrder.isNotEmpty()) {
                 item(key = "extras-header-${profile.id}") {
                     Text(
                         text = stringResource(R.string.vl_extra_sections_title),
@@ -1105,64 +1476,103 @@ private fun QuickConnectTab(
                     )
                 }
 
-                item(key = "extras-sheet-${profile.id}") {
-                    DetailSurface(modifier = Modifier.padding(bottom = 12.dp)) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            var renderedExtra = false
-
-                            profile.recoveryGuide?.let { recovery ->
-                                renderedExtra = true
-                                CollapsibleReferenceRow(
-                                    title = stringResource(R.string.vl_recovery_title),
-                                    badge = { CapabilityStatusBadge(recovery.verificationStatus) },
-                                    expanded = recoveryExpanded,
-                                    onToggle = onToggleRecovery,
-                                    modifier = Modifier.testTag("vl_recovery_card"),
-                                ) {
-                                    RecoveryGuideBody(guide = recovery)
-                                }
+                profile.recoveryGuide?.let { recovery ->
+                    val isTop = extraOrder.first() == "recovery"
+                    val isBottom = extraOrder.last() == "recovery"
+                    item(key = "extra-recovery-${profile.id}") {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = if (isBottom) 12.dp else 0.dp)
+                                .seamlessSheetSegment(
+                                    isTop = isTop,
+                                    isBottom = isBottom,
+                                    surfaceColor = colors.surface,
+                                    borderColor = colors.border,
+                                    drawTopDivider = !isTop,
+                                ),
+                        ) {
+                            CollapsibleReferenceRow(
+                                title = stringResource(R.string.vl_recovery_title),
+                                badge = { CapabilityStatusBadge(recovery.verificationStatus) },
+                                expanded = recoveryExpanded,
+                                onToggle = onToggleRecovery,
+                                modifier = Modifier.testTag("vl_recovery_card"),
+                            ) {
+                                RecoveryGuideBody(guide = recovery)
                             }
+                        }
+                    }
+                }
 
-                            profile.wirelessGuide?.let { wireless ->
-                                if (renderedExtra) HorizontalDivider(color = colors.border)
-                                renderedExtra = true
-                                CollapsibleReferenceRow(
-                                    title = stringResource(R.string.vl_wireless_branch_title),
-                                    badge = { CapabilityStatusBadge(wireless.supportedEvidence) },
-                                    expanded = wirelessExpanded,
-                                    onToggle = onToggleWireless,
-                                    modifier = Modifier.testTag("vl_wireless_branch_card"),
-                                ) {
-                                    WirelessGuideBody(
-                                        guide = wireless,
-                                        checkedIds = resolvedProgress.activeCheckedIds,
-                                        onToggleStep = onToggleStepChecked,
-                                        onGoConnectClick = { onGoConnectClick("wireless") },
-                                    )
-                                }
+                profile.wirelessGuide?.let { wireless ->
+                    val isTop = extraOrder.first() == "wireless"
+                    val isBottom = extraOrder.last() == "wireless"
+                    item(key = "extra-wireless-${profile.id}") {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = if (isBottom) 12.dp else 0.dp)
+                                .seamlessSheetSegment(
+                                    isTop = isTop,
+                                    isBottom = isBottom,
+                                    surfaceColor = colors.surface,
+                                    borderColor = colors.border,
+                                    drawTopDivider = !isTop,
+                                ),
+                        ) {
+                            CollapsibleReferenceRow(
+                                title = stringResource(R.string.vl_wireless_branch_title),
+                                badge = { CapabilityStatusBadge(wireless.supportedEvidence) },
+                                expanded = wirelessExpanded,
+                                onToggle = onToggleWireless,
+                                modifier = Modifier.testTag("vl_wireless_branch_card"),
+                            ) {
+                                WirelessGuideBody(
+                                    profile = profile,
+                                    guide = wireless,
+                                    isRestrictedPath = accessBanner.isRestrictedPath,
+                                    checkedIds = resolvedProgress.activeCheckedIds,
+                                    onToggleStep = onToggleStepChecked,
+                                    onGoConnectClick = { onGoConnectClick("wireless") },
+                                    onOpenTroubleshootTab = onOpenTroubleshootTab,
+                                )
                             }
+                        }
+                    }
+                }
 
-                            if (safeCommands.isNotEmpty()) {
-                                if (renderedExtra) HorizontalDivider(color = colors.border)
-                                CollapsibleReferenceRow(
-                                    title = stringResource(R.string.vl_readonly_cmds_title),
-                                    badge = null,
-                                    expanded = commandsExpanded,
-                                    onToggle = onToggleCommands,
-                                    modifier = Modifier.testTag("vl_readonly_cmds_card"),
-                                ) {
-                                    ReadOnlyCommandsBody(
-                                        commands = safeCommands,
-                                        onCopyCommand = onCopyCommand,
-                                    )
-                                }
+                if (safeCommands.isNotEmpty()) {
+                    val isTop = extraOrder.first() == "commands"
+                    val isBottom = extraOrder.last() == "commands"
+                    item(key = "extra-commands-${profile.id}") {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = if (isBottom) 12.dp else 0.dp)
+                                .seamlessSheetSegment(
+                                    isTop = isTop,
+                                    isBottom = isBottom,
+                                    surfaceColor = colors.surface,
+                                    borderColor = colors.border,
+                                    drawTopDivider = !isTop,
+                                ),
+                        ) {
+                            CollapsibleReferenceRow(
+                                title = stringResource(R.string.vl_readonly_cmds_title),
+                                badge = null,
+                                expanded = commandsExpanded,
+                                onToggle = onToggleCommands,
+                                modifier = Modifier.testTag("vl_readonly_cmds_card"),
+                            ) {
+                                ReadOnlyCommandsBody(
+                                    commands = safeCommands,
+                                    onCopyCommand = onCopyCommand,
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // On short landscape / split-screen / cramped heights, bottom CTA scrolls cleanly with content.
+            // On short landscape or narrow large-font screens, bottom CTA scrolls cleanly with content.
             if (inlineBottomDock != null) {
                 item(key = "inline-bottom-dock-${profile.id}") {
                     inlineBottomDock()
@@ -1173,7 +1583,10 @@ private fun QuickConnectTab(
 }
 
 @Composable
-private fun AccessEvidenceStrip(banner: VehicleAccessBannerSummary) {
+private fun AccessEvidenceStrip(
+    banner: VehicleAccessBannerSummary,
+    compact: Boolean = false,
+) {
     val colors = CarAdbTheme.colors
     val channelTitle = when (banner.level) {
         VehicleAccessEvidenceLevel.BRANCH_RESTRICTED -> stringResource(R.string.vl_access_channel_restricted)
@@ -1214,7 +1627,7 @@ private fun AccessEvidenceStrip(banner: VehicleAccessBannerSummary) {
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
                 .background(badgeBg)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = if (compact) 3.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -1239,19 +1652,19 @@ private fun AccessEvidenceStrip(banner: VehicleAccessBannerSummary) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 9.dp),
+                .padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 9.dp),
         ) {
             val fontScale = LocalDensity.current.fontScale
             val stackStrip = maxWidth < 300.dp || (fontScale > 1.15f && maxWidth < 360.dp)
             if (stackStrip) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = channelTitle,
                         color = colors.text,
-                        fontSize = 15.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1282,19 +1695,13 @@ private fun AccessEvidenceStrip(banner: VehicleAccessBannerSummary) {
 }
 
 @Composable
-private fun StageAccordionItem(
-    profile: VehicleLibraryProfile,
+private fun StageHeaderRow(
     stage: VehicleGuideStage,
     expanded: Boolean,
-    activeStepId: String?,
+    isRestrictedStage: Boolean,
     resolvedProgress: com.sky22333.skyadb.vehicle.library.ResolvedStepProgress,
-    accessBanner: VehicleAccessBannerSummary,
-    expandedDetailStepIds: Set<String>,
+    compact: Boolean,
     onToggleStage: () -> Unit,
-    onSelectStep: (String) -> Unit,
-    onToggleStepDetail: (String) -> Unit,
-    onToggleStepChecked: (String) -> Unit,
-    onSelectBranch: (String, String) -> Unit,
 ) {
     val colors = CarAdbTheme.colors
     val stageCheckedCount = stage.steps.count { it.id in resolvedProgress.activeCheckedIds }
@@ -1311,147 +1718,87 @@ private fun StageAccordionItem(
         if (expanded) R.string.vl_state_expanded else R.string.vl_state_collapsed,
     )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = if (compact) 48.dp else 50.dp)
+            .testTag("vl_stage_${stage.key}")
+            .semantics { stateDescription = expandStateDesc }
+            .clickable(role = Role.Button, onClick = onToggleStage)
+            .padding(horizontal = 14.dp, vertical = if (compact) 8.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 50.dp)
-                .testTag("vl_stage_${stage.key}")
-                .semantics { stateDescription = expandStateDesc }
-                .clickable(role = Role.Button, onClick = onToggleStage)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        isRestrictedStage -> colors.warningContainer
+                        stageComplete -> colors.accent
+                        expanded -> colors.accentContainer
+                        else -> colors.surface2
+                    },
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(
-                        when {
-                            stageComplete -> colors.accent
-                            expanded -> colors.accentContainer
-                            else -> colors.surface2
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (stageComplete) {
-                    Icon(
-                        imageVector = AppIcons.Check,
-                        contentDescription = null,
-                        tint = colors.onAccent,
-                        modifier = Modifier.size(14.dp),
-                    )
-                } else {
-                    Text(
-                        text = stage.displayNumber.toString(),
-                        color = if (expanded) colors.accentText else colors.text2,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            }
-
-            Text(
-                text = stageTitle,
-                color = colors.text,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
-                fontWeight = if (expanded) FontWeight.Bold else FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-
-            if (stageHasReview) {
-                StatusTag(
-                    text = stringResource(R.string.vl_step_review_tag),
-                    color = colors.warning,
+            if (stageComplete && !isRestrictedStage) {
+                Icon(
+                    imageVector = AppIcons.Check,
+                    contentDescription = null,
+                    tint = colors.onAccent,
+                    modifier = Modifier.size(14.dp),
                 )
-            } else if (stage.steps.size > 1) {
+            } else {
                 Text(
-                    text = "$stageCheckedCount/${stage.steps.size}",
-                    color = if (stageComplete) colors.accentText else colors.text3,
-                    fontSize = 11.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
+                    text = stage.displayNumber.toString(),
+                    color = when {
+                        isRestrictedStage -> colors.warning
+                        expanded -> colors.accentText
+                        else -> colors.text2
+                    },
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
                 )
             }
+        }
 
+        Text(
+            text = stageTitle,
+            color = if (isRestrictedStage) colors.text2 else colors.text,
+            fontSize = 15.sp,
+            lineHeight = 20.sp,
+            fontWeight = if (expanded) FontWeight.Bold else FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+
+        if (isRestrictedStage) {
+            StatusTag(
+                text = stringResource(R.string.vl_step_restricted_stage_tag),
+                color = colors.danger,
+            )
+        } else if (stageHasReview) {
+            StatusTag(
+                text = stringResource(R.string.vl_step_review_tag),
+                color = colors.warning,
+            )
+        } else if (stage.steps.size > 1) {
             Text(
-                text = if (expanded) "⌃" else "⌄",
-                color = colors.text2,
-                fontSize = 16.sp,
+                text = "$stageCheckedCount/${stage.steps.size}",
+                color = if (stageComplete) colors.accentText else colors.text3,
+                fontSize = 11.5.sp,
+                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Medium,
             )
         }
 
-        if (expanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // Attach matching branch selector inside its relevant stage (e.g., Stage 3)
-                stage.branchGroupIds.forEach { groupId ->
-                    val options = profile.branchOptions.filter { it.groupId == groupId }
-                    if (options.isNotEmpty()) {
-                        InlineBranchSelector(
-                            options = options,
-                            selectedBranchId = resolvedProgress.selectedBranches[groupId],
-                            onSelect = { branchId -> onSelectBranch(groupId, branchId) },
-                        )
-                    }
-                }
-
-                // Guardrail for Stage 4 on restricted branch (e.g. CA-0010 Aptiv 403A)
-                if (stage.kind == VehicleGuideStageKind.CONNECT_AND_VERIFY && accessBanner.isRestrictedPath) {
-                    WarningNoticeBox(
-                        prefix = "⚠",
-                        label = stringResource(R.string.vl_access_channel_restricted),
-                        body = stringResource(R.string.vl_restricted_branch_notice),
-                        danger = true,
-                    )
-                }
-
-                val activeStep = VehicleDetailStageModel.activeStepInStage(
-                    stage = stage,
-                    preferredStepId = activeStepId,
-                    resolvedProgress = resolvedProgress,
-                )
-
-                stage.steps.forEachIndexed { idx, step ->
-                    val isCurrent = step.id == activeStep.id
-                    val checked = step.id in resolvedProgress.activeCheckedIds
-                    val needsReview = step.id in resolvedProgress.reviewNeededStepIds
-                    if (idx > 0) {
-                        HorizontalDivider(color = colors.border.copy(alpha = 0.7f))
-                    }
-                    if (isCurrent) {
-                        ActiveQuickStepBody(
-                            step = step,
-                            showStepTitle = stage.steps.size > 1,
-                            showGenerationWarning = stage.kind == VehicleGuideStageKind.VERIFY_VERSION &&
-                                !profile.generationNote.isNullOrBlank(),
-                            generationNote = profile.generationNote,
-                            checked = checked,
-                            needsReview = needsReview,
-                            detailsExpanded = step.id in expandedDetailStepIds,
-                            onToggleDetails = { onToggleStepDetail(step.id) },
-                            onToggleChecked = { onToggleStepChecked(step.id) },
-                        )
-                    } else {
-                        CompactSiblingStepRow(
-                            step = step,
-                            checked = checked,
-                            needsReview = needsReview,
-                            onExpand = { onSelectStep(step.id) },
-                            onToggleChecked = { onToggleStepChecked(step.id) },
-                        )
-                    }
-                }
-            }
-        }
+        Text(
+            text = if (expanded) "⌃" else "⌄",
+            color = colors.text2,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -1543,10 +1890,12 @@ private fun InlineBranchSelector(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveQuickStepBody(
+    profile: VehicleLibraryProfile,
     step: VehicleQuickStep,
+    isVerifyStage: Boolean,
+    applicability: VehicleStepApplicability,
+    restrictedReason: String?,
     showStepTitle: Boolean,
-    showGenerationWarning: Boolean,
-    generationNote: String?,
     checked: Boolean,
     needsReview: Boolean,
     detailsExpanded: Boolean,
@@ -1554,6 +1903,15 @@ private fun ActiveQuickStepBody(
     onToggleChecked: () -> Unit,
 ) {
     val colors = CarAdbTheme.colors
+    val actorLabel = stringResource(step.actor.labelRes())
+    val formattedLocation = remember(actorLabel, step.menuPath, step.stepNumber) {
+        if (step.menuPath.isNotBlank()) {
+            VehicleDetailStageModel.formatStepLocation(actorLabel, step.menuPath)
+        } else {
+            actorLabel
+        }
+    }
+    val isRestrictedRef = applicability == VehicleStepApplicability.RESTRICTED_REFERENCE_ONLY
 
     Column(
         modifier = Modifier
@@ -1568,147 +1926,354 @@ private fun ActiveQuickStepBody(
             )
         }
 
-        if (showStepTitle && step.title.isNotBlank()) {
+        if (isRestrictedRef) {
+            // Restricted host path (e.g., CA-0010 Aptiv 403A): never instruct user to connect USB or tap non-existent CTA.
+            StatusTag(
+                text = stringResource(R.string.vl_step_restricted_stage_tag),
+                color = colors.danger,
+            )
             Text(
-                text = "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${step.title}",
+                text = "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${stringResource(R.string.vl_step_restricted_title)}",
                 color = colors.text,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-        }
-
-        val actorLabel = stringResource(step.actor.labelRes())
-        val stepMeta = if (step.menuPath.isNotBlank()) {
-            "$actorLabel · ${step.menuPath}"
-        } else {
-            "$actorLabel · ${stringResource(R.string.vl_step_label, step.stepNumber)}"
-        }
-        Text(
-            text = stepMeta,
-            color = colors.text2,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            fontFamily = FontFamily.Monospace,
-        )
-
-        if (step.action.isNotBlank()) {
             Text(
-                text = step.action,
+                text = restrictedReason?.let { "$it ${stringResource(R.string.vl_step_restricted_guidance)}" }
+                    ?: stringResource(R.string.vl_step_restricted_guidance),
+                color = colors.text,
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp,
+                modifier = Modifier.testTag("vl_step_action_${step.id}"),
+            )
+            if (step.stopConditions.isNotBlank()) {
+                WarningNoticeBox(
+                    prefix = "⛔",
+                    label = stringResource(R.string.vl_step_stop),
+                    body = step.stopConditions,
+                    danger = true,
+                    modifier = Modifier.testTag("vl_step_stop_${step.id}"),
+                )
+            }
+            if (detailsExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface2.copy(alpha = 0.65f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WarningNoticeBox(
+                        prefix = "⚠",
+                        label = null,
+                        body = stringResource(R.string.vl_step_restricted_raw_notice),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CapabilityStatusBadge(step.evidenceStatus)
+                    }
+                    if (step.title.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_label, step.stepNumber), step.title)
+                    }
+                    if (step.menuPath.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_raw_location_label), formattedLocation)
+                    }
+                    if (step.action.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_raw_action_label), step.action)
+                    }
+                    if (step.expectedResult.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_raw_expected_label), step.expectedResult)
+                    }
+                    if (step.preconditions.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_preconditions), step.preconditions)
+                    }
+                    if (step.onFailure.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_on_failure), step.onFailure)
+                    }
+                    if (step.sourceRef.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_source), step.sourceRef)
+                    }
+                }
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                HalcyonPillButton(
+                    text = stringResource(
+                        if (detailsExpanded) R.string.vl_step_raw_ref_collapse else R.string.vl_step_raw_ref_expand,
+                    ),
+                    onClick = onToggleDetails,
+                    primary = false,
+                    modifier = Modifier.testTag("vl_step_detail_toggle_${step.id}"),
+                )
+                val checkLabel = if (checked) {
+                    "✓ ${stringResource(R.string.vl_step_restricted_checked_action)}"
+                } else {
+                    stringResource(R.string.vl_step_restricted_check_action)
+                }
+                HalcyonPillButton(
+                    text = checkLabel,
+                    onClick = onToggleChecked,
+                    primary = false,
+                    modifier = Modifier
+                        .testTag("vl_step_toggle_${step.id}")
+                        .semantics {
+                            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                        },
+                )
+            }
+        } else if (isVerifyStage) {
+            // Concise Stage 1 summary: profile-driven action + exclusion + safety stop; full verbatim fields in Details.
+            val conciseSummary = remember(profile, step) {
+                VehicleDetailStageModel.buildConciseVerifySummary(profile, step)
+            }
+            val conciseStop = remember(step) {
+                VehicleDetailStageModel.buildConciseVerifyStopWarning(step)
+            }
+
+            Text(
+                text = conciseSummary,
                 color = colors.text,
                 fontSize = 14.sp,
-                lineHeight = 21.sp,
+                lineHeight = 20.sp,
+                modifier = Modifier.testTag("vl_step_action_${step.id}"),
             )
-        }
 
-        if (step.expectedResult.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.vl_step_expected_prefix, step.expectedResult),
-                color = colors.text2,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp,
-            )
-        }
-
-        // Combined safety & applicability callout (always visible before action buttons, never truncated or hidden)
-        val hasGenWarn = showGenerationWarning && !generationNote.isNullOrBlank()
-        val hasAuthWarn = step.requiresAuthorization && !step.authorizationNote.isNullOrBlank()
-        val hasStopWarn = step.stopConditions.isNotBlank()
-        if (hasGenWarn || hasAuthWarn || hasStopWarn) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.warningContainer.copy(alpha = 0.65f))
                     .border(1.dp, colors.warning.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .testTag("vl_step_stop_${step.id}"),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                if (step.requiresAuthorization && !step.authorizationNote.isNullOrBlank()) {
+                    Text(
+                        text = "⚠ ${step.authorizationNote}",
+                        color = colors.warning,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Text(
+                    text = "⛔ $conciseStop",
+                    color = colors.danger,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                )
+            }
+
+            if (detailsExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface2.copy(alpha = 0.65f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CapabilityStatusBadge(step.evidenceStatus)
+                    }
+                    if (step.menuPath.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_raw_location_label), formattedLocation)
+                    }
+                    if (step.action.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_raw_action_label), step.action)
+                    }
+                    if (step.expectedResult.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_raw_expected_label), step.expectedResult)
+                    }
+                    profile.generationNote?.takeIf(String::isNotBlank)?.let { note ->
+                        StepDetailLine(stringResource(R.string.vl_scope_warning_label), note, colors.warning)
+                    }
+                    if (step.preconditions.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_preconditions), step.preconditions)
+                    }
+                    if (step.onFailure.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_on_failure), step.onFailure)
+                    }
+                    if (step.sourceRef.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_source), step.sourceRef)
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (hasGenWarn) {
-                    Text(
-                        text = "⚠ ${generationNote.orEmpty()}",
-                        color = colors.warning,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                HalcyonPillButton(
+                    text = stringResource(
+                        if (detailsExpanded) R.string.vl_step_detail_collapse else R.string.vl_step_detail_expand,
+                    ),
+                    onClick = onToggleDetails,
+                    primary = false,
+                    modifier = Modifier.testTag("vl_step_detail_toggle_${step.id}"),
+                )
+
+                val checkLabel = if (checked) {
+                    "✓ ${stringResource(R.string.vl_step_checked_action)}"
+                } else {
+                    stringResource(R.string.vl_step_check_action)
                 }
-                if (hasAuthWarn) {
-                    Text(
-                        text = "⚠ ${stringResource(R.string.vl_step_auth_required)}：${step.authorizationNote.orEmpty()}",
-                        color = colors.warning,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                if (hasStopWarn) {
-                    Text(
-                        text = "⛔ ${stringResource(R.string.vl_step_stop)}：${step.stopConditions}",
-                        color = colors.danger,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                    )
-                }
+                HalcyonPillButton(
+                    text = checkLabel,
+                    onClick = onToggleChecked,
+                    primary = !checked,
+                    modifier = Modifier
+                        .testTag("vl_step_toggle_${step.id}")
+                        .semantics {
+                            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                        },
+                )
             }
-        }
-
-        if (detailsExpanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surface2.copy(alpha = 0.65f))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CapabilityStatusBadge(step.evidenceStatus)
-                }
-                if (step.preconditions.isNotBlank()) {
-                    StepDetailLine(stringResource(R.string.vl_step_preconditions), step.preconditions)
-                }
-                if (step.onFailure.isNotBlank()) {
-                    StepDetailLine(stringResource(R.string.vl_step_on_failure), step.onFailure)
-                }
-                if (step.sourceRef.isNotBlank()) {
-                    StepDetailLine(stringResource(R.string.vl_step_source), step.sourceRef)
-                }
+        } else {
+            if (showStepTitle && step.title.isNotBlank()) {
+                Text(
+                    text = "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${step.title}",
+                    color = colors.text,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
-        }
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            HalcyonPillButton(
-                text = stringResource(
-                    if (detailsExpanded) R.string.vl_step_detail_collapse else R.string.vl_step_detail_expand,
-                ),
-                onClick = onToggleDetails,
-                primary = false,
-                modifier = Modifier.testTag("vl_step_detail_toggle_${step.id}"),
-            )
-
-            val checkLabel = if (checked) {
-                "✓ ${stringResource(R.string.vl_step_checked_action)}"
+            val stepMeta = if (step.menuPath.isNotBlank()) {
+                formattedLocation
             } else {
-                stringResource(R.string.vl_step_check_action)
+                "$actorLabel · ${stringResource(R.string.vl_step_label, step.stepNumber)}"
             }
-            HalcyonPillButton(
-                text = checkLabel,
-                onClick = onToggleChecked,
-                primary = !checked,
-                modifier = Modifier
-                    .testTag("vl_step_toggle_${step.id}")
-                    .semantics {
-                        toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
-                    },
+            Text(
+                text = stepMeta,
+                color = colors.text2,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontFamily = FontFamily.Monospace,
             )
+
+            if (step.action.isNotBlank()) {
+                Text(
+                    text = step.action,
+                    color = colors.text,
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
+                    modifier = Modifier.testTag("vl_step_action_${step.id}"),
+                )
+            }
+
+            if (step.expectedResult.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.vl_step_expected_prefix, step.expectedResult),
+                    color = colors.text2,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                )
+            }
+
+            val hasAuthWarn = step.requiresAuthorization && !step.authorizationNote.isNullOrBlank()
+            val hasStopWarn = step.stopConditions.isNotBlank()
+            if (hasAuthWarn || hasStopWarn) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.warningContainer.copy(alpha = 0.65f))
+                        .border(1.dp, colors.warning.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .testTag("vl_step_stop_${step.id}"),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (hasAuthWarn) {
+                        Text(
+                            text = "⚠ ${stringResource(R.string.vl_step_auth_required)}：${step.authorizationNote.orEmpty()}",
+                            color = colors.warning,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    if (hasStopWarn) {
+                        Text(
+                            text = "⛔ ${stringResource(R.string.vl_step_stop)}：${step.stopConditions}",
+                            color = colors.danger,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+            }
+
+            if (detailsExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surface2.copy(alpha = 0.65f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CapabilityStatusBadge(step.evidenceStatus)
+                    }
+                    if (step.preconditions.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_preconditions), step.preconditions)
+                    }
+                    if (step.onFailure.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_on_failure), step.onFailure)
+                    }
+                    if (step.sourceRef.isNotBlank()) {
+                        StepDetailLine(stringResource(R.string.vl_step_source), step.sourceRef)
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                HalcyonPillButton(
+                    text = stringResource(
+                        if (detailsExpanded) R.string.vl_step_detail_collapse else R.string.vl_step_detail_expand,
+                    ),
+                    onClick = onToggleDetails,
+                    primary = false,
+                    modifier = Modifier.testTag("vl_step_detail_toggle_${step.id}"),
+                )
+
+                val checkLabel = if (checked) {
+                    "✓ ${stringResource(R.string.vl_step_checked_action)}"
+                } else {
+                    stringResource(R.string.vl_step_check_action)
+                }
+                HalcyonPillButton(
+                    text = checkLabel,
+                    onClick = onToggleChecked,
+                    primary = !checked,
+                    modifier = Modifier
+                        .testTag("vl_step_toggle_${step.id}")
+                        .semantics {
+                            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+                        },
+                )
+            }
         }
     }
 }
@@ -1716,12 +2281,14 @@ private fun ActiveQuickStepBody(
 @Composable
 private fun CompactSiblingStepRow(
     step: VehicleQuickStep,
+    applicability: VehicleStepApplicability,
     checked: Boolean,
     needsReview: Boolean,
     onExpand: () -> Unit,
     onToggleChecked: () -> Unit,
 ) {
     val colors = CarAdbTheme.colors
+    val isRestrictedRef = applicability == VehicleStepApplicability.RESTRICTED_REFERENCE_ONLY
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1766,8 +2333,12 @@ private fun CompactSiblingStepRow(
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${step.title}",
-                color = if (checked) colors.text2 else colors.text,
+                text = if (isRestrictedRef) {
+                    "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${stringResource(R.string.vl_step_restricted_title)}"
+                } else {
+                    "${stringResource(R.string.vl_step_label, step.stepNumber)} · ${step.title}"
+                },
+                color = if (checked || isRestrictedRef) colors.text2 else colors.text,
                 fontSize = 13.5.sp,
                 lineHeight = 19.sp,
                 fontWeight = FontWeight.Medium,
@@ -3050,10 +3621,13 @@ private fun RecoveryGuideBody(guide: VehicleRecoveryGuide) {
 
 @Composable
 private fun WirelessGuideBody(
+    profile: VehicleLibraryProfile,
     guide: VehicleWirelessGuide,
+    isRestrictedPath: Boolean,
     checkedIds: Set<String>,
     onToggleStep: (String) -> Unit,
     onGoConnectClick: () -> Unit,
+    onOpenTroubleshootTab: () -> Unit,
 ) {
     val colors = CarAdbTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3075,10 +3649,12 @@ private fun WirelessGuideBody(
             var detailsOpen by rememberSaveable(step.id) { mutableStateOf(false) }
             HorizontalDivider(color = colors.border)
             ActiveQuickStepBody(
+                profile = profile,
                 step = step,
+                isVerifyStage = false,
+                applicability = VehicleStepApplicability.APPLICABLE,
+                restrictedReason = null,
                 showStepTitle = true,
-                showGenerationWarning = false,
-                generationNote = null,
                 checked = step.id in checkedIds,
                 needsReview = false,
                 detailsExpanded = detailsOpen,
@@ -3086,7 +3662,13 @@ private fun WirelessGuideBody(
                 onToggleChecked = { onToggleStep(step.id) },
             )
         }
-        if (guide.steps.isNotEmpty()) {
+        if (isRestrictedPath) {
+            HalcyonPillButton(
+                text = stringResource(R.string.vl_action_view_troubleshoot),
+                onClick = onOpenTroubleshootTab,
+                primary = false,
+            )
+        } else if (guide.steps.isNotEmpty()) {
             HalcyonPillButton(
                 text = stringResource(R.string.vl_go_connect),
                 onClick = onGoConnectClick,
@@ -3511,6 +4093,7 @@ private fun AddFieldRecordDialog(
 ) {
     val colors = CarAdbTheme.colors
     val shape = RoundedCornerShape(18.dp)
+    val lightNavIcons = MiuixTheme.colorScheme.background.luminance() > 0.5f
     var capabilityName by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf(CapabilityStatus.OBSERVED) }
     var toolVersion by rememberSaveable { mutableStateOf("") }
@@ -3526,79 +4109,83 @@ private fun AddFieldRecordDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Box(
+        val dialogView = LocalView.current
+        SideEffect {
+            val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+            if (dialogWindow != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    dialogWindow.isNavigationBarContrastEnforced = false
+                }
+                WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView).apply {
+                    // Status bar sits over dark dimmed hero -> keep light icons readable.
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = lightNavIcons
+                }
+            }
+        }
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(colors.surface)
-                    .border(BorderStroke(1.dp, colors.border), shape)
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp)
-                    .testTag("vl_add_record_dialog"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.vl_dialog_add_title),
-                    color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextField(
-                    value = capabilityName,
-                    onValueChange = { capabilityName = it.take(48) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vl_record_capability_input"),
-                    label = stringResource(R.string.vl_dialog_capability),
-                    singleLine = true,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    CapabilityStatus.entries.forEach { option ->
-                        FilterPill(
-                            label = stringResource(option.labelRes()),
-                            selected = status == option,
-                            onClick = { status = option },
+            val compactLandscape = maxHeight < 220.dp
+            val pinActions = maxHeight >= 180.dp
+            val formFields = @Composable {
+                Column(verticalArrangement = Arrangement.spacedBy(if (compactLandscape) 6.dp else 10.dp)) {
+                    TextField(
+                        value = capabilityName,
+                        onValueChange = { capabilityName = it.take(48) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vl_record_capability_input"),
+                        label = stringResource(R.string.vl_dialog_capability),
+                        singleLine = true,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        CapabilityStatus.entries.forEach { option ->
+                            FilterPill(
+                                label = stringResource(option.labelRes()),
+                                selected = status == option,
+                                onClick = { status = option },
+                            )
+                        }
+                    }
+                    TextField(
+                        value = toolVersion,
+                        onValueChange = { toolVersion = it.take(48) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vl_record_tool_input"),
+                        label = stringResource(R.string.vl_dialog_tool),
+                        singleLine = true,
+                    )
+                    TextField(
+                        value = note,
+                        onValueChange = { note = it.take(240) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("vl_record_note_input"),
+                        label = stringResource(R.string.vl_dialog_note),
+                        minLines = if (compactLandscape) 1 else 2,
+                        maxLines = if (compactLandscape) 2 else 4,
+                    )
+                    if (sensitive) {
+                        Text(
+                            text = stringResource(R.string.vl_dialog_sensitive_warn),
+                            color = colors.warning,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
                         )
                     }
                 }
-                TextField(
-                    value = toolVersion,
-                    onValueChange = { toolVersion = it.take(48) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vl_record_tool_input"),
-                    label = stringResource(R.string.vl_dialog_tool),
-                    singleLine = true,
-                )
-                TextField(
-                    value = note,
-                    onValueChange = { note = it.take(240) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("vl_record_note_input"),
-                    label = stringResource(R.string.vl_dialog_note),
-                    minLines = 2,
-                    maxLines = 4,
-                )
-                if (sensitive) {
-                    Text(
-                        text = stringResource(R.string.vl_dialog_sensitive_warn),
-                        color = colors.warning,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                    )
-                }
+            }
+            val actionButtons = @Composable {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3620,6 +4207,66 @@ private fun AddFieldRecordDialog(
                             .weight(1f)
                             .testTag("vl_record_save_btn"),
                     )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .clip(shape)
+                    .background(colors.surface)
+                    .border(BorderStroke(1.dp, colors.border), shape)
+                    .testTag("vl_add_record_dialog"),
+            ) {
+                if (pinActions) {
+                    Text(
+                        text = stringResource(R.string.vl_dialog_add_title),
+                        color = colors.text,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (compactLandscape) 10.dp else 16.dp,
+                            bottom = if (compactLandscape) 6.dp else 10.dp,
+                        ),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        formFields()
+                    }
+                    HorizontalDivider(color = colors.border)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = if (compactLandscape) 6.dp else 10.dp),
+                    ) {
+                        actionButtons()
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.vl_dialog_add_title),
+                            color = colors.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        formFields()
+                        actionButtons()
+                    }
                 }
             }
         }

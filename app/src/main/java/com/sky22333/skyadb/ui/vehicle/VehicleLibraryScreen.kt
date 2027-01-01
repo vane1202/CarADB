@@ -30,7 +30,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -148,6 +150,7 @@ fun VehicleLibraryScreen(
             viewModel.selectProfile(id, recordRecent = true)
         },
         onDetailTabSelected = viewModel::onDetailTabSelected,
+        onDetailReadingStateChanged = viewModel::onDetailReadingStateChanged,
         onToggleFavorite = viewModel::toggleFavorite,
         onGoConnectClick = { profile, stepId ->
             onGoConnectClick(profile.id, profile.displayTitle, stepId)
@@ -180,6 +183,7 @@ internal fun VehicleLibraryContent(
     onClearFilters: () -> Unit,
     onSelectProfile: (String) -> Unit,
     onDetailTabSelected: (Int) -> Unit = {},
+    onDetailReadingStateChanged: ((String, VehicleDetailReadingState) -> Unit)? = null,
     onToggleFavorite: (String) -> Unit,
     onGoConnectClick: (VehicleLibraryProfile, String?) -> Unit,
     onToggleStep: (VehicleLibraryProfile, String) -> Unit,
@@ -193,9 +197,30 @@ internal fun VehicleLibraryContent(
     onOpenDiagnosticsClick: () -> Unit = {},
 ) {
     val colors = CarAdbTheme.colors
-    // Hoisted so returning from narrow detail preserves exact scroll position & filter state.
+    // Hoisted above single/two-pane breakpoint so resizing (390 <-> 700, 679 <-> 680) and
+    // narrow back navigation preserve exact list & detail scroll/stage/step state per profile.
     val listState = rememberLazyListState()
     var filtersExpanded by rememberSaveable { mutableStateOf(false) }
+    val localReadingStates = remember { mutableStateMapOf<String, VehicleDetailReadingState>() }
+    val detailTabListStatesByProfile = remember { mutableMapOf<String, List<LazyListState>>() }
+
+    fun readingStateFor(profileId: String): VehicleDetailReadingState? =
+        uiState.detailReadingStates[profileId] ?: localReadingStates[profileId]
+
+    fun updateReadingState(profileId: String, next: VehicleDetailReadingState) {
+        localReadingStates[profileId] = next
+        onDetailReadingStateChanged?.invoke(profileId, next)
+    }
+
+    fun tabListStatesFor(profileId: String): List<LazyListState> {
+        return detailTabListStatesByProfile.getOrPut(profileId) {
+            val saved = readingStateFor(profileId)?.tabScrollPositions.orEmpty()
+            List(4) { tabIdx ->
+                val (idx, offset) = saved[tabIdx] ?: (0 to 0)
+                LazyListState(firstVisibleItemIndex = idx, firstVisibleItemScrollOffset = offset)
+            }
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -272,6 +297,9 @@ internal fun VehicleLibraryContent(
                             onTabSelected = onDetailTabSelected,
                             sessionReadStatus = uiState.sessionReadStatus,
                             sessionKind = uiState.sessionKind,
+                            readingState = readingStateFor(selected.id),
+                            onReadingStateChanged = { next -> updateReadingState(selected.id, next) },
+                            tabListStates = tabListStatesFor(selected.id),
                             returnAnchorStepId = returnAnchorStepId,
                             returnAnchorNonce = returnAnchorNonce,
                             onReturnAnchorConsumed = onReturnAnchorConsumed,
@@ -317,6 +345,9 @@ internal fun VehicleLibraryContent(
                     onTabSelected = onDetailTabSelected,
                     sessionReadStatus = uiState.sessionReadStatus,
                     sessionKind = uiState.sessionKind,
+                    readingState = readingStateFor(selected.id),
+                    onReadingStateChanged = { next -> updateReadingState(selected.id, next) },
+                    tabListStates = tabListStatesFor(selected.id),
                     returnAnchorStepId = returnAnchorStepId,
                     returnAnchorNonce = returnAnchorNonce,
                     onReturnAnchorConsumed = onReturnAnchorConsumed,

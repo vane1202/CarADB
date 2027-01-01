@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -49,6 +50,7 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,8 +136,9 @@ class VehicleDetailV21UiTest {
                 }
             }
 
-            // Title appears strictly ONCE on first screen
-            compose.onAllNodesWithText("2021 款哈弗 H6 国潮版").assertCountEquals(1)
+            // Title appears strictly ONCE across the entire first screen (including inside step text) and no duplicate actor prefix
+            compose.onAllNodesWithText("2021 款哈弗 H6 国潮版", substring = true).assertCountEquals(1)
+            compose.onAllNodesWithText("车机 · 车机", substring = true).assertCountEquals(0)
             // First screen immediately shows access badge, progress 0/7, Stage 1 step, and pinned CTA
             compose.onNodeWithTag("vl_access_evidence_strip").assertIsDisplayed()
             compose.onNodeWithTag("vl_progress_counter").assertIsDisplayed()
@@ -291,7 +294,7 @@ class VehicleDetailV21UiTest {
             scrollDetailToTag("vl_add_record_btn")
             compose.onNodeWithTag("vl_add_record_btn").performClick()
             compose.onNodeWithTag("vl_record_capability_input").performTextReplacement("USB 只读复验")
-            compose.onNodeWithTag("vl_record_save_btn").performScrollTo().performClick()
+            compose.onNodeWithTag("vl_record_save_btn").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) {
                 compose.onAllNodes(hasTestTag("vl_add_record_dialog")).fetchSemanticsNodes().isEmpty()
             }
@@ -373,7 +376,7 @@ class VehicleDetailV21UiTest {
             scrollDetailToTag("vl_stage_prepare_gear")
             compose.onNodeWithTag("vl_stage_prepare_gear").assertIsDisplayed()
             compose.onNodeWithTag("vl_stage_choose_entry").assertDoesNotExist()
-            compose.onNodeWithTag("vl_stage_connect_verify").assertDoesNotExist()
+            compose.onNodeWithTag("vl_stage_connect_and_verify").assertDoesNotExist()
             compose.onNodeWithTag("vl_incomplete_cta_btn").assertIsDisplayed()
         }
     }
@@ -458,7 +461,7 @@ class VehicleDetailV21UiTest {
     }
 
     @Test
-    fun realMainActivityGoConnectFromStage3RestoresExactStageOnReturn() {
+    fun realMainActivityGoConnectFromStage4Step5RestoresVisibleStepAboveDockOnReturn() {
         runBlocking {
             AppServices.vehicleLibraryRepository.localStore.selectBranch("CA-0001", "entry_path", "dudu_installed")
         }
@@ -477,11 +480,12 @@ class VehicleDetailV21UiTest {
             compose.onAllNodes(hasTestTag("vl_detail_pane")).fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Open Stage 3 before navigating to connect -> Home -> Return to Guide should restore Stage 3!
-        scrollDetailToTag("vl_stage_choose_entry")
-        compose.onNodeWithTag("vl_stage_choose_entry").performClick()
-        scrollDetailToTag("vl_step_ca0001-step-3-dudu")
-        compose.onNodeWithTag("vl_step_ca0001-step-3-dudu").assertIsDisplayed()
+        // Open Stage 4 Step 5 before navigating to connect -> Home -> Return to Guide must restore Step 5
+        // directly into the visible viewport WITHOUT manual scrolling and NOT covered by the bottom dock!
+        scrollDetailToTag("vl_stage_connect_and_verify")
+        compose.onNodeWithTag("vl_stage_connect_and_verify").performClick()
+        scrollDetailToTag("vl_step_ca0001-step-5-connect")
+        compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
         compose.onNodeWithTag("vl_go_connect_btn").performClick()
 
         compose.waitUntil(10_000) {
@@ -490,10 +494,512 @@ class VehicleDetailV21UiTest {
         compose.onNodeWithTag("home_return_vehicle_btn").performClick()
 
         compose.waitUntil(10_000) {
-            compose.onAllNodes(hasTestTag("vl_detail_pane")).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodes(hasTestTag("vl_step_ca0001-step-5-connect")).fetchSemanticsNodes().isNotEmpty()
         }
-        scrollDetailToTag("vl_step_ca0001-step-3-dudu")
-        compose.onNodeWithTag("vl_step_ca0001-step-3-dudu").assertIsDisplayed()
+
+        // MUST assert visibility & non-overlap BEFORE any manual scroll!
+        val stepBounds = compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val actionBounds = compose.onNodeWithTag("vl_step_action_ca0001-step-5-connect").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val toggleBounds = compose.onNodeWithTag("vl_step_toggle_ca0001-step-5-connect").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val dockBounds = compose.onNodeWithTag("vl_go_connect_btn").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Step 5 core action bottom (${actionBounds.bottom}) must sit above bottom dock top (${dockBounds.top})",
+            actionBounds.bottom <= dockBounds.top,
+        )
+        assertTrue(
+            "Step 5 check button bottom (${toggleBounds.bottom}) must sit above bottom dock top (${dockBounds.top})",
+            toggleBounds.bottom <= dockBounds.top,
+        )
+        assertTrue(
+            "Step 5 container should be visible inside viewport (${stepBounds.top}..${stepBounds.bottom})",
+            stepBounds.top >= 0f && actionBounds.top >= 0f,
+        )
+
+        // Return anchor must be consumed strictly once: switching to Stage 1 stays on Stage 1.
+        scrollDetailToTag("vl_stage_verify_version")
+        compose.onNodeWithTag("vl_stage_verify_version").performClick()
+        compose.onNodeWithTag("vl_step_ca0001-step-1").assertIsDisplayed()
+    }
+
+    @Test
+    fun restrictedAptiv403aHidesConflictingUsbPromptScrollsWirelessAndRestoresAdayo100a() {
+        val loaded = loadCatalog()
+        val uiState = mutableStateOf(
+            VehicleLibraryUiState(
+                loading = false,
+                profiles = loaded.profiles,
+                availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                filteredProfiles = loaded.profiles,
+                guides = loaded.guides,
+                selectedProfileId = "CA-0010",
+            ),
+        )
+        var connectClicks = 0
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1f)) {
+                        AdbManagerTheme {
+                            Box(Modifier.requiredSize(390.dp, 844.dp)) {
+                                VehicleLibraryContent(
+                                    uiState = uiState.value,
+                                    narrowDetailOpen = true,
+                                    onQueryChanged = {},
+                                    onBrandSelectionChanged = {},
+                                    onStatusFilterChanged = {},
+                                    onFavoritesOnlyChanged = {},
+                                    onClearFilters = {},
+                                    onSelectProfile = {},
+                                    onDetailTabSelected = { t -> uiState.value = uiState.value.copy(selectedDetailTab = t) },
+                                    onToggleFavorite = {},
+                                    onGoConnectClick = { _, _ -> connectClicks++ },
+                                    onToggleStep = { p, sid ->
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.toggleStepChecked(
+                                                uiState.value.localState,
+                                                p,
+                                                sid,
+                                            ),
+                                        )
+                                    },
+                                    onSelectBranch = { pid, gid, bid ->
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.selectBranch(
+                                                uiState.value.localState,
+                                                pid,
+                                                gid,
+                                                bid,
+                                            ),
+                                        )
+                                    },
+                                    onMarkStepsReviewed = {},
+                                    onResetSteps = {},
+                                    onAddFieldRecord = { _, _, _, _, _ -> },
+                                    onDeleteFieldRecord = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // First check a step on Adayo 100A so we can verify progress survives round-trip to 403A and back
+            scrollDetailToTag("vl_stage_choose_entry")
+            compose.onNodeWithTag("vl_stage_choose_entry").performClick()
+            scrollDetailToTag("vl_step_toggle_ca0010-step-3-adayo")
+            compose.onNodeWithTag("vl_step_toggle_ca0010-step-3-adayo").performClick()
+            compose.runOnIdle {
+                assertTrue("ca0010-step-3-adayo" in uiState.value.localState.stepProgress["CA-0010"]?.checkedStepIds.orEmpty())
+            }
+
+            // Switch to Aptiv 403A restricted branch, then expand Stage 4 (Step 5)
+            scrollDetailToTag("vl_branch_aptiv_403a")
+            compose.onNodeWithTag("vl_branch_aptiv_403a").performClick()
+            scrollDetailToTag("vl_stage_connect_and_verify")
+            compose.onNodeWithTag("vl_stage_connect_and_verify").performClick()
+            scrollDetailToTag("vl_step_ca0010-step-5-connect")
+            compose.onNodeWithTag("vl_step_ca0010-step-5-connect").assertIsDisplayed()
+
+            // Restricted Stage 4 Step 5 must NOT show conflicting "前往连接车机" USB connect instruction or auto-check
+            compose.onAllNodesWithText("点击下方「前往连接车机」", substring = true).assertCountEquals(0)
+            compose.onNodeWithTag("vl_go_connect_btn").assertDoesNotExist()
+            compose.runOnIdle {
+                assertFalse("ca0010-step-5-connect" in uiState.value.localState.stepProgress["CA-0010"]?.checkedStepIds.orEmpty())
+            }
+
+            // Tap bottom "查看无线说明与排障" -> MUST immediately scroll wireless title & body into viewport WITHOUT manual scroll!
+            val dockTop = compose.onNodeWithTag("vl_restricted_cta_btn").assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot.top
+            compose.onNodeWithTag("vl_restricted_cta_btn").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("vl_wireless_branch_card")).fetchSemanticsNodes().isNotEmpty()
+            }
+            val wirelessBounds = compose.onNodeWithTag("vl_wireless_branch_card").assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            val wirelessBodyBounds = compose.onNodeWithText("如车机界面提供无线配对", substring = true).assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "Wireless card top (${wirelessBounds.top}) and body (${wirelessBodyBounds.top}) must be visible above dock ($dockTop)",
+                wirelessBounds.top < dockTop && wirelessBodyBounds.top < dockTop,
+            )
+
+            // Scroll back up to Stage 3 while wireless is ALREADY expanded, then tap CTA again -> MUST scroll back to wireless!
+            scrollDetailToTag("vl_stage_choose_entry")
+            compose.onNodeWithTag("vl_restricted_cta_btn").performClick()
+            compose.waitUntil(5_000) {
+                val nodes = compose.onAllNodes(hasTestTag("vl_wireless_branch_card")).fetchSemanticsNodes()
+                nodes.isNotEmpty() && nodes.first().boundsInRoot.top < dockTop
+            }
+            compose.onNodeWithText("如车机界面提供无线配对", substring = true).assertIsDisplayed()
+            assertEquals("Restricted branch flow must never trigger connect calls", 0, connectClicks)
+
+            // Switch back to Adayo 100A -> restores USB instructions, go-connect CTA, and original checked progress
+            scrollDetailToTag("vl_stage_choose_entry")
+            compose.onNodeWithTag("vl_stage_choose_entry").performClick()
+            scrollDetailToTag("vl_branch_adayo_100a")
+            compose.onNodeWithTag("vl_branch_adayo_100a").performClick()
+            compose.onNodeWithTag("vl_go_connect_btn").assertIsDisplayed()
+            compose.runOnIdle {
+                assertTrue("ca0010-step-3-adayo" in uiState.value.localState.stepProgress["CA-0010"]?.checkedStepIds.orEmpty())
+            }
+            scrollDetailToTag("vl_stage_connect_and_verify")
+            compose.onNodeWithTag("vl_stage_connect_and_verify").performClick()
+            scrollDetailToTag("vl_step_ca0010-step-5-connect")
+            compose.onNodeWithText("接入已用 U 盘确认的车机数据 USB 口", substring = true).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun restrictedAptiv403aStage2AndStage4ShowRawRefOnlyOnDemandAndZeroConnectCalls() {
+        val loaded = loadCatalog()
+        val uiState = mutableStateOf(
+            VehicleLibraryUiState(
+                loading = false,
+                profiles = loaded.profiles,
+                availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                filteredProfiles = loaded.profiles,
+                guides = loaded.guides,
+                selectedProfileId = "CA-0010",
+                localState = VehicleLibraryStateCodec.selectBranch(
+                    VehicleLibraryLocalState(),
+                    "CA-0010",
+                    "vendor_unit",
+                    "aptiv_403a",
+                ),
+            ),
+        )
+        var connectClicks = 0
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1f)) {
+                        AdbManagerTheme {
+                            Box(Modifier.requiredSize(390.dp, 844.dp)) {
+                                VehicleLibraryContent(
+                                    uiState = uiState.value,
+                                    narrowDetailOpen = true,
+                                    onQueryChanged = {},
+                                    onBrandSelectionChanged = {},
+                                    onStatusFilterChanged = {},
+                                    onFavoritesOnlyChanged = {},
+                                    onClearFilters = {},
+                                    onSelectProfile = {},
+                                    onDetailTabSelected = { t -> uiState.value = uiState.value.copy(selectedDetailTab = t) },
+                                    onToggleFavorite = {},
+                                    onGoConnectClick = { _, _ -> connectClicks++ },
+                                    onToggleStep = { p, sid ->
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.toggleStepChecked(
+                                                uiState.value.localState,
+                                                p,
+                                                sid,
+                                            ),
+                                        )
+                                    },
+                                    onSelectBranch = { pid, gid, bid ->
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.selectBranch(
+                                                uiState.value.localState,
+                                                pid,
+                                                gid,
+                                                bid,
+                                            ),
+                                        )
+                                    },
+                                    onMarkStepsReviewed = {},
+                                    onResetSteps = {},
+                                    onAddFieldRecord = { _, _, _, _, _ -> },
+                                    onDeleteFieldRecord = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Stage 2 under Aptiv 403A is restricted reference only (no USB prep recommendation, no auto-check)
+            scrollDetailToTag("vl_stage_prepare_gear")
+            compose.onNodeWithTag("vl_stage_prepare_gear").performClick()
+            scrollDetailToTag("vl_step_ca0010-step-2-host")
+            compose.onNodeWithText(appString(R.string.vl_step_restricted_guidance), substring = true).assertIsDisplayed()
+            compose.onNodeWithTag("vl_go_connect_btn").assertDoesNotExist()
+
+            // Stage 4 Step 5: expand raw reference material on demand -> shows applicability disclaimer & original text
+            scrollDetailToTag("vl_stage_connect_and_verify")
+            compose.onNodeWithTag("vl_stage_connect_and_verify").performClick()
+            scrollDetailToTag("vl_step_detail_toggle_ca0010-step-5-connect")
+            compose.onNodeWithTag("vl_step_detail_toggle_ca0010-step-5-connect").performClick()
+            scrollDetailToText(appString(R.string.vl_step_restricted_raw_notice))
+            compose.onNodeWithText(appString(R.string.vl_step_restricted_raw_notice), substring = true).assertIsDisplayed()
+            compose.onNodeWithTag("vl_go_connect_btn").assertDoesNotExist()
+
+            // Wireless remains reported/unverified, never promoted to CarADB verified
+            compose.onNodeWithTag("vl_restricted_cta_btn").performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("vl_wireless_branch_card")).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(appString(R.string.vl_status_badge_reported)).assertIsDisplayed()
+            compose.onAllNodesWithText(appString(R.string.vl_access_badge_usb_verified)).assertCountEquals(0)
+
+            compose.runOnIdle {
+                assertTrue(uiState.value.localState.stepProgress["CA-0010"]?.checkedStepIds.isNullOrEmpty())
+                assertEquals(0, connectClicks)
+            }
+        }
+    }
+
+    @Test
+    fun smallScreen320x640At13xShowsCoreActionAndVersionWithoutScroll() {
+        val loaded = loadCatalog()
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.3f)) {
+                        AdbManagerTheme {
+                            // 532dp height simulates inside MainActivity (640dp minus 60dp bottom nav & 48dp system nav)
+                            Box(Modifier.requiredSize(320.dp, 532.dp)) {
+                                VehicleLibraryContent(
+                                    uiState = VehicleLibraryUiState(
+                                        loading = false,
+                                        profiles = loaded.profiles,
+                                        availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                                        filteredProfiles = loaded.profiles,
+                                        guides = loaded.guides,
+                                        selectedProfileId = "CA-0001",
+                                    ),
+                                    narrowDetailOpen = true,
+                                    onQueryChanged = {},
+                                    onBrandSelectionChanged = {},
+                                    onStatusFilterChanged = {},
+                                    onFavoritesOnlyChanged = {},
+                                    onClearFilters = {},
+                                    onSelectProfile = {},
+                                    onToggleFavorite = {},
+                                    onGoConnectClick = { _, _ -> },
+                                    onToggleStep = { _, _ -> },
+                                    onMarkStepsReviewed = {},
+                                    onResetSteps = {},
+                                    onAddFieldRecord = { _, _, _, _, _ -> },
+                                    onDeleteFieldRecord = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val paneBounds = compose.onNodeWithTag("vl_detail_pane").assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            // WITHOUT any scrolling: Step 1 action + version + stop warning must fit completely inside pane bounds!
+            val actionNode = compose.onNodeWithTag("vl_step_action_ca0001-step-1").assertIsDisplayed()
+                .fetchSemanticsNode()
+            val stopNode = compose.onNodeWithTag("vl_step_stop_ca0001-step-1").assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Step 1 action bottom (${actionNode.boundsInRoot.bottom}) must be visible inside viewport (${paneBounds.bottom})",
+                actionNode.boundsInRoot.bottom <= paneBounds.bottom,
+            )
+            assertTrue(
+                "Step 1 stop warning bottom (${stopNode.boundsInRoot.bottom}) must be visible inside viewport (${paneBounds.bottom})",
+                stopNode.boundsInRoot.bottom <= paneBounds.bottom,
+            )
+            compose.onAllNodesWithText("Android 8.1.0", substring = true).onFirst().assertIsDisplayed()
+            compose.onNodeWithTag("vl_tab_quick").assertIsDisplayed()
+            compose.onNodeWithTag("vl_tab_records").performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun breakpointResizePreservesStageStepScrollProgressAndUnselectedList() {
+        val loaded = loadCatalog()
+        val viewport = mutableStateOf(Pair(390.dp, 844.dp))
+        val narrowOpen = mutableStateOf(true)
+        val uiState = mutableStateOf(
+            VehicleLibraryUiState(
+                loading = false,
+                profiles = loaded.profiles,
+                availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                filteredProfiles = loaded.profiles,
+                guides = loaded.guides,
+                selectedProfileId = "CA-0001",
+            ),
+        )
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1f)) {
+                        AdbManagerTheme {
+                            Box(Modifier.requiredSize(viewport.value.first, viewport.value.second)) {
+                                VehicleLibraryContent(
+                                    uiState = uiState.value,
+                                    narrowDetailOpen = narrowOpen.value,
+                                    onNarrowDetailOpenChange = { narrowOpen.value = it },
+                                    onQueryChanged = {},
+                                    onBrandSelectionChanged = {},
+                                    onStatusFilterChanged = {},
+                                    onFavoritesOnlyChanged = {},
+                                    onClearFilters = {},
+                                    onSelectProfile = { id ->
+                                        uiState.value = uiState.value.copy(selectedProfileId = id)
+                                    },
+                                    onDetailTabSelected = { t ->
+                                        uiState.value = uiState.value.copy(selectedDetailTab = t)
+                                    },
+                                    onToggleFavorite = {},
+                                    onGoConnectClick = { _, _ -> },
+                                    onToggleStep = { p, sid ->
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.toggleStepChecked(
+                                                uiState.value.localState,
+                                                p,
+                                                sid,
+                                            ),
+                                        )
+                                    },
+                                    onSelectBranch = { pid, gid, bid ->
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.selectBranch(
+                                                uiState.value.localState,
+                                                pid,
+                                                gid,
+                                                bid,
+                                            ),
+                                        )
+                                    },
+                                    onMarkStepsReviewed = {},
+                                    onResetSteps = {},
+                                    onAddFieldRecord = { _, _, _, _, _ -> },
+                                    onDeleteFieldRecord = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Check Step 1, then open Stage 4 Step 5 and scroll it into readable position at 390x844
+            compose.onNodeWithTag("vl_step_toggle_ca0001-step-1").performClick()
+            scrollDetailToTag("vl_stage_connect_and_verify")
+            compose.onNodeWithTag("vl_stage_connect_and_verify").performClick()
+            scrollDetailToTag("vl_step_ca0001-step-5-connect")
+            compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
+
+            // Resize 390 -> 700 -> 390 dp (height 844 dp): MUST keep CA-0001 Stage 4 Step 5 visible WITHOUT manual scroll!
+            compose.runOnIdle { viewport.value = Pair(700.dp, 844.dp) }
+            compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
+            compose.onNodeWithText("先将数据线插入车机数据口", substring = true).assertIsDisplayed()
+
+            compose.runOnIdle { viewport.value = Pair(390.dp, 844.dp) }
+            compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
+            compose.onNodeWithText("先将数据线插入车机数据口", substring = true).assertIsDisplayed()
+
+            // Also test 679 <-> 680 dp breakpoint boundary
+            compose.runOnIdle { viewport.value = Pair(679.dp, 844.dp) }
+            compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
+            compose.runOnIdle { viewport.value = Pair(680.dp, 844.dp) }
+            compose.onNodeWithTag("vl_list_pane").assertIsDisplayed()
+            compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
+            compose.runOnIdle { viewport.value = Pair(679.dp, 844.dp) }
+            compose.onNodeWithTag("vl_step_ca0001-step-5-connect").assertIsDisplayed()
+
+            // Checked progress preserved throughout
+            compose.runOnIdle {
+                assertTrue("ca0001-step-1" in uiState.value.localState.stepProgress["CA-0001"]?.checkedStepIds.orEmpty())
+            }
+
+            // Switching to another vehicle (CA-0002) starts cleanly on CA-0002 Stage 1 (does not leak CA-0001 state)
+            compose.runOnIdle { uiState.value = uiState.value.copy(selectedProfileId = "CA-0002") }
+            compose.onNodeWithTag("vl_step_ca0002-step-1").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun landscapeAddRecordDialogKeepsCancelAndSaveAccessibleOn640x320And750x360() {
+        val loaded = loadCatalog()
+        val viewport = mutableStateOf(Pair(640.dp, 320.dp))
+        val uiState = mutableStateOf(
+            VehicleLibraryUiState(
+                loading = false,
+                profiles = loaded.profiles,
+                availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                filteredProfiles = loaded.profiles,
+                guides = loaded.guides,
+                selectedProfileId = "CA-0001",
+                selectedDetailTab = 3,
+            ),
+        )
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1f)) {
+                        AdbManagerTheme {
+                            Box(Modifier.requiredSize(viewport.value.first, viewport.value.second)) {
+                                VehicleLibraryContent(
+                                    uiState = uiState.value,
+                                    narrowDetailOpen = true,
+                                    onQueryChanged = {},
+                                    onBrandSelectionChanged = {},
+                                    onStatusFilterChanged = {},
+                                    onFavoritesOnlyChanged = {},
+                                    onClearFilters = {},
+                                    onSelectProfile = {},
+                                    onDetailTabSelected = { t -> uiState.value = uiState.value.copy(selectedDetailTab = t) },
+                                    onToggleFavorite = {},
+                                    onGoConnectClick = { _, _ -> },
+                                    onToggleStep = { _, _ -> },
+                                    onMarkStepsReviewed = {},
+                                    onResetSteps = {},
+                                    onAddFieldRecord = { id, cap, status, tool, note ->
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.addFieldRecord(
+                                                uiState.value.localState,
+                                                id,
+                                                cap,
+                                                status,
+                                                tool,
+                                                note,
+                                                1000L,
+                                                recordId = "land-1",
+                                            ),
+                                        )
+                                    },
+                                    onDeleteFieldRecord = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 640x320: open dialog, cancel & save buttons immediately visible and clickable
+            scrollDetailToTag("vl_add_record_btn")
+            compose.onNodeWithTag("vl_add_record_btn").performClick()
+            compose.onNodeWithTag("vl_record_cancel_btn").assertIsDisplayed()
+            compose.onNodeWithTag("vl_record_save_btn").assertIsDisplayed()
+            compose.onNodeWithTag("vl_record_cancel_btn").performClick()
+            compose.onNodeWithTag("vl_add_record_dialog").assertDoesNotExist()
+
+            // 750x360: open dialog, enter capability, save succeeds cleanly
+            compose.runOnIdle { viewport.value = Pair(750.dp, 360.dp) }
+            scrollDetailToTag("vl_add_record_btn")
+            compose.onNodeWithTag("vl_add_record_btn").performClick()
+            compose.onNodeWithTag("vl_record_capability_input").performTextReplacement("横屏表单复验")
+            compose.onNodeWithTag("vl_record_save_btn").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("vl_add_record_dialog")).fetchSemanticsNodes().isEmpty()
+            }
+            compose.runOnIdle {
+                assertTrue(uiState.value.localState.fieldTestRecords.any { it.id == "land-1" })
+            }
+        }
     }
 
     @Test

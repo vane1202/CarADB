@@ -83,18 +83,13 @@
   <string name="vl_actor_both">两端</string>
   <string name="vl_actor_caradb">CarADB</string>
 
-  <string name="vl_tutorial_progress_title">教程进度</string>
   <string name="vl_steps_progress">已勾选 %1$d / %2$d</string>
-  <string name="vl_steps_check_note">勾选仅表示操作者已完成阅读或现场操作，不自动代表验证通过。</string>
   <string name="vl_steps_review_warning">部分步骤内容已更新（%1$d 项待复核，%2$d 项旧步骤已替换），已保留未变化进度，请复核后再继续。</string>
   <string name="vl_step_review_tag">内容已更新·待复核</string>
   <string name="vl_steps_mark_reviewed">确认已复核</string>
   <string name="vl_steps_reset">重置勾选</string>
   <string name="vl_step_label">步骤 %1$d</string>
-  <string name="vl_step_menu">菜单 / 接口位置</string>
   <string name="vl_step_preconditions">前提条件</string>
-  <string name="vl_step_action">操作步骤</string>
-  <string name="vl_step_expected">预期现象</string>
   <string name="vl_step_on_failure">失败后怎么办</string>
   <string name="vl_step_stop">何时停止</string>
   <string name="vl_step_source">资料来源</string>
@@ -106,7 +101,6 @@
   <string name="vl_wireless_connect_port">连接端口</string>
 
   <string name="vl_session_read_title">当前设备读取结果</string>
-  <string name="vl_session_read_disconnected">当前未连接设备，不会显示历史缓存结果。完成前置步骤后点击「前往连接车机」。</string>
   <string name="vl_session_read_waiting">已建立会话 #%1$d（%2$s），等待本次会话返回真实只读基础数据（不沿用旧缓存）。</string>
   <string name="vl_session_badge_refreshing">刷新中</string>
   <string name="vl_session_badge_refresh_failed">刷新失败</string>
@@ -149,8 +143,6 @@
   <string name="vl_source_conflict">资料冲突提示：%1$s</string>
   <string name="vl_open_source">外部打开</string>
 
-  <string name="vl_capabilities_title">内置能力基线状态</string>
-  <string name="vl_capabilities_hint">每项能力独立记录状态与证据来源，不使用笼统的“全面兼容”标识。</string>
   <string name="vl_cap_source">来源：%1$s</string>
   <string name="vl_cap_tool">工具：%1$s</string>
   <string name="vl_cap_date">日期：%1$s</string>
@@ -194,8 +186,19 @@
   <string name="vl_access_badge_unverified">尚未实车验证</string>
 
   <string name="vl_guide_section_title">接入指南</string>
-  <string name="vl_step_detail_expand">查看详细说明</string>
-  <string name="vl_step_detail_collapse">收起详细说明</string>
+  <string name="vl_step_detail_expand">详细说明</string>
+  <string name="vl_step_detail_collapse">收起说明</string>
+  <string name="vl_step_raw_ref_expand">查看原始参考资料</string>
+  <string name="vl_step_raw_ref_collapse">收起原始参考资料</string>
+  <string name="vl_step_raw_action_label">原文步骤</string>
+  <string name="vl_step_raw_location_label">菜单 / 接口位置</string>
+  <string name="vl_step_raw_expected_label">预期现象</string>
+  <string name="vl_step_restricted_stage_tag">仅作参考·受限</string>
+  <string name="vl_step_restricted_title">通用 USB 参考（当前受限主机不适用）</string>
+  <string name="vl_step_restricted_guidance">当前所选主机无常规 USB ADB 开关，不推荐也不要求执行本通用 USB 步骤；如已获合法授权或需排查，请查看下方无线说明与排障。</string>
+  <string name="vl_step_restricted_raw_notice">以下为通用 USB 原始参考资料，仅在主机已获厂商授权调试时参考，不构成受限主机支持 USB 的证据。</string>
+  <string name="vl_step_restricted_check_action">记录已阅（非必做）</string>
+  <string name="vl_step_restricted_checked_action">已记录已阅</string>
   <string name="vl_step_check_action">勾选本步</string>
   <string name="vl_step_checked_action">已勾选</string>
   <string name="vl_all_steps_checked_title">已勾选全部步骤</string>
