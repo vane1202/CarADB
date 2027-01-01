@@ -44,6 +44,7 @@ data class VehicleLibraryUiState(
     val selectedProfileId: String? = null,
     val selectedDetailTab: Int = 0,
     val detailReadingStates: Map<String, VehicleDetailReadingState> = emptyMap(),
+    val detailFieldRecordDrafts: Map<String, FieldRecordDraftState> = emptyMap(),
     val localState: VehicleLibraryLocalState = VehicleLibraryLocalState(),
     val deviceMatch: VehicleMatchResult = VehicleMatchResult.Disconnected,
     val sessionReadStatus: CurrentSessionReadStatus = CurrentSessionReadStatus.Disconnected,
@@ -204,6 +205,18 @@ class VehicleLibraryViewModel(
         }
     }
 
+    fun onFieldRecordDraftChanged(profileId: String, draft: FieldRecordDraftState?) {
+        mutableState.update { current ->
+            val nextDrafts = if (draft == null || (!draft.isOpen && draft.isEmpty)) {
+                current.detailFieldRecordDrafts - profileId
+            } else {
+                current.detailFieldRecordDrafts + (profileId to draft)
+            }
+            if (nextDrafts == current.detailFieldRecordDrafts) current
+            else current.copy(detailFieldRecordDrafts = nextDrafts)
+        }
+    }
+
     fun toggleFavorite(profileId: String) {
         workScope.launch { libraryRepository.localStore.toggleFavorite(profileId) }
     }
@@ -239,6 +252,13 @@ class VehicleLibraryViewModel(
         toolVersion: String,
         note: String,
     ) {
+        mutableState.update { current ->
+            if (profileId in current.detailFieldRecordDrafts) {
+                current.copy(detailFieldRecordDrafts = current.detailFieldRecordDrafts - profileId)
+            } else {
+                current
+            }
+        }
         workScope.launch {
             libraryRepository.localStore.addFieldRecord(
                 profileId = profileId,

@@ -156,7 +156,7 @@ internal fun VehicleDetailPane(
     onSelectBranch: (groupId: String, branchId: String) -> Unit,
     onMarkStepsReviewed: () -> Unit,
     onResetSteps: () -> Unit,
-    onAddFieldRecord: (capabilityName: String, status: CapabilityStatus, toolVersion: String, note: String) -> Unit,
+    onOpenAddRecordDialog: () -> Unit,
     onDeleteFieldRecord: (String) -> Unit,
     modifier: Modifier = Modifier,
     sessionKind: AdbSessionKind = AdbSessionKind.None,
@@ -178,7 +178,6 @@ internal fun VehicleDetailPane(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var showAddRecordDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
     var showResetConfirmDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
     var showFullTitleDialog by rememberSaveable(profile.id) { mutableStateOf(false) }
     var moreMenuExpanded by remember(profile.id) { mutableStateOf(false) }
@@ -595,7 +594,7 @@ internal fun VehicleDetailPane(
                     profile = profile,
                     localRecords = localRecords,
                     listState = effectiveTabListStates[3],
-                    onAddRecordClick = { showAddRecordDialog = true },
+                    onAddRecordClick = onOpenAddRecordDialog,
                     onCopyFeedbackClick = {
                         val text = buildRedactedFieldFeedback(profile, localRecords)
                         copyText(copyFeedbackLabel, text, copiedFeedbackToast)
@@ -622,16 +621,6 @@ internal fun VehicleDetailPane(
         FullTitleDialog(
             profile = profile,
             onDismiss = { showFullTitleDialog = false },
-        )
-    }
-
-    if (showAddRecordDialog) {
-        AddFieldRecordDialog(
-            onDismiss = { showAddRecordDialog = false },
-            onSave = { cap, status, tool, note ->
-                onAddFieldRecord(cap, status, tool, note)
-                showAddRecordDialog = false
-            },
         )
     }
 }
@@ -4141,7 +4130,9 @@ private fun rememberVerifySummaryCopy(): VehicleVerifySummaryCopy {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AddFieldRecordDialog(
+internal fun AddFieldRecordDialog(
+    draft: FieldRecordDraftState,
+    onDraftChange: (FieldRecordDraftState) -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, CapabilityStatus, String, String) -> Unit,
 ) {
@@ -4152,10 +4143,10 @@ private fun AddFieldRecordDialog(
         LocalWindowInfo.current.containerSize.height.toDp()
     }
     val isShortScreen = windowHeightDp < 420.dp
-    var capabilityName by rememberSaveable { mutableStateOf("") }
-    var status by rememberSaveable { mutableStateOf(CapabilityStatus.OBSERVED) }
-    var toolVersion by rememberSaveable { mutableStateOf("") }
-    var note by rememberSaveable { mutableStateOf("") }
+    val capabilityName = draft.capabilityName
+    val status = draft.status
+    val toolVersion = draft.toolVersion
+    val note = draft.note
     val sensitive = VehicleLibraryValidator.containsSensitiveData(capabilityName) ||
         VehicleLibraryValidator.containsSensitiveData(toolVersion) ||
         VehicleLibraryValidator.containsSensitiveData(note)
@@ -4247,7 +4238,7 @@ private fun AddFieldRecordDialog(
                     )
                     TextField(
                         value = capabilityName,
-                        onValueChange = { capabilityName = it.take(48) },
+                        onValueChange = { onDraftChange(draft.copy(capabilityName = it.take(48))) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("vl_record_capability_input"),
@@ -4262,13 +4253,16 @@ private fun AddFieldRecordDialog(
                             FilterPill(
                                 label = stringResource(option.labelRes()),
                                 selected = status == option,
-                                onClick = { status = option },
+                                onClick = { onDraftChange(draft.copy(status = option)) },
+                                modifier = Modifier.testTag(
+                                    "vl_record_status_${option.name.lowercase(Locale.ROOT)}",
+                                ),
                             )
                         }
                     }
                     TextField(
                         value = toolVersion,
-                        onValueChange = { toolVersion = it.take(48) },
+                        onValueChange = { onDraftChange(draft.copy(toolVersion = it.take(48))) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("vl_record_tool_input"),
@@ -4277,7 +4271,7 @@ private fun AddFieldRecordDialog(
                     )
                     TextField(
                         value = note,
-                        onValueChange = { note = it.take(240) },
+                        onValueChange = { onDraftChange(draft.copy(note = it.take(240))) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("vl_record_note_input"),
@@ -4391,6 +4385,7 @@ internal fun FilterPill(
                 shape = RoundedCornerShape(999.dp),
             )
             .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {

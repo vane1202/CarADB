@@ -614,4 +614,90 @@ class VehicleLibrarySessionRefreshTest {
         assertEquals("NEW-FRESH", fakeAdb.currentVehicleReadState.value.latestSnapshot?.model)
         assertEquals(VehicleReadPhase.READY, fakeAdb.currentVehicleReadState.value.phase)
     }
+
+    @Test
+    fun unsavedFieldRecordDraftsAreProfileIsolatedInMemoryAndClearedOnCancelOrSave() = runBlocking {
+        val addedCount = AtomicInteger(0)
+        val trackingStore = object : VehicleLibraryLocalStore {
+            private val flow = MutableStateFlow(VehicleLibraryLocalState())
+            override val state: Flow<VehicleLibraryLocalState> = flow.asStateFlow()
+            override suspend fun toggleFavorite(profileId: String) = Unit
+            override suspend fun recordView(profileId: String, nowMillis: Long) = Unit
+            override suspend fun toggleStepChecked(profile: VehicleLibraryProfile, stepId: String) = Unit
+            override suspend fun selectBranch(profileId: String, groupId: String, branchId: String) = Unit
+            override suspend fun acknowledgeStepsReviewed(profile: VehicleLibraryProfile) = Unit
+            override suspend fun resetStepChecks(profile: VehicleLibraryProfile) = Unit
+            override suspend fun addFieldRecord(
+                profileId: String,
+                capabilityName: String,
+                status: CapabilityStatus,
+                toolVersion: String,
+                note: String,
+                nowMillis: Long,
+            ) {
+                addedCount.incrementAndGet()
+            }
+            override suspend fun deleteFieldRecord(recordId: String) = Unit
+        }
+        val loader = VehicleLibraryLoader(
+            object : AssetTextSource {
+                override fun openText(relativePath: String): String? {
+                    val file = File("src/main/assets/vehicle_library/$relativePath")
+                    return if (file.exists()) file.readText() else null
+                }
+                override fun exists(relativePath: String): Boolean =
+                    File("src/main/assets/vehicle_library/$relativePath").exists()
+            },
+        )
+        val repo = VehicleLibraryRepository(loader, trackingStore)
+        val fakeAdb = FakeAdbRepository(nowMillis = { 1_700_000_000_000L })
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val vm = VehicleLibraryViewModel(
+                libraryRepository = repo,
+                adbRepository = fakeAdb,
+                workScopeOverride = scope,
+            )
+            withTimeout(5_000L) { vm.uiState.first { !it.loading } }
+
+            // Editing an unsaved draft with sensitive text keeps it strictly in RAM (0 store writes) and isolated by profileId.
+            val ca1Draft = FieldRecordDraftState(
+                isOpen = true,
+                capabilityName = "caradb",
+                status = CapabilityStatus.VERIFIED,
+                toolVersion = "tool",
+                note = "note 192.168.1.9",
+            )
+            vm.onFieldRecordDraftChanged("CA-0001", ca1Draft)
+            assertEquals(ca1Draft, vm.uiState.value.detailFieldRecordDrafts["CA-0001"])
+            assertNull(vm.uiState.value.detailFieldRecordDrafts["CA-0003"])
+            assertEquals("Unsaved drafts must never write to localStore", 0, addedCount.get())
+
+            // Separate profile draft does not overwrite CA-0001.
+            val ca3Draft = FieldRecordDraftState(
+                isOpen = true,
+                capabilityName = "galaxy",
+                status = CapabilityStatus.FAILED,
+                toolVersion = "tool3",
+                note = "note3",
+            )
+            vm.onFieldRecordDraftChanged("CA-0003", ca3Draft)
+            assertEquals(ca1Draft, vm.uiState.value.detailFieldRecordDrafts["CA-0001"])
+            assertEquals(ca3Draft, vm.uiState.value.detailFieldRecordDrafts["CA-0003"])
+            assertEquals(0, addedCount.get())
+
+            // Cancel (null) clears only CA-0001 draft and does not persist.
+            vm.onFieldRecordDraftChanged("CA-0001", null)
+            assertNull(vm.uiState.value.detailFieldRecordDrafts["CA-0001"])
+            assertEquals(ca3Draft, vm.uiState.value.detailFieldRecordDrafts["CA-0003"])
+            assertEquals(0, addedCount.get())
+
+            // Saving CA-0003 clears its in-memory draft and persists exactly once.
+            vm.addFieldRecord("CA-0003", "galaxy", CapabilityStatus.FAILED, "tool3", "note3")
+            assertNull(vm.uiState.value.detailFieldRecordDrafts["CA-0003"])
+            assertEquals(1, addedCount.get())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

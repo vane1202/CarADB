@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -151,6 +152,7 @@ fun VehicleLibraryScreen(
         },
         onDetailTabSelected = viewModel::onDetailTabSelected,
         onDetailReadingStateChanged = viewModel::onDetailReadingStateChanged,
+        onFieldRecordDraftChanged = viewModel::onFieldRecordDraftChanged,
         onToggleFavorite = viewModel::toggleFavorite,
         onGoConnectClick = { profile, stepId ->
             onGoConnectClick(profile.id, profile.displayTitle, stepId)
@@ -184,6 +186,7 @@ internal fun VehicleLibraryContent(
     onSelectProfile: (String) -> Unit,
     onDetailTabSelected: (Int) -> Unit = {},
     onDetailReadingStateChanged: ((String, VehicleDetailReadingState) -> Unit)? = null,
+    onFieldRecordDraftChanged: ((String, FieldRecordDraftState?) -> Unit)? = null,
     onToggleFavorite: (String) -> Unit,
     onGoConnectClick: (VehicleLibraryProfile, String?) -> Unit,
     onToggleStep: (VehicleLibraryProfile, String) -> Unit,
@@ -202,6 +205,7 @@ internal fun VehicleLibraryContent(
     val listState = rememberLazyListState()
     var filtersExpanded by rememberSaveable { mutableStateOf(false) }
     val localReadingStates = remember { mutableStateMapOf<String, VehicleDetailReadingState>() }
+    val localFieldRecordDrafts = remember { mutableStateMapOf<String, FieldRecordDraftState>() }
     val detailTabListStatesByProfile = remember { mutableMapOf<String, List<LazyListState>>() }
 
     fun readingStateFor(profileId: String): VehicleDetailReadingState? =
@@ -210,6 +214,27 @@ internal fun VehicleLibraryContent(
     fun updateReadingState(profileId: String, next: VehicleDetailReadingState) {
         localReadingStates[profileId] = next
         onDetailReadingStateChanged?.invoke(profileId, next)
+    }
+
+    fun fieldRecordDraftFor(profileId: String): FieldRecordDraftState =
+        uiState.detailFieldRecordDrafts[profileId]
+            ?: localFieldRecordDrafts[profileId]
+            ?: FieldRecordDraftState()
+
+    fun updateFieldRecordDraft(profileId: String, next: FieldRecordDraftState?) {
+        if (next == null || (!next.isOpen && next.isEmpty)) {
+            localFieldRecordDrafts.remove(profileId)
+            onFieldRecordDraftChanged?.invoke(profileId, null)
+        } else {
+            localFieldRecordDrafts[profileId] = next
+            onFieldRecordDraftChanged?.invoke(profileId, next)
+        }
+    }
+
+    fun openAddRecordDialog(profileId: String) {
+        val current = fieldRecordDraftFor(profileId)
+        updateFieldRecordDraft(profileId, current.copy(isOpen = true))
+        onNarrowDetailOpenChange(true)
     }
 
     fun tabListStatesFor(profileId: String): List<LazyListState> {
@@ -231,7 +256,11 @@ internal fun VehicleLibraryContent(
     ) {
         val availableWidth = maxWidth
         val isWide = availableWidth >= 680.dp && maxHeight >= 420.dp
-        val showNarrowDetail = !isWide && narrowDetailOpen && uiState.selectedProfile != null
+        val selectedProfile = uiState.selectedProfile
+        val selectedDraft = selectedProfile?.let { fieldRecordDraftFor(it.id) }
+        val showNarrowDetail = !isWide &&
+            selectedProfile != null &&
+            (narrowDetailOpen || selectedDraft?.isOpen == true)
 
         val backState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
         NavigationBackHandler(
@@ -313,9 +342,7 @@ internal fun VehicleLibraryContent(
                             onSelectBranch = { groupId, branchId -> onSelectBranch(selected.id, groupId, branchId) },
                             onMarkStepsReviewed = { onMarkStepsReviewed(selected) },
                             onResetSteps = { onResetSteps(selected) },
-                            onAddFieldRecord = { cap, status, tool, note ->
-                                onAddFieldRecord(selected.id, cap, status, tool, note)
-                            },
+                            onOpenAddRecordDialog = { openAddRecordDialog(selected.id) },
                             onDeleteFieldRecord = onDeleteFieldRecord,
                             onOpenLaunchersClick = onOpenLaunchersClick,
                             onOpenDiagnosticsClick = onOpenDiagnosticsClick,
@@ -336,7 +363,7 @@ internal fun VehicleLibraryContent(
                     }
                 }
             } else if (showNarrowDetail) {
-                val selected = checkNotNull(uiState.selectedProfile)
+                val selected = checkNotNull(selectedProfile)
                 VehicleDetailPane(
                     profile = selected,
                     guide = uiState.selectedGuide,
@@ -361,9 +388,7 @@ internal fun VehicleLibraryContent(
                     onSelectBranch = { groupId, branchId -> onSelectBranch(selected.id, groupId, branchId) },
                     onMarkStepsReviewed = { onMarkStepsReviewed(selected) },
                     onResetSteps = { onResetSteps(selected) },
-                    onAddFieldRecord = { cap, status, tool, note ->
-                        onAddFieldRecord(selected.id, cap, status, tool, note)
-                    },
+                    onOpenAddRecordDialog = { openAddRecordDialog(selected.id) },
                     onDeleteFieldRecord = onDeleteFieldRecord,
                     onOpenLaunchersClick = onOpenLaunchersClick,
                     onOpenDiagnosticsClick = onOpenDiagnosticsClick,
@@ -392,6 +417,31 @@ internal fun VehicleLibraryContent(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
+                )
+            }
+        }
+
+        // Mounted outside the single/two-pane branches so crossing 679 <-> 680, 390 <-> 700,
+        // 1200x800 <-> 390x844, or rotating keeps the same Dialog window, TextFields, focus,
+        // and in-memory draft intact per profileId without auto-saving or leaking across profiles.
+        val activeDialogProfile = if (isWide || showNarrowDetail) selectedProfile else null
+        val activeDialogDraft = activeDialogProfile?.let { fieldRecordDraftFor(it.id) }
+        if (activeDialogProfile != null && activeDialogDraft?.isOpen == true) {
+            key(activeDialogProfile.id) {
+                AddFieldRecordDialog(
+                    draft = activeDialogDraft,
+                    onDraftChange = { updated ->
+                        updateFieldRecordDraft(activeDialogProfile.id, updated)
+                    },
+                    onDismiss = {
+                        updateFieldRecordDraft(activeDialogProfile.id, null)
+                    },
+                    onSave = { cap, status, tool, note ->
+                        if (activeDialogDraft.isOpen && cap.isNotBlank()) {
+                            updateFieldRecordDraft(activeDialogProfile.id, null)
+                            onAddFieldRecord(activeDialogProfile.id, cap, status, tool, note)
+                        }
+                    },
                 )
             }
         }

@@ -15,7 +15,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -1289,6 +1291,367 @@ class VehicleDetailV21UiTest {
                 }
             }
         } finally {
+            if (prevOverrideSize != null) runUiShell("wm size $prevOverrideSize") else runUiShell("wm size reset")
+            if (prevOverrideDensity != null) runUiShell("wm density $prevOverrideDensity") else runUiShell("wm density reset")
+            if (prevShowIme == "0" || prevShowIme == "1") {
+                runUiShell("settings put secure show_ime_with_hard_keyboard $prevShowIme")
+            }
+        }
+    }
+
+    @Test
+    fun addRecordDialogPreservesUnsavedDraftAcrossPaneSwitchesAndIsolatesByProfile() {
+        val loaded = loadCatalog()
+        val viewport = mutableStateOf(Pair(679.dp, 844.dp))
+        val narrowOpen = mutableStateOf(true)
+        val initialLocalState = VehicleLibraryStateCodec.addFieldRecord(
+            state = VehicleLibraryLocalState(),
+            profileId = "CA-0001",
+            capabilityName = "已保存基线记录",
+            status = CapabilityStatus.OBSERVED,
+            toolVersion = "CarADB 1.1",
+            note = "baseline",
+            nowMillis = 1000L,
+            recordId = "pre-saved-1",
+        )
+        val uiState = mutableStateOf(
+            VehicleLibraryUiState(
+                loading = false,
+                profiles = loaded.profiles,
+                availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                filteredProfiles = loaded.profiles,
+                guides = loaded.guides,
+                selectedProfileId = "CA-0001",
+                selectedDetailTab = 3,
+                localState = initialLocalState,
+            ),
+        )
+        var savedCount = 0
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1f)) {
+                        AdbManagerTheme {
+                            Box(Modifier.requiredSize(viewport.value.first, viewport.value.second)) {
+                                VehicleLibraryContent(
+                                    uiState = uiState.value,
+                                    narrowDetailOpen = narrowOpen.value,
+                                    onNarrowDetailOpenChange = { narrowOpen.value = it },
+                                    onQueryChanged = {},
+                                    onBrandSelectionChanged = {},
+                                    onStatusFilterChanged = {},
+                                    onFavoritesOnlyChanged = {},
+                                    onClearFilters = {},
+                                    onSelectProfile = { id ->
+                                        uiState.value = uiState.value.copy(selectedProfileId = id)
+                                    },
+                                    onDetailTabSelected = { t ->
+                                        uiState.value = uiState.value.copy(selectedDetailTab = t)
+                                    },
+                                    onToggleFavorite = {},
+                                    onGoConnectClick = { _, _ -> },
+                                    onToggleStep = { _, _ -> },
+                                    onMarkStepsReviewed = {},
+                                    onResetSteps = {},
+                                    onAddFieldRecord = { id, cap, status, tool, note ->
+                                        savedCount++
+                                        uiState.value = uiState.value.copy(
+                                            localState = VehicleLibraryStateCodec.addFieldRecord(
+                                                uiState.value.localState,
+                                                id,
+                                                cap,
+                                                status,
+                                                tool,
+                                                note,
+                                                3000L + savedCount,
+                                                recordId = "draft-saved-$savedCount",
+                                            ),
+                                        )
+                                    },
+                                    onDeleteFieldRecord = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            fun dialogStatusNode(labelRes: Int) = compose.onNode(
+                hasAnyAncestor(hasTestTag("vl_add_record_dialog")) and hasText(appString(labelRes)),
+            )
+
+            // Part A: CA-0001 at 679x844 -> open dialog, enter values + non-default status (VERIFIED)
+            scrollDetailToTag("vl_add_record_btn")
+            compose.onNodeWithTag("vl_add_record_btn").performClick()
+            compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+            compose.onNodeWithTag("vl_record_capability_input").performTextReplacement("caradb")
+            dialogStatusNode(R.string.vl_status_badge_verified).performScrollTo().performClick()
+            compose.onNodeWithTag("vl_record_tool_input").performScrollTo().performTextReplacement("tool")
+            compose.onNodeWithTag("vl_record_note_input").performScrollTo().performTextReplacement("note")
+
+            // 679 -> 680 dp (single-pane to two-pane): dialog & all inputs MUST remain WITHOUT re-opening
+            compose.runOnIdle { viewport.value = Pair(680.dp, 844.dp) }
+            compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+            compose.onNodeWithTag("vl_list_pane").assertIsDisplayed()
+            compose.onNodeWithTag("vl_record_capability_input").performScrollTo().assertTextContains("caradb")
+            compose.onNodeWithTag("vl_record_tool_input").performScrollTo().assertTextContains("tool")
+            compose.onNodeWithTag("vl_record_note_input").performScrollTo().assertTextContains("note")
+            compose.runOnIdle { assertEquals("Resize must not auto-save", 0, savedCount) }
+
+            // 680 -> 679 -> 390 -> 700 -> 390 dp: dialog & inputs MUST persist across every transition
+            listOf(Pair(679.dp, 844.dp), Pair(390.dp, 844.dp), Pair(700.dp, 844.dp), Pair(390.dp, 844.dp))
+                .forEach { size ->
+                    compose.runOnIdle { viewport.value = size }
+                    compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+                    compose.onNodeWithTag("vl_record_capability_input").performScrollTo().assertTextContains("caradb")
+                    compose.onNodeWithTag("vl_record_tool_input").performScrollTo().assertTextContains("tool")
+                    compose.onNodeWithTag("vl_record_note_input").performScrollTo().assertTextContains("note")
+                }
+
+            // Cancel discards draft, adds 0 records, keeps pre-existing saved record intact
+            compose.onNodeWithTag("vl_record_cancel_btn").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("vl_add_record_dialog").assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals("Cancel must not save any record", 0, savedCount)
+                assertEquals(1, uiState.value.localState.fieldTestRecords.size)
+                assertEquals("pre-saved-1", uiState.value.localState.fieldTestRecords.single().id)
+            }
+
+            // Re-open starts clean -> enter sensitive data + non-default FAILED -> cross 679 <-> 680 -> Save exact 1
+            compose.runOnIdle { viewport.value = Pair(679.dp, 844.dp) }
+            scrollDetailToTag("vl_add_record_btn")
+            compose.onNodeWithTag("vl_add_record_btn").performClick()
+            compose.onNodeWithTag("vl_record_save_btn").assertIsNotEnabled()
+            compose.onNodeWithTag("vl_record_capability_input").performTextReplacement("caradb")
+            dialogStatusNode(R.string.vl_status_badge_failed).performScrollTo().performClick()
+            compose.onNodeWithTag("vl_record_tool_input").performScrollTo().performTextReplacement("tool")
+            compose.onNodeWithTag("vl_record_note_input").performScrollTo().performTextReplacement("note 192.168.1.9")
+            compose.onNodeWithText(appString(R.string.vl_dialog_sensitive_warn)).performScrollTo().assertIsDisplayed()
+
+            compose.runOnIdle { viewport.value = Pair(680.dp, 844.dp) }
+            compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+            compose.onNodeWithTag("vl_record_capability_input").performScrollTo().assertTextContains("caradb")
+            compose.onNodeWithTag("vl_record_tool_input").performScrollTo().assertTextContains("tool")
+            compose.onNodeWithTag("vl_record_note_input").performScrollTo().assertTextContains("note 192.168.1.9")
+            compose.onNodeWithText(appString(R.string.vl_dialog_sensitive_warn)).performScrollTo().assertIsDisplayed()
+
+            compose.onNodeWithTag("vl_record_save_btn").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("vl_add_record_dialog")).fetchSemanticsNodes().isEmpty()
+            }
+            compose.runOnIdle {
+                assertEquals("Save must persist exactly one record", 1, savedCount)
+                val ca1Records = uiState.value.localState.fieldTestRecords.filter { it.profileId == "CA-0001" }
+                assertEquals(2, ca1Records.size)
+                assertTrue(ca1Records.any { it.id == "pre-saved-1" })
+                val newlySaved = ca1Records.first { it.id == "draft-saved-1" }
+                assertEquals("caradb", newlySaved.capabilityName)
+                assertEquals(CapabilityStatus.FAILED, newlySaved.status)
+                assertEquals("tool", newlySaved.toolVersion)
+                assertFalse("Sensitive IP must be redacted on save", newlySaved.note.contains("192.168.1.9"))
+            }
+
+            // Part B: CA-0003 1200x800 two-pane (even with narrowOpen=false) -> 390x844 single-pane
+            compose.runOnIdle {
+                narrowOpen.value = false
+                viewport.value = Pair(1200.dp, 800.dp)
+                uiState.value = uiState.value.copy(selectedProfileId = "CA-0003", selectedDetailTab = 3)
+            }
+            scrollDetailToTag("vl_add_record_btn")
+            compose.onNodeWithTag("vl_add_record_btn").performClick()
+            compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+            compose.onNodeWithTag("vl_record_capability_input").performTextReplacement("galaxy")
+            dialogStatusNode(R.string.vl_status_badge_verified).performScrollTo().performClick()
+            compose.onNodeWithTag("vl_record_tool_input").performScrollTo().performTextReplacement("tool3")
+            compose.onNodeWithTag("vl_record_note_input").performScrollTo().performTextReplacement("note3")
+
+            compose.runOnIdle { viewport.value = Pair(390.dp, 844.dp) }
+            compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+            compose.onNodeWithTag("vl_list_pane").assertDoesNotExist()
+            compose.onNodeWithTag("vl_record_capability_input").performScrollTo().assertTextContains("galaxy")
+            compose.onNodeWithTag("vl_record_tool_input").performScrollTo().assertTextContains("tool3")
+            compose.onNodeWithTag("vl_record_note_input").performScrollTo().assertTextContains("note3")
+            compose.runOnIdle { assertEquals(1, savedCount) }
+
+            // Profile isolation: switching to CA-0002 must NOT display CA-0003's open dialog or draft
+            compose.runOnIdle {
+                uiState.value = uiState.value.copy(selectedProfileId = "CA-0002", selectedDetailTab = 3)
+            }
+            compose.onNodeWithTag("vl_add_record_dialog").assertDoesNotExist()
+            scrollDetailToTag("vl_add_record_btn")
+            compose.onNodeWithTag("vl_add_record_btn").performClick()
+            compose.onNodeWithTag("vl_record_save_btn").assertIsNotEnabled()
+            compose.onAllNodesWithText("galaxy").assertCountEquals(0)
+            compose.onAllNodesWithText("tool3").assertCountEquals(0)
+            compose.onAllNodesWithText("note3").assertCountEquals(0)
+            compose.onNodeWithTag("vl_record_cancel_btn").performClick()
+            compose.onNodeWithTag("vl_add_record_dialog").assertDoesNotExist()
+
+            // Switch back to CA-0003 -> CA-0003 draft & status remain intact and save cleanly as 1 record
+            compose.runOnIdle {
+                uiState.value = uiState.value.copy(selectedProfileId = "CA-0003", selectedDetailTab = 3)
+            }
+            compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+            compose.onNodeWithTag("vl_record_save_btn").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("vl_add_record_dialog")).fetchSemanticsNodes().isEmpty()
+            }
+            compose.runOnIdle {
+                assertEquals(2, savedCount)
+                val ca3Saved = uiState.value.localState.fieldTestRecords.single { it.profileId == "CA-0003" }
+                assertEquals("galaxy", ca3Saved.capabilityName)
+                assertEquals(CapabilityStatus.VERIFIED, ca3Saved.status)
+                assertEquals("tool3", ca3Saved.toolVersion)
+                assertEquals("note3", ca3Saved.note)
+            }
+        }
+    }
+
+    @Test
+    fun addRecordDialogKeepsDraftAndImeEditingAcrossPaneSwitchAndSystemRotation() {
+        val prevWmSize = runUiShell("wm size")
+        val prevWmDensity = runUiShell("wm density")
+        val prevShowIme = runUiShell("settings get secure show_ime_with_hard_keyboard").trim()
+        val prevAccelRot = runUiShell("settings get system accelerometer_rotation").trim()
+        val prevUserRot = runUiShell("settings get system user_rotation").trim()
+        val prevOverrideSize = Regex("Override size:\\s*(\\d+x\\d+)").find(prevWmSize)?.groupValues?.getOrNull(1)
+        val prevOverrideDensity = Regex("Override density:\\s*(\\d+)").find(prevWmDensity)?.groupValues?.getOrNull(1)
+
+        try {
+            runUiShell("settings put secure show_ime_with_hard_keyboard 1")
+            runUiShell("settings put system accelerometer_rotation 0")
+            runUiShell("settings put system user_rotation 0")
+            runUiShell("wm density 320")
+            // 679x844 dp @ 320 dpi (2x) = 1358x1688 px
+            runUiShell("wm size 1358x1688")
+            SystemClock.sleep(600)
+
+            val loaded = loadCatalog()
+            val uiState = mutableStateOf(
+                VehicleLibraryUiState(
+                    loading = false,
+                    profiles = loaded.profiles,
+                    availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                    filteredProfiles = loaded.profiles,
+                    guides = loaded.guides,
+                    selectedProfileId = "CA-0001",
+                    selectedDetailTab = 3,
+                ),
+            )
+            var savedCount = 0
+
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        AdbManagerTheme {
+                            VehicleLibraryContent(
+                                uiState = uiState.value,
+                                narrowDetailOpen = true,
+                                onQueryChanged = {},
+                                onBrandSelectionChanged = {},
+                                onStatusFilterChanged = {},
+                                onFavoritesOnlyChanged = {},
+                                onClearFilters = {},
+                                onSelectProfile = {},
+                                onDetailTabSelected = { t -> uiState.value = uiState.value.copy(selectedDetailTab = t) },
+                                onToggleFavorite = {},
+                                onGoConnectClick = { _, _ -> },
+                                onToggleStep = { _, _ -> },
+                                onMarkStepsReviewed = {},
+                                onResetSteps = {},
+                                onAddFieldRecord = { id, cap, status, tool, note ->
+                                    savedCount++
+                                    uiState.value = uiState.value.copy(
+                                        localState = VehicleLibraryStateCodec.addFieldRecord(
+                                            uiState.value.localState,
+                                            id,
+                                            cap,
+                                            status,
+                                            tool,
+                                            note,
+                                            4000L + savedCount,
+                                            recordId = "rot-$savedCount",
+                                        ),
+                                    )
+                                },
+                                onDeleteFieldRecord = {},
+                            )
+                        }
+                    }
+                }
+
+                // 1. Open dialog at 679x844 dp, fill caradb / tool / note and select non-default VERIFIED
+                scrollDetailToTag("vl_add_record_btn")
+                compose.onNodeWithTag("vl_add_record_btn").performClick()
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+                compose.onNode(
+                    hasAnyAncestor(hasTestTag("vl_add_record_dialog")) and hasText(appString(R.string.vl_status_badge_verified)),
+                ).performScrollTo().performClick()
+                compose.onNodeWithTag("vl_record_capability_input").performScrollTo().performTextReplacement("caradb")
+                compose.onNodeWithTag("vl_record_tool_input").performScrollTo().performTextReplacement("tool")
+                compose.onNodeWithTag("vl_record_note_input").performScrollTo().performClick()
+                assertTrue("IME did not open at 679dp", waitForSoftKeyboard(expectedShown = true))
+                runUiShell("input text note")
+                SystemClock.sleep(400)
+                compose.onNodeWithTag("vl_record_note_input").assertTextContains("note")
+
+                // 2. While IME is open, cross 679 -> 680 dp (1360x1688 px): dialog stays mounted & editable!
+                runUiShell("wm size 1360x1688")
+                SystemClock.sleep(700)
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+                compose.onNodeWithTag("vl_list_pane").assertIsDisplayed()
+                compose.onNodeWithTag("vl_record_capability_input").performScrollTo().assertTextContains("caradb")
+                compose.onNodeWithTag("vl_record_tool_input").performScrollTo().assertTextContains("tool")
+                compose.onNodeWithTag("vl_record_note_input").performScrollTo().assertTextContains("note")
+                if (!isSoftKeyboardShown()) {
+                    compose.onNodeWithTag("vl_record_note_input").performClick()
+                    assertTrue("IME did not reopen after 680dp switch", waitForSoftKeyboard(expectedShown = true))
+                }
+                runUiShell("input text Plus")
+                SystemClock.sleep(400)
+                compose.onNodeWithTag("vl_record_note_input").assertTextContains("notePlus")
+
+                // 3. System rotation portrait -> landscape -> portrait: dialog & inputs stay intact
+                runUiShell("settings put system user_rotation 1")
+                SystemClock.sleep(900)
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+                compose.onNodeWithTag("vl_record_capability_input").performScrollTo().assertTextContains("caradb")
+                compose.onNodeWithTag("vl_record_tool_input").performScrollTo().assertTextContains("tool")
+                compose.onNodeWithTag("vl_record_note_input").performScrollTo().assertTextContains("notePlus")
+
+                runUiShell("settings put system user_rotation 0")
+                SystemClock.sleep(900)
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+                compose.runOnIdle { assertEquals("Transitions must not auto-save", 0, savedCount) }
+
+                // 4. Hide IME and save -> exactly 1 record with VERIFIED status and full edited note
+                if (isSoftKeyboardShown()) {
+                    runUiShell("input keyevent 4")
+                    assertTrue("IME did not hide before save", waitForSoftKeyboard(expectedShown = false))
+                }
+                compose.onNodeWithTag("vl_record_save_btn").assertIsDisplayed().performClick()
+                compose.waitUntil(5_000) {
+                    compose.onAllNodes(hasTestTag("vl_add_record_dialog")).fetchSemanticsNodes().isEmpty()
+                }
+                compose.runOnIdle {
+                    assertEquals(1, savedCount)
+                    val saved = uiState.value.localState.fieldTestRecords.single()
+                    assertEquals("caradb", saved.capabilityName)
+                    assertEquals(CapabilityStatus.VERIFIED, saved.status)
+                    assertEquals("tool", saved.toolVersion)
+                    assertEquals("notePlus", saved.note)
+                }
+            }
+        } finally {
+            if (prevUserRot == "0" || prevUserRot == "1" || prevUserRot == "2" || prevUserRot == "3") {
+                runUiShell("settings put system user_rotation $prevUserRot")
+            } else {
+                runUiShell("settings put system user_rotation 0")
+            }
+            if (prevAccelRot == "0" || prevAccelRot == "1") {
+                runUiShell("settings put system accelerometer_rotation $prevAccelRot")
+            }
             if (prevOverrideSize != null) runUiShell("wm size $prevOverrideSize") else runUiShell("wm size reset")
             if (prevOverrideDensity != null) runUiShell("wm density $prevOverrideDensity") else runUiShell("wm density reset")
             if (prevShowIme == "0" || prevShowIme == "1") {

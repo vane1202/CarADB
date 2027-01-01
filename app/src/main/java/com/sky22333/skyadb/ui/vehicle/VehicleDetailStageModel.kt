@@ -77,6 +77,25 @@ data class VehicleDetailReadingState(
 )
 
 /**
+ * In-memory unsaved draft for the Add Field Record dialog, isolated per profileId.
+ * Kept strictly in RAM (never persisted to disk or logged) so unredacted edits survive
+ * single/two-pane layout switches and rotations without leaking across profiles or to storage.
+ */
+data class FieldRecordDraftState(
+    val isOpen: Boolean = false,
+    val capabilityName: String = "",
+    val status: CapabilityStatus = CapabilityStatus.OBSERVED,
+    val toolVersion: String = "",
+    val note: String = "",
+) {
+    val isEmpty: Boolean
+        get() = capabilityName.isEmpty() &&
+            status == CapabilityStatus.OBSERVED &&
+            toolVersion.isEmpty() &&
+            note.isEmpty()
+}
+
+/**
  * Localized prompt scaffolding for Stage 1 verification summaries and scope warnings.
  * Verbatim profile archive fields remain unmodified from the offline JSON assets while
  * added prompt chrome adapts to EN / zh-CN / zh-TW string resources.
