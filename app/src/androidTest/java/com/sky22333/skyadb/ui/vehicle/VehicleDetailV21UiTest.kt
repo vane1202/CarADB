@@ -2,6 +2,7 @@ package com.sky22333.skyadb.ui.vehicle
 
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -13,6 +14,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -1084,6 +1087,167 @@ class VehicleDetailV21UiTest {
 
             compose.onNodeWithText(appString(R.string.vl_open_redacted_logs)).performClick()
             compose.runOnIdle { assertEquals(1, diagClicks) }
+        }
+    }
+
+    private fun runUiShell(command: String): String {
+        val pfd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(pfd).bufferedReader().use { it.readText() }
+    }
+
+    private fun isSoftKeyboardShown(): Boolean =
+        runUiShell("dumpsys input_method").contains("mInputShown=true")
+
+    private fun waitForSoftKeyboard(expectedShown: Boolean, timeoutMs: Long = 4_000L): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (isSoftKeyboardShown() == expectedShown) return true
+            SystemClock.sleep(100)
+        }
+        return isSoftKeyboardShown() == expectedShown
+    }
+
+    @Test
+    fun landscapeAddRecordDialogKeepsRealImeOpenFocusAndFullInputAcrossFields() {
+        val prevWmSize = runUiShell("wm size")
+        val prevWmDensity = runUiShell("wm density")
+        val prevShowIme = runUiShell("settings get secure show_ime_with_hard_keyboard").trim()
+        val prevOverrideSize = Regex("Override size:\\s*(\\d+x\\d+)").find(prevWmSize)?.groupValues?.getOrNull(1)
+        val prevOverrideDensity = Regex("Override density:\\s*(\\d+)").find(prevWmDensity)?.groupValues?.getOrNull(1)
+
+        try {
+            runUiShell("settings put secure show_ime_with_hard_keyboard 1")
+            runUiShell("wm density 320")
+            runUiShell("wm size 1280x640")
+            SystemClock.sleep(600)
+
+            val loaded = loadCatalog()
+            val uiState = mutableStateOf(
+                VehicleLibraryUiState(
+                    loading = false,
+                    profiles = loaded.profiles,
+                    availableBrands = VehicleLibraryFilterEngine.availableBrands(loaded.profiles),
+                    filteredProfiles = loaded.profiles,
+                    guides = loaded.guides,
+                    selectedProfileId = "CA-0001",
+                    selectedDetailTab = 3,
+                ),
+            )
+            var savedCount = 0
+
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        AdbManagerTheme {
+                            VehicleLibraryContent(
+                                uiState = uiState.value,
+                                narrowDetailOpen = true,
+                                onQueryChanged = {},
+                                onBrandSelectionChanged = {},
+                                onStatusFilterChanged = {},
+                                onFavoritesOnlyChanged = {},
+                                onClearFilters = {},
+                                onSelectProfile = {},
+                                onDetailTabSelected = { t -> uiState.value = uiState.value.copy(selectedDetailTab = t) },
+                                onToggleFavorite = {},
+                                onGoConnectClick = { _, _ -> },
+                                onToggleStep = { _, _ -> },
+                                onMarkStepsReviewed = {},
+                                onResetSteps = {},
+                                onAddFieldRecord = { id, cap, status, tool, note ->
+                                    savedCount++
+                                    uiState.value = uiState.value.copy(
+                                        localState = VehicleLibraryStateCodec.addFieldRecord(
+                                            uiState.value.localState,
+                                            id,
+                                            cap,
+                                            status,
+                                            tool,
+                                            note,
+                                            2000L + savedCount,
+                                            recordId = "ime-$savedCount",
+                                        ),
+                                    )
+                                },
+                                onDeleteFieldRecord = {},
+                            )
+                        }
+                    }
+                }
+
+                // 1. Open dialog in real 640x320 dp landscape window
+                scrollDetailToTag("vl_add_record_btn")
+                compose.onNodeWithTag("vl_add_record_btn").performClick()
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+
+                fun tapHoldAndType(tag: String, value: String) {
+                    compose.onNodeWithTag(tag).performScrollTo().performClick()
+                    assertTrue("IME did not open for $tag", waitForSoftKeyboard(expectedShown = true))
+                    SystemClock.sleep(2_100)
+                    assertTrue("IME collapsed within 2s after tapping $tag", isSoftKeyboardShown())
+                    compose.onNodeWithTag(tag).assertIsFocused()
+                    runUiShell("input text $value")
+                    SystemClock.sleep(400)
+                    assertTrue("IME collapsed while typing into $tag", isSoftKeyboardShown())
+                    compose.onNodeWithTag(tag).assertIsFocused()
+                    compose.onNodeWithTag(tag).assertTextContains(value)
+                }
+
+                // 2. Tap all 3 inputs in sequence, hold 2s each, type full strings without losing chars
+                tapHoldAndType("vl_record_capability_input", "QA3Button")
+                tapHoldAndType("vl_record_tool_input", "CarADB12")
+                tapHoldAndType("vl_record_note_input", "192.168.1.9")
+
+                // Verify all three fields retained their full strings after switching fields
+                compose.onNodeWithTag("vl_record_capability_input").performScrollTo().assertTextContains("QA3Button")
+                compose.onNodeWithTag("vl_record_tool_input").performScrollTo().assertTextContains("CarADB12")
+                compose.onNodeWithTag("vl_record_note_input").performScrollTo().assertTextContains("192.168.1.9")
+
+                // 3. Dismiss IME via Back key -> dialog stays open, Cancel discards without saving
+                runUiShell("input keyevent 4")
+                assertTrue("IME did not hide on Back", waitForSoftKeyboard(expectedShown = false))
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+                compose.onNodeWithTag("vl_record_cancel_btn").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("vl_add_record_dialog").assertDoesNotExist()
+                compose.runOnIdle {
+                    assertEquals("Cancel must not save any record", 0, savedCount)
+                    assertTrue(uiState.value.localState.fieldTestRecords.isEmpty())
+                }
+
+                // 4. Open in portrait (390x844 dp), resize to 750x360 dp landscape, type via real IME, save
+                runUiShell("wm size 780x1688")
+                SystemClock.sleep(500)
+                scrollDetailToTag("vl_add_record_btn")
+                compose.onNodeWithTag("vl_add_record_btn").performClick()
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+                runUiShell("wm size 1500x720")
+                SystemClock.sleep(600)
+                compose.onNodeWithTag("vl_add_record_dialog").assertIsDisplayed()
+
+                tapHoldAndType("vl_record_capability_input", "QA3Button")
+                tapHoldAndType("vl_record_tool_input", "CarADB12")
+                tapHoldAndType("vl_record_note_input", "192.168.1.9")
+                compose.onNodeWithText(appString(R.string.vl_dialog_sensitive_warn)).performScrollTo().assertIsDisplayed()
+                runUiShell("input keyevent 4")
+                assertTrue("IME did not hide before Save", waitForSoftKeyboard(expectedShown = false))
+                compose.onNodeWithTag("vl_record_save_btn").assertIsDisplayed().performClick()
+                compose.waitUntil(5_000) {
+                    compose.onAllNodes(hasTestTag("vl_add_record_dialog")).fetchSemanticsNodes().isEmpty()
+                }
+                compose.runOnIdle {
+                    assertEquals("Save must persist exactly one record", 1, savedCount)
+                    val saved = uiState.value.localState.fieldTestRecords.single()
+                    assertEquals("QA3Button", saved.capabilityName)
+                    assertEquals("CarADB12", saved.toolVersion)
+                    assertFalse("Sensitive IP must be redacted on save", saved.note.contains("192.168.1.9"))
+                }
+            }
+        } finally {
+            if (prevOverrideSize != null) runUiShell("wm size $prevOverrideSize") else runUiShell("wm size reset")
+            if (prevOverrideDensity != null) runUiShell("wm density $prevOverrideDensity") else runUiShell("wm density reset")
+            if (prevShowIme == "0" || prevShowIme == "1") {
+                runUiShell("settings put secure show_ime_with_hard_keyboard $prevShowIme")
+            }
         }
     }
 }

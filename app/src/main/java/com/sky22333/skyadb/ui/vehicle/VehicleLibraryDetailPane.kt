@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -4094,6 +4095,10 @@ private fun AddFieldRecordDialog(
     val colors = CarAdbTheme.colors
     val shape = RoundedCornerShape(18.dp)
     val lightNavIcons = MiuixTheme.colorScheme.background.luminance() > 0.5f
+    val windowHeightDp = with(LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.height.toDp()
+    }
+    val isShortScreen = windowHeightDp < 420.dp
     var capabilityName by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableStateOf(CapabilityStatus.OBSERVED) }
     var toolVersion by rememberSaveable { mutableStateOf("") }
@@ -4101,6 +4106,7 @@ private fun AddFieldRecordDialog(
     val sensitive = VehicleLibraryValidator.containsSensitiveData(capabilityName) ||
         VehicleLibraryValidator.containsSensitiveData(toolVersion) ||
         VehicleLibraryValidator.containsSensitiveData(note)
+    val scrollState = rememberScrollState()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -4128,13 +4134,64 @@ private fun AddFieldRecordDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = if (isShortScreen) 4.dp else 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val compactLandscape = maxHeight < 220.dp
             val pinActions = maxHeight >= 180.dp
-            val formFields = @Composable {
-                Column(verticalArrangement = Arrangement.spacedBy(if (compactLandscape) 6.dp else 10.dp)) {
+            val actionButtons = @Composable {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HalcyonPillButton(
+                        text = stringResource(R.string.action_cancel),
+                        onClick = onDismiss,
+                        primary = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("vl_record_cancel_btn"),
+                    )
+                    HalcyonPillButton(
+                        text = stringResource(R.string.vl_dialog_save),
+                        onClick = { onSave(capabilityName, status, toolVersion, note) },
+                        primary = true,
+                        enabled = capabilityName.isNotBlank(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("vl_record_save_btn"),
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .clip(shape)
+                    .background(colors.surface)
+                    .border(BorderStroke(1.dp, colors.border), shape)
+                    .testTag("vl_add_record_dialog"),
+            ) {
+                // Keep title and all three TextFields mounted in a single stable scrollable
+                // container so IME inset transitions never tear down active focus or InputConnection.
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .padding(
+                            horizontal = 16.dp,
+                            vertical = if (isShortScreen) 8.dp else 14.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (isShortScreen) 6.dp else 10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.vl_dialog_add_title),
+                        color = colors.text,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                     TextField(
                         value = capabilityName,
                         onValueChange = { capabilityName = it.take(48) },
@@ -4172,8 +4229,8 @@ private fun AddFieldRecordDialog(
                             .fillMaxWidth()
                             .testTag("vl_record_note_input"),
                         label = stringResource(R.string.vl_dialog_note),
-                        minLines = if (compactLandscape) 1 else 2,
-                        maxLines = if (compactLandscape) 2 else 4,
+                        minLines = if (isShortScreen) 1 else 2,
+                        maxLines = if (isShortScreen) 2 else 4,
                     )
                     if (sensitive) {
                         Text(
@@ -4183,88 +4240,18 @@ private fun AddFieldRecordDialog(
                             lineHeight = 17.sp,
                         )
                     }
-                }
-            }
-            val actionButtons = @Composable {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HalcyonPillButton(
-                        text = stringResource(R.string.action_cancel),
-                        onClick = onDismiss,
-                        primary = false,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("vl_record_cancel_btn"),
-                    )
-                    HalcyonPillButton(
-                        text = stringResource(R.string.vl_dialog_save),
-                        onClick = { onSave(capabilityName, status, toolVersion, note) },
-                        primary = true,
-                        enabled = capabilityName.isNotBlank(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("vl_record_save_btn"),
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 460.dp)
-                    .fillMaxWidth()
-                    .heightIn(max = maxHeight)
-                    .clip(shape)
-                    .background(colors.surface)
-                    .border(BorderStroke(1.dp, colors.border), shape)
-                    .testTag("vl_add_record_dialog"),
-            ) {
-                if (pinActions) {
-                    Text(
-                        text = stringResource(R.string.vl_dialog_add_title),
-                        color = colors.text,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = if (compactLandscape) 10.dp else 16.dp,
-                            bottom = if (compactLandscape) 6.dp else 10.dp,
-                        ),
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        formFields()
+                    if (!pinActions) {
+                        Spacer(Modifier.height(2.dp))
+                        actionButtons()
                     }
+                }
+                if (pinActions) {
                     HorizontalDivider(color = colors.border)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = if (compactLandscape) 6.dp else 10.dp),
+                            .padding(horizontal = 16.dp, vertical = if (isShortScreen) 6.dp else 10.dp),
                     ) {
-                        actionButtons()
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.vl_dialog_add_title),
-                            color = colors.text,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        formFields()
                         actionButtons()
                     }
                 }
